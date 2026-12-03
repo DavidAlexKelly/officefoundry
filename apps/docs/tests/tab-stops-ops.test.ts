@@ -5,9 +5,9 @@ import { mergeStyleXml, parseDocx, saveDocx } from '@genoffice/docx-engine'
 import { buildDocx } from '../../../packages/docx-engine/tests/helpers/build-docx'
 import { editorExtensions } from '../src/renderer/editor/extensions'
 import { blocksToPmDoc, pmDocToSavePlan, type PmNode } from '../src/renderer/editor/convert'
-import { executeOps } from '../src/renderer/ai/ops'
-import { executeTool } from '../src/renderer/ai/tools'
-import { parseHtmlFragment } from '../src/renderer/ai/protocol'
+import { executeOps } from '../src/renderer/doc-ops/ops'
+import { executeTool } from '../src/renderer/doc-ops/tools'
+import { parseHtmlFragment } from '../src/renderer/doc-ops/protocol'
 
 const NUM_IDS = { bullet: null, ordered: null }
 const editors = new Set<Editor>()

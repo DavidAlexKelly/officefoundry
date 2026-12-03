@@ -39,87 +39,24 @@ function freeLinkName(editor: Editor): string {
 }
 
 /**
- * The document's side: every copy of a text selection is offered as a link
- * source while the document has a file, and a claim bookmarks its range.
- * Returns the teardown.
+ * Paste Link between documents needs the source document open beside the
+ * target (the desktop app brokered that between its windows). A browser tab
+ * holds one document, so copies are not offered as link sources and Paste Link
+ * is unavailable; Edit ▸ Links still updates links a document already has.
  */
-export function offerCopiesAsLinkSource(editor: Editor, hasFile: () => boolean): () => void {
-  let copied: Copied | null = null
-  const withdraw = () => {
-    if (copied) window.desktop.offerLinkSource(null)
-    copied = null
-  }
-  const onCopy = (event: ClipboardEvent) => {
-    const { from, to, empty } = editor.state.selection
-    const html = event.clipboardData?.getData('text/html')
-    if (event.type !== 'copy' || empty || !html || !hasFile()) return withdraw()
-    const token = crypto.randomUUID()
-    event.clipboardData!.setData(
-      'text/html',
-      `${html}<meta name="genoffice-link" content="${token}">`,
-    )
-    copied = { token, from, to }
-    window.desktop.offerLinkSource(token)
-  }
-  const onTransaction = ({
-    transaction,
-  }: {
-    transaction: { mapping: Editor['state']['tr']['mapping'] }
-  }) => {
-    if (!copied) return
-    copied.from = transaction.mapping.map(copied.from, 1)
-    copied.to = transaction.mapping.map(copied.to, -1)
-  }
-  const dom = editor.view.dom
-  dom.addEventListener('copy', onCopy)
-  dom.addEventListener('cut', onCopy)
-  editor.on('transaction', onTransaction)
-  const offMark = window.desktop.onLinkSourceMark((token) => {
-    if (!copied || copied.token !== token || !hasFile()) {
-      window.desktop.linkSourceMarked(token, null)
-      return
-    }
-    const type = editor.schema.marks[MARK]
-    if (!copied.bookmark && type && copied.to > copied.from) {
-      const name = freeLinkName(editor)
-      const tr = editor.state.tr.addMark(copied.from, copied.to, type.create({ name }))
-      if (tr.docChanged) {
-        editor.view.dispatch(tr)
-        copied.bookmark = name
-      }
-    }
-    window.desktop.linkSourceMarked(token, copied.bookmark ?? null)
-  })
-  return () => {
-    dom.removeEventListener('copy', onCopy)
-    dom.removeEventListener('cut', onCopy)
-    editor.off('transaction', onTransaction)
-    offMark()
-    withdraw()
-  }
+export function offerCopiesAsLinkSource(_editor: Editor, _hasFile: () => boolean): () => void {
+  return () => undefined
 }
 
-/** whether what is on the clipboard can be pasted as a link: its source is a saved document still open */
-export async function canPasteLink(payload: ClipboardPayload): Promise<boolean> {
-  const token = linkTokenOf(payload.html)
-  return token !== null && (await window.desktop.claimLinkSource(token, false)) !== null
+/** whether what is on the clipboard can be pasted as a link: never, in the browser */
+export async function canPasteLink(_payload: ClipboardPayload): Promise<boolean> {
+  return false
 }
 
-/**
- * Pastes the clipboard as a link to where it was copied from: `plain` keeps
- * the text only. False when the source is gone or nothing went in.
- */
 export async function pasteLink(
-  editor: Editor,
-  payload: ClipboardPayload,
-  plain: boolean,
+  _editor: Editor,
+  _payload: ClipboardPayload,
+  _plain: boolean,
 ): Promise<boolean> {
-  const token = linkTokenOf(payload.html)
-  const claim = token ? await window.desktop.claimLinkSource(token, true) : null
-  if (!claim?.bookmark) return false
-  const instr = wordLinkInstruction(claim.path, claim.bookmark, plain ? 't' : 'r')
-  const { leftOut, linked } = insertAsLinkResult(editor, instr, () =>
-    pastePayload(editor, payload, plain ? 'text' : 'source') ? true : null,
-  )
-  return leftOut === true && linked
+  return false
 }

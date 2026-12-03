@@ -18,7 +18,7 @@ import {
   editNoteText,
   noteInsertPos,
   protectedNoteMarkBlock,
-} from '../src/renderer/ai/note-ops'
+} from '../src/renderer/doc-ops/note-ops'
 
 function createEditor(content: PmNode[]): Editor {
   return new Editor({

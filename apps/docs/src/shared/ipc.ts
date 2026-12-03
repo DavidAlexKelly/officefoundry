@@ -72,12 +72,6 @@ export type PickDocxResult =
 /** a local file picked as a hyperlink target: its file: URL and its name */
 export type PickLinkFileResult = { url: string; name: string; path: string } | null
 
-/**
- * Paste link: what a copy made in a saved document that is still open can be linked to.
- * `path` is that document's file; `bookmark` names the copied range once it has been asked for.
- */
-export type LinkSourceClaim = { path: string; bookmark?: string } | null
-
 /** what a linked picture can be read from: the three a file holds as they are, and those drawn again as PNG */
 export type LinkPictureMime =
   'image/png' | 'image/jpeg' | 'image/gif' | 'image/bmp' | 'image/webp' | 'image/tiff'
@@ -169,44 +163,10 @@ export interface MergeOutputResponse {
   error?: string
 }
 
-// ---- AI provider settings/config/streaming: canonical types live in @genoffice/ai-provider ----
-
-import type {
-  AiChatRequest,
-  AiChatResponse,
-  AiSettings,
-  AiStreamChunk,
-  AiStreamRequest,
-  GenSparkAccountStatus,
-} from '@genoffice/ai-provider'
-import type { HeadlessExportTarget } from '@genoffice/electron-utils/headless-export'
 import type { FaceVerticalMetrics } from '@genoffice/font-metrics'
-import type { AiPanelPrefs } from '@genoffice/ui'
 import type { SaveAsExportFormat } from './save-as-format'
 
 export type { FaceVerticalMetrics }
-
-export type {
-  AiChatRequest,
-  AiChatResponse,
-  AiProviderConfig,
-  AiProviderId,
-  AiProviderMeta,
-  AiSettings,
-  AiStreamChunk,
-  AiStreamRequest,
-  GenSparkAccountStatus,
-} from '@genoffice/ai-provider'
-export { AI_PROVIDERS } from '@genoffice/ai-provider/browser'
-
-// ---- agent protocol: canonical types live in @genoffice/agent-core ----
-
-export type {
-  AgentMessage,
-  AgentToolCall,
-  AgentToolDef,
-  AgentToolResult,
-} from '@genoffice/agent-core'
 
 // ---- PDF export ----
 
@@ -243,51 +203,6 @@ export const MARKDOWN_MEDIA_DIR_TOKEN = '__genoffice_media__'
 
 // ---- chat attachments (local files fed to the agent via tools) ----
 
-/** Image attachment extensions: no text extraction; read as base64 on send and passed to the model as a multimodal image with the user message */
-export const ATTACHMENT_IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp'])
-
-export interface AttachmentMeta {
-  /** absolute local path; the file never leaves the machine */
-  path: string
-  name: string
-  /** lowercased extension without the dot */
-  ext: string
-  sizeBytes: number
-}
-
-export interface AttachmentAddResult {
-  accepted: AttachmentMeta[]
-  /** per-file rejection messages (too large / unsupported type / unreadable) */
-  rejected: string[]
-}
-
-export interface AttachmentReadResult {
-  ok: boolean
-  error?: string
-  name?: string
-  /** total characters of the extracted text */
-  totalChars?: number
-  /** requested slice */
-  text?: string
-  offset?: number
-}
-
-/** an image attachment read as raw bytes for multimodal input (files:read-image) */
-export interface AttachmentImageResult {
-  ok: boolean
-  /** raw base64 (no data: URL prefix) */
-  base64?: string
-  mime?: string
-  error?: string
-}
-
-/** an open docs tab, for View → Switch Tab */
-export interface DocsTabInfo {
-  id: string
-  title: string
-  focused: boolean
-}
-
 /** commands dispatched from the native application menu to the renderer */
 export type MenuCommand = ActionCommandId
 
@@ -303,99 +218,6 @@ export type DocTheme = 'follow' | 'light' | 'dark'
 export interface AutoSaveDefault {
   on: boolean
   updatedAt: number
-}
-
-/** target file type of the AI create_document tool */
-export type CreateDocumentType = 'docx' | 'pdf' | 'md' | 'html'
-
-export interface CreateDocumentRequest {
-  type: CreateDocumentType
-  /** file name stem (sanitized main-side) */
-  title: string
-  /** docx/pdf: restricted HTML; md: Markdown source; html: a complete HTML document */
-  content: string
-}
-
-export interface CreateDocumentResult {
-  ok: boolean
-  /** the created file, when it is written directly (pdf/md); docx opens as a new tab that saves itself */
-  path?: string
-  error?: string
-}
-
-/** AI-authored content queued for a docs tab spawned by create_document */
-export interface AiDocContent {
-  title: string
-  html: string
-}
-
-export type ZoteroCommand =
-  'addEditCitation' | 'addEditBibliography' | 'refresh' | 'setDocPrefs' | 'removeCodes'
-
-export type ZoteroCommandErrorCode =
-  'connection-refused' | 'unsupported-command' | 'operation-failed'
-
-export interface ZoteroCommandResult {
-  ok: boolean
-  errorCode?: ZoteroCommandErrorCode
-  error?: string
-}
-
-export interface ZoteroRendererRequest {
-  requestId: string
-  command: string
-  args: unknown[]
-}
-
-export interface ZoteroRendererResponse {
-  requestId: string
-  ok: boolean
-  result?: unknown
-  error?: string
-}
-
-/**
- * MCP bridge: an editor command pushed from the shell main process into a docs
- * tab so an external agent drives the *visible* editor instead of writing a file
- * behind it. `insert_content` / `replace_blocks` / `apply_ops` / `insert_picture` /
- * `read_document` / `read_blocks` reuse the built-in agent's tool executors;
- * `save_document` writes the live document to an explicit path.
- */
-export type McpEditorCommand =
-  | 'insert_content'
-  | 'replace_blocks'
-  | 'apply_ops'
-  | 'insert_picture'
-  | 'read_document'
-  | 'read_blocks'
-  | 'save_document'
-
-export interface McpCommandMessage {
-  requestId: string
-  command: McpEditorCommand
-  payload: unknown
-}
-
-export interface McpCommandResult {
-  requestId: string
-  ok: boolean
-  result?: unknown
-  error?: string
-}
-
-export interface McpSaveResult {
-  ok: boolean
-  path?: string
-  error?: string
-  passwordIntentPending?: boolean
-  dataUrl?: string
-}
-
-/** Chromium's misspelling data for a claimed body right-click (`seq` = the claim it answers) */
-export interface ContextMenuRequest {
-  seq: number
-  misspelledWord: string
-  suggestions: string[]
 }
 
 export interface SpellLanguages {
@@ -459,19 +281,6 @@ export interface DesktopApi {
   /** author of comments and tracked changes (Settings → General, falling back to the OS account) */
   getAuthorName(): Promise<string>
   onAuthorNameChanged(handler: (name: string) => void): () => void
-  /** AI panel text size + chat-input spellcheck (Settings → General in the shell) */
-  getAiPanelPrefs(): Promise<AiPanelPrefs>
-  setAiPanelPrefs(patch: Partial<AiPanelPrefs>): Promise<AiPanelPrefs>
-  onAiPanelPrefsChanged(handler: (prefs: AiPanelPrefs) => void): () => void
-  /** press on the shell chrome (tab strip is a sibling WebContentsView whose
-   *  clicks produce no DOM event here) — dismiss open popovers */
-  onChromePressed(handler: () => void): () => void
-  /** Zotero is installed or running on this machine: the Zotero ribbon tab shows */
-  zoteroAvailable(): Promise<boolean>
-  /** invoke Zotero's word-processor integration and service its document callbacks */
-  zoteroCommand(command: ZoteroCommand): Promise<ZoteroCommandResult>
-  onZoteroRequest(handler: (request: ZoteroRendererRequest) => void): () => void
-  respondToZotero(response: ZoteroRendererResponse): void
   openDocx(): Promise<OpenDocxResult>
   openDocxPath(path: string): Promise<OpenDocxResult>
   confirmDocumentReplace(): Promise<boolean>
@@ -490,14 +299,6 @@ export interface DesktopApi {
   consumePendingOpenDocx(): Promise<OpenDocxResult>
   /** returns true when this tab was created via "New Document" and should start blank */
   consumeNewBlankDoc(): Promise<boolean>
-  /** AI-authored content queued for this tab by create_document; one-shot, null when none */
-  consumeAiDocContent(): Promise<AiDocContent | null>
-  /** Headless export mode: the path and format this hidden renderer must export, null in normal use */
-  consumeHeadlessExport(): Promise<HeadlessExportTarget | null>
-  /** Headless export mode: report the export outcome so the main process can quit */
-  headlessExportDone(result: { ok: boolean; error?: string }): void
-  /** AI create_document: build a new standalone file and open it in a new tab */
-  createDocument(request: CreateDocumentRequest): Promise<CreateDocumentResult>
   /** receive documents opened from Finder/Explorer while the app is running */
   onOpenDocx(handler: (result: Exclude<OpenDocxResult, null>) => void): () => void
   /** File was renamed externally (renamed in the shell Home list) — pushes old and new paths; renderer syncs its save path and title bar */
@@ -521,15 +322,6 @@ export interface DesktopApi {
   }>
   /** crash-recovery copy of a dirty document, stored under userData */
   writeRecoveryCopy(path: string, data: ArrayBuffer): Promise<{ ok: boolean }>
-  /** tab closed but webContents kept alive (shell freeze workaround) — stop background timers */
-  onTeardown(handler: () => void): () => void
-  /** opt this renderer into claiming right-clicks: claimed clicks get no native menu */
-  armContextMenu(): void
-  /** synchronous, from the DOM contextmenu handler: the React menu answers this
-   *  right-click, so Blink's request for it must not pop the native menu */
-  claimContextMenu(seq: number): void
-  /** Chromium's misspelling data for a claimed click */
-  onContextMenuRequest(handler: (request: ContextMenuRequest) => void): () => void
   spellAddWord(word: string): Promise<boolean>
   /** Word's Ignore All: skipped while this document is open, forgotten when it closes */
   spellIgnoreWord(word: string): Promise<boolean>
@@ -590,15 +382,6 @@ export interface DesktopApi {
     passwordIntentPending?: boolean
     dataUrl?: string
   }>
-  /** MCP-driven output: write the current document to an explicit absolute path
-   *  with no dialog; refuses to replace an existing file unless overwrite is true */
-  saveDocxTo(path: string, data: ArrayBuffer, overwrite: boolean): Promise<McpSaveResult>
-  /** MCP bridge: receive an editor command pushed by the shell main process */
-  onMcpCommand(handler: (message: McpCommandMessage) => void): () => void
-  /** MCP bridge: report a command's outcome back to the shell main process */
-  reportMcpResult(result: McpCommandResult): void
-  /** MCP bridge: announce that this tab's editor is ready for commands */
-  signalMcpReady(): void
   getRecentFiles(): Promise<string[]>
   pickImage(): Promise<PickImageResult | null>
   pickDocx(): Promise<PickDocxResult>
@@ -608,17 +391,6 @@ export interface DesktopApi {
   readLinkSource(source: string, kind: 'document' | 'picture'): Promise<LinkSourceResult>
   /** Edit > Links > Open Source: false when there is no such local file */
   openLinkSource(source: string): Promise<boolean>
-  /** a copy was made here: its range can be linked to under this token until the next copy (null withdraws it) */
-  offerLinkSource(token: string | null): void
-  /**
-   * Paste link: whether the copy with this token can still be linked to; with `commit` the
-   * document it was made in bookmarks the range and the bookmark's name comes back
-   */
-  claimLinkSource(token: string, commit: boolean): Promise<LinkSourceClaim>
-  /** another document asks for the range copied under `token` to be bookmarked */
-  onLinkSourceMark(handler: (token: string) => void): () => void
-  /** the answer: the bookmark's name, or null when the range is gone */
-  linkSourceMarked(token: string, bookmark: string | null): void
   organizerOpen(): Promise<OrganizerFileResult>
   organizerSave(path: string, data: ArrayBuffer): Promise<{ ok: boolean; error?: string }>
   /** show a document made here (a comparison result) in a new tab, untitled and unsaved */
@@ -639,14 +411,6 @@ export interface DesktopApi {
    *  (CJK) family name yields the English spelling the browser resolves.
    *  Only the names that have an alias are answered (genoffice#2449). */
   fontAliases(names: readonly string[]): Promise<Record<string, readonly string[]>>
-  getAiSettings(): Promise<AiSettings>
-  setAiSettings(settings: AiSettings): Promise<void>
-  /** ai-settings.json was rewritten by any renderer; re-read it */
-  onAiSettingsChanged(handler: () => void): () => void
-  /** shell only: switch to Home and open Settings › AI Model (rejects in standalone) */
-  openAiModelSettings(): Promise<void>
-  /** shell: switch to Home and open Settings › Integrations (the skills list) */
-  openSkillsSettings(): Promise<void>
   /** print the current window; ok=false without error = canceled.
    *  scale: print scale inverting the preview's print zoom (print-zoom.ts).
    *  job: printer/copies/duplex from the in-app dialog; a named printer ('' = OS
@@ -658,8 +422,6 @@ export interface DesktopApi {
     job?: PrintJobOptions,
     paper?: PrintPaper,
   ): Promise<{ ok: boolean; error?: string }>
-  /** installed printers for the in-app print dialog */
-  listPrinters(): Promise<PrinterInfo[]>
   /** render the document to PDF and ask where to save; size in twips.
    *  outPath is only honored when a previous export dialog chose that exact path */
   exportPdf(
@@ -708,107 +470,11 @@ export interface DesktopApi {
   ): Promise<{ ok: boolean; path?: string; error?: string }>
   /** Save a picture the renderer displays (data URL) through a Save dialog */
   saveImageAs(src: string): Promise<{ ok: boolean; path?: string; error?: string }>
-  /** Native context menu "View Image" on a chrome surface such as the AI panel */
-  onViewImage(handler: (src: string) => void): () => void
-  aiChat(request: AiChatRequest): Promise<AiChatResponse>
-  /** start a streaming AI call; deltas arrive via onAiStream with the same requestId */
-  aiStream(request: AiStreamRequest): Promise<void>
-  aiStreamCancel(requestId: string): Promise<void>
-  /** Genspark account status (gsk login state); withEmail also returns the email (needs a network request, slower) */
-  aiGskStatus(withEmail?: boolean): Promise<GenSparkAccountStatus>
-  /** Open the browser to log in to Genspark (fire-and-forget; aiGskStatus flips to logged-in when done) */
-  aiGskLogin(): Promise<void>
-  /** A browser-approved Genspark login landed (whichever surface started it) */
-  onGskLoginLanded(handler: () => void): () => void
-  webSearch(
-    query: string,
-    maxResults?: number,
-  ): Promise<{
-    results: Array<{ title: string; url: string; snippet: string }>
-    answer?: string
-    method: string
-    /** failure reason when method === 'error' */
-    error?: string
-  }>
-  imageSearch(
-    query: string,
-    maxResults?: number,
-  ): Promise<{
-    images: Array<{
-      title: string
-      imageUrl: string
-      sourceUrl: string
-      source: string
-      width?: number
-      height?: number
-    }>
-    method: string
-    /** failure reason when method === 'error' */
-    error?: string
-  }>
-  /** media understanding (image/audio/video) via the configured media provider; returns analysis text */
-  analyzeMedia(op: {
-    mediaUrls: string[]
-    requirements: string
-  }): Promise<{ text?: string; error?: string }>
-  fetchImage(url: string): Promise<{ base64: string; mime: string } | null>
-  /** AI image generation via the Genspark cloud channel (requires login + cloud tools) */
-  aiGenerateImage(op: {
-    prompt: string
-    aspectRatio?: string
-  }): Promise<{ url?: string; error?: string }>
-  /** file picker for chat attachments (multi-select) */
-  pickAttachments(): Promise<AttachmentAddResult | null>
-  /** validate dropped paths and return attachment metadata */
-  addAttachmentPaths(paths: string[]): Promise<AttachmentAddResult>
-  /** persist a pasted clipboard image (no local path) to a temp file and add it as an attachment */
-  addPastedImage(data: ArrayBuffer, ext: string): Promise<AttachmentAddResult>
   /** copy an embedded picture to the OS clipboard as a real bitmap + <img>
    *  html (r136: copying an image exported only the protected placeholder) */
   copyImageToClipboard(dataUrl: string, metaJson?: string): Promise<boolean>
-  /** read a slice of the extracted text of an attachment */
-  readAttachment(path: string, offset: number, maxChars: number): Promise<AttachmentReadResult>
-  /** read an image attachment as base64 for multimodal input (≤5MB) */
-  readAttachmentImage(path: string): Promise<AttachmentImageResult>
-  /** the reader's starred files as the AI's knowledge base */
-  kbList(): Promise<
-    Array<{
-      path: string
-      folder: string
-      folderPath: string
-      name: string
-      ext: string
-      sizeBytes: number
-    }>
-  >
-  /** full-text search over the starred set; q capped like the home search box */
-  kbSearch(query: {
-    q: string
-    limit?: number
-  }): Promise<Array<{ path: string; name: string; ext: string; folder: string; snippet: string }>>
-  /** one page of a starred file's parsed text (path must be in kbList) */
-  kbRead(
-    path: string,
-    offset: number,
-  ): Promise<{ text: string; totalChars: number; offset: number }>
-
-  /** absolute path of a File dropped onto the window (Electron webUtils) */
-  getPathForFile(file: File): string
   /** View → New Tab: open another docs tab, optionally loading the same document */
   openNewTab(openPath?: string | null): Promise<void>
-  /** open any shell-routed document path (an AI answer's filenav citation) */
-  openSourcePath(path: string): Promise<void>
-  /** all open docs tabs, for View → Switch Tab */
-  listDocsTabs(): Promise<DocsTabInfo[]>
-  arrangeAllWindows(): Promise<void>
-  /** detached Docs windows return to the tab strip */
-  gatherWindows(): Promise<void>
-  /** how many Docs windows stand outside the tab strip, now and whenever it changes */
-  detachedWindowCount?(): Promise<number>
-  onDetachedWindowsChanged?(handler: (count: number) => void): () => void
-  focusDocsTab(id: string): Promise<void>
-  /** subscribe to AI stream chunks; returns unsubscribe */
-  onAiStream(handler: (chunk: AiStreamChunk) => void): () => void
   /** subscribe to native menu commands; returns unsubscribe */
   onMenuCommand(handler: (command: MenuCommand, payload?: string) => void): () => void
   /** the menu is about to run a paste-and-match-style paste: the next paste
@@ -831,38 +497,6 @@ export interface DesktopApi {
   onKeyOverridesChanged(handler: (overrides: KeyOverrides) => void): () => void
   /** the keys in force while the open document carries its own, for the menu bar; null when it has none */
   setDocumentKeyOverrides?(overrides: KeyOverrides | null): void
-  /** the skills the user installed (userData/skills), for the AI panel's skills skill */
-  skillsList(): Promise<UserSkillEntry[]>
-  /** the body of one installed skill, by name — the main process resolves the path */
-  skillText(name: string): Promise<string>
-  /** run the bundled genoffice CLI; failures come back as ok:false, never a throw */
-  runCli(args: string[]): Promise<UserCliRun>
-}
-
-export interface UserSkillEntry {
-  name: string
-  description: string
-  relevant: boolean
-}
-
-export interface UserCliRun {
-  ok: boolean
-  /** process exit code, or -1 when the process never started */
-  code: number
-  json?: {
-    status: string
-    command: string | null
-    code?: number
-    summary?: string
-    output_path?: string
-    message?: string
-  }
-  stdout: string
-  stderr: string
-  /** where relative paths resolved; absent in a window with no document and no save folder */
-  cwd?: string
-  /** the folders the CLI may read and write */
-  allowedRoots?: string[]
 }
 
 /** mirrors VIEW_IMAGE_CHANNEL in @genoffice/electron-utils (kept literal so the preload stays free of main-only deps) */

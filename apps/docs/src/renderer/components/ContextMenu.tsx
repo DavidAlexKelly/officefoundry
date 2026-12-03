@@ -3,8 +3,6 @@ import type { Editor } from '@tiptap/core'
 import { NodeSelection } from '@tiptap/pm/state'
 import { CellSelection, mergeCells } from '@tiptap/pm/tables'
 import { platformShortcuts } from '@genoffice/i18n'
-import { redactTextBetween, type RedactableNode } from '../ai/redact-view'
-import { fetchSynonyms } from '../ai/synonyms'
 import type { TextboxDisplay } from '@genoffice/docx-engine'
 
 import { useI18n, type StringKey } from '../i18n/locale'
@@ -41,7 +39,6 @@ import { headingFoldAt } from '../editor/heading-collapse'
 import { subPictureEditor } from '../editor/picture-bytes'
 import { linkRangeAt, linkTarget, removeLink } from '../editor/link-actions'
 import { fieldRangeAt, toggleFieldCodes, type FieldRange } from '../editor/field-codes'
-import { hasRedactionIn } from '../editor/redaction'
 import { grammarFindingAt } from '../editor/grammar-marks'
 import type { SpellLanguages } from '../../shared/ipc'
 import type { RevisionRange } from '../editor/revisions'
@@ -76,7 +73,7 @@ export interface ContextMenuState {
   story?: { editor: Editor; pos: number } | null
 }
 
-interface EditorContextMenuProps {
+export interface EditorContextMenuProps {
   editor: Editor
   menu: ContextMenuState
   onClose: () => void
@@ -94,10 +91,6 @@ interface EditorContextMenuProps {
   onEditField?: (field: FieldRange) => void
   /** Open Hyperlink: browser for http(s), in-document jump for #bookmark */
   onOpenLink?: (href: string) => void
-  /** Ask for a label, then withhold the selection from the model */
-  onRedact?: () => void
-  /** Stop withholding a selection that already carries the mark, keeping the text */
-  onUnredact?: () => void
   /** re-mark existing text after the session dictionary or languages changed */
   onRespell?: () => void
   /** tracked changes under the pointer; null while protection disables accept/reject */
@@ -173,8 +166,6 @@ export function EditorContextMenu({
   onUpdateFields,
   onEditField,
   onOpenLink,
-  onRedact,
-  onUnredact,
   onRespell,
   revisions,
   comment,
@@ -275,29 +266,6 @@ export function EditorContextMenu({
       : story
         ? grammarFindingAt(story.editor.state, story.pos)
         : grammarFindingAt(editor.state, clickPos)
-  // Whether stopping the withholding is an option here. Decided from the live
-  // selection rather than from a list kept alongside the document, so it cannot
-  // drift from the marks the editor is actually carrying. A bare caret answers
-  // false on its own, so no selection test is needed here either.
-  const isRedactedSelection = hasRedactionIn(editor, from, to)
-  // Word looks up and translates the word the caret is in when nothing is selected
-  const lookup = hasSelection ? { from, to } : wordRangeAtCaret(editor)
-  // the presets quote the text back to the model, so it reads the projection
-  const lookupText = lookup
-    ? redactTextBetween(editor.getJSON() as RedactableNode, lookup.from, lookup.to, ' ').trim()
-    : ''
-  // Synonyms targets a word / short phrase, not long selections
-  const synonymText = lookupText.length > 0 && lookupText.length <= 20 ? lookupText : ''
-  // asked for once, when the submenu first opens: a right-click alone spends no request
-  const [synonymReply, setSynonymReply] = useState<{ text: string; words: string[] } | null>(null)
-  const synonymsAsked = useRef('')
-  const synonymsOpen = submenu === 'synonyms' && !!synonymText
-  useEffect(() => {
-    if (!synonymsOpen || synonymsAsked.current === synonymText) return
-    synonymsAsked.current = synonymText
-    void fetchSynonyms(synonymText).then((words) => setSynonymReply({ text: synonymText, words }))
-  }, [synonymsOpen, synonymText])
-  const synonyms = synonymReply?.text === synonymText ? synonymReply.words : null
 
   // keep the menu inside the viewport (flip up / clamp left near the edges)
   const [pos, setPos] = useState({ left: menu.x, top: menu.y })
@@ -322,14 +290,10 @@ export function EditorContextMenu({
     window.addEventListener('mousedown', close)
     window.addEventListener('keydown', onKey)
     window.addEventListener('blur', onClose)
-    // shell tab-strip presses never reach this document; the preload relays
-    // them (app:chrome-pressed) so the menu still dismisses
-    const offChrome = window.desktop?.onChromePressed?.(onClose)
     return () => {
       window.removeEventListener('mousedown', close)
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('blur', onClose)
-      offChrome?.()
     }
   }, [onClose])
 
@@ -418,22 +382,15 @@ export function EditorContextMenu({
       disabled?: boolean
       onClick?: () => void
       submenuKey?: string
-      ai?: boolean
     },
   ) => (
     <button
       className="ctx-item"
       disabled={opts.disabled}
-      data-tip={opts.ai ? t('appAiBadgeTip') : undefined}
       onMouseEnter={() => setSubmenu(opts.submenuKey ?? null)}
       onClick={opts.submenuKey ? undefined : opts.onClick}
     >
       <span className="ctx-label">{label}</span>
-      {opts.ai && (
-        <span className="copilot-badge copilot-badge-menu">
-          <IconSparkle size={10} />
-        </span>
-      )}
       {opts.key && <span className="ctx-key">{platformShortcuts(opts.key)}</span>}
       {opts.submenuKey && <span className="ctx-arrow">›</span>}
     </button>
@@ -604,23 +561,7 @@ export function EditorContextMenu({
   )
   // No AI badge on either: they move a mark and spend no request. Text only: a
   // picture takes no mark that the docx save keeps.
-  const redactItems = !onPicture && (onRedact || (onUnredact && isRedactedSelection)) && (
-    <>
-      {onRedact &&
-        item(t('redactMenuLabel'), {
-          disabled: !canEdit || !hasSelection,
-          // command-exempt: asks for a label first, through the app's own dialog
-          onClick: run(onRedact),
-        })}
-      {onUnredact &&
-        isRedactedSelection &&
-        item(t('redactShowLabel'), {
-          disabled: !canEdit,
-          // command-exempt: acts on the marks of the live selection
-          onClick: run(onUnredact),
-        })}
-    </>
-  )
+
   const newCommentItem = item(t('appNewComment'), {
     disabled: !canComment,
     onClick: run(() => onCommand('insert-comment')),
@@ -992,47 +933,6 @@ export function EditorContextMenu({
             </div>
           </>
         )}
-      {!onPicture && !inTable && (
-        <>
-          <div className="ctx-sep" />
-          <div className="ctx-item-wrap" onMouseLeave={() => setSubmenu(null)}>
-            {item(t('appSynonyms'), {
-              disabled: !synonymText,
-              submenuKey: 'synonyms',
-              ai: true,
-            })}
-            {submenu === 'synonyms' && synonymText && (
-              <CtxSubmenu grown={synonyms}>
-                {/* always-disabled: a status line, not an action */}
-                {synonyms === null && item(t('ribbonLoading'), { disabled: true })}
-                {synonyms?.length === 0 &&
-                  item(`(${t('appSpellNoSuggestions')})`, { disabled: true })}
-                {synonyms?.map((word) => (
-                  <button
-                    key={word}
-                    className="ctx-item"
-                    disabled={!canEdit}
-                    onClick={run(() => onCommand('synonym-replace', word))}
-                  >
-                    <span className="ctx-label">{word}</span>
-                  </button>
-                ))}
-                <div className="ctx-sep" />
-                <button className="ctx-item" onClick={run(() => onCommand('tools-thesaurus'))}>
-                  <span className="ctx-label">{t('ribbonThesaurus')}…</span>
-                </button>
-              </CtxSubmenu>
-            )}
-          </div>
-          {item(`${t('appTranslate')}…`, {
-            disabled: !lookupText,
-            ai: true,
-            onClick: run(() => onCommand('tools-translate-selection')),
-          })}
-        </>
-      )}
-      {redactItems && inTable && <div className="ctx-sep" />}
-      {redactItems}
       {!onPicture && isFloating && (
         <>
           <div className="ctx-sep" />

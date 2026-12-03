@@ -21,8 +21,7 @@ import {
   type TextboxDisplay,
   type TextboxVert,
 } from '@genoffice/docx-engine'
-import type { DocsTabInfo } from '../../shared/ipc'
-import { runUiOps } from '../ai/ops'
+import { runUiOps } from '../doc-ops/ops'
 import { defaultParagraphStyleId, headingStyleId, type StyleMap } from '../style-gallery'
 import { tableModelToPmNode } from '../editor/convert'
 import { wordTableCell, wordTableModel } from '../editor/new-table'
@@ -806,7 +805,6 @@ export const AI_REWRITE_ACK_KEY = 'docs-ai-rewrite-ack'
 export type { BalloonMode, RevisionDisplayMode }
 
 interface ReviewTabProps extends TabProps {
-  onAiPreset: (instruction: string) => void
   commentCount: number
   /** unresolved root comments; 0 disables the AI resolve-comments action */
   openCommentCount: number
@@ -840,7 +838,6 @@ export function ReviewTab({
   hasDoc,
   dropdown,
   setDropdown,
-  onAiPreset,
   commentCount,
   openCommentCount,
   resolvedCommentCount,
@@ -920,22 +917,6 @@ export function ReviewTab({
       {/* Word: Proofing (Editor) sits leftmost */}
       <div className="ribbon-group">
         <div className="ribbon-group-items">
-          <button
-            className="rb-big"
-            disabled={!hasDoc}
-            data-tip={`${t('ribbonEditorTip')} — ${t('ribbonAiCreditNote')}`}
-            onClick={() => {
-              if (hasRangeSelection()) onAiPreset(t('ribbonEditorSelectionPrompt'))
-              else if (confirmAiRewrite()) onAiPreset(t('ribbonEditorPrompt'))
-            }}
-          >
-            <span className="rb-big-icon">
-              <span className="ai-feature-icon" aria-hidden="true">
-                <img src={iconEditor} width={22} height={22} alt="" />
-              </span>
-            </span>
-            <span>{t('ribbonEditorBtn')}</span>
-          </button>
           <div className="rb-col" data-wide="1" data-collapse="2">
             <button
               className={`rb-small ${spellcheck ? 'active' : ''}`}
@@ -946,9 +927,6 @@ export function ReviewTab({
               <IconSpellcheck size={14} />
               <span className="rb-small-label">{t('ribbonSpellcheckBtn')}</span>
             </button>
-            <RbCommand cmd="tools-thesaurus" look="small">
-              <IconBook size={14} />
-            </RbCommand>
             <RbCommand cmd="word-count" look="small">
               <IconWordCount size={14} />
             </RbCommand>
@@ -961,43 +939,6 @@ export function ReviewTab({
 
       <div className="ribbon-group">
         <div className="ribbon-group-items">
-          <div className="rb-split-wrap">
-            <button
-              className="rb-big"
-              disabled={!hasDoc}
-              data-tip={`${t('ribbonTranslateTip')} — ${t('ribbonAiCreditNote')}`}
-              onClick={() => toggleDropdown(setDropdown, 'translate')}
-            >
-              <span className="rb-big-icon">
-                <span className="ai-feature-icon" aria-hidden="true">
-                  <img src={iconTranslate} width={22} height={22} alt="" />
-                </span>
-                <IconCaret />
-              </span>
-              <span>{t('ribbonTranslate')}</span>
-            </button>
-            {dropdown === 'translate' && (
-              <div data-rb-panel="" className="layout-menu">
-                {TRANSLATE_LANGS.map(({ code }) => (
-                  <button
-                    key={code}
-                    onClick={() => {
-                      setDropdown(() => null)
-                      if (hasRangeSelection()) {
-                        onAiPreset(
-                          t('ribbonTranslateSelectionPrompt', { lang: t(ribbonLangKey(code)) }),
-                        )
-                      } else if (confirmAiRewrite()) {
-                        onAiPreset(t('ribbonTranslatePrompt', { lang: t(ribbonLangKey(code)) }))
-                      }
-                    }}
-                  >
-                    {t('ribbonTranslateTo', { lang: t(ribbonLangKey(code)) })}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
           <RbCommand cmd="tools-language" look="big">
             <IconGlobe size={BIG} />
           </RbCommand>
@@ -1091,32 +1032,6 @@ export function ReviewTab({
               <span className="rb-small-label">{t('ribbonShowComments')}</span>
             </button>
           </div>
-          <button
-            className="rb-big"
-            disabled={!hasDoc || openCommentCount === 0}
-            data-tip={`${t('ribbonAiCommentsTip', { count: openCommentCount })} — ${t('ribbonAiCreditNote')}`}
-            onClick={() => onAiPreset(t('ribbonAiCommentsPrompt'))}
-          >
-            <span className="rb-big-icon">
-              <span className="ai-feature-icon" aria-hidden="true">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 3V11.5a7.5 7.5 0 0 1 7.5-7.5h2A7.5 7.5 0 0 1 20 11.5z" />
-                  <path
-                    d="M17 14l.26.7c.34.91.5 1.37.84 1.7.33.33.79.5 1.7.84l.7.26-.7.26c-.91.34-1.37.5-1.7.84-.34.33-.5.79-.84 1.7L17 21l-.26-.7c-.34-.91-.5-1.37-.84-1.7-.33-.34-.79-.5-1.7-.84l-.7-.26.7-.26c.91-.34 1.37-.5 1.7-.84.34-.33.5-.79.84-1.7L17 14z"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </span>
-            </span>
-            <span>{t('ribbonAiComments')}</span>
-          </button>
         </div>
         <div className="ribbon-group-label">{t('ribbonGroupComments')}</div>
       </div>
@@ -1313,33 +1228,6 @@ export function ReviewTab({
               <span className="rb-small-label">{t('ribbonNextChange')}</span>
             </button>
           </div>
-          <button
-            className="rb-big"
-            disabled={!hasDoc || revisionCount === 0}
-            data-tip={`${t('ribbonAiRevisionsTip', { count: revisionCount })} — ${t('ribbonAiCreditNote')}`}
-            onClick={() => onAiPreset(t('ribbonAiRevisionsPrompt'))}
-          >
-            <span className="rb-big-icon">
-              <span className="ai-feature-icon" aria-hidden="true">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M4 5h16M4 9h12M4 13h9M4 17h7" />
-                  <path
-                    d="M17 14l.26.7c.34.91.5 1.37.84 1.7.33.33.79.5 1.7.84l.7.26-.7.26c-.91.34-1.37.5-1.7.84-.34.33-.5.79-.84 1.7L17 21l-.26-.7c-.34-.91-.5-1.37-.84-1.7-.33-.34-.79-.5-1.7-.84l-.7-.26.7-.26c.91-.34 1.37-.5 1.7-.84.34-.33.5-.79.84-1.7L17 14z"
-                    strokeLinejoin="round"
-                  />
-                  <path d="M19.5 4.5l-7 7-2 .5.5-2 7-7z" />
-                </svg>
-              </span>
-            </span>
-            <span>{t('ribbonAiRevisions')}</span>
-          </button>
         </div>
         <div className="ribbon-group-label">{t('ribbonGroupChanges')}</div>
       </div>
@@ -1434,21 +1322,6 @@ export function ViewTab({
 }: ViewTabProps) {
   const { t } = useI18n()
   const runCommand = useRunCommand()
-  const [winMenuOpen, setWinMenuOpen] = useState(false)
-  const [windows, setWindows] = useState<DocsTabInfo[]>([])
-  /** wrap holding both the switch-tabs trigger and its menu */
-  const winMenuRef = useRef<HTMLDivElement>(null)
-
-  const toggleWinMenu = async () => {
-    if (!winMenuOpen) setWindows(await window.desktop.listDocsTabs())
-    setWinMenuOpen((v) => !v)
-  }
-
-  // presses inside the wrap (trigger + menu) are handled by their own onClick;
-  // anything else — including window blur / shell chrome presses — closes it
-  useDismissablePopover(winMenuOpen, () => setWinMenuOpen(false), {
-    inside: () => [winMenuRef.current],
-  })
 
   return (
     <>
@@ -1667,22 +1540,6 @@ export function ViewTab({
       <div className="ribbon-group">
         <div className="ribbon-group-items">
           <button
-            className="rb-big"
-            data-tip={t('ribbonNewTabTip')}
-            onClick={() => runCommand('new-window')}
-          >
-            <span className="rb-big-icon">
-              <IconNewWindow size={BIG} />
-            </span>
-            <span>{t('ribbonNewTab')}</span>
-          </button>
-          <RbCommand cmd="view-arrange-all" look="big">
-            <IconArrangeAll size={BIG} />
-          </RbCommand>
-          <RbCommand cmd="view-merge-windows" look="big">
-            <IconMergeWindows size={BIG} />
-          </RbCommand>
-          <button
             className={`rb-big ${splitView ? 'active' : ''}`}
             disabled={!hasDoc}
             data-tip={t('ribbonSplitTip')}
@@ -1693,35 +1550,6 @@ export function ViewTab({
             </span>
             <span>{t('ribbonSplit')}</span>
           </button>
-          <div className="rb-split-wrap" ref={winMenuRef}>
-            <button
-              className="rb-big"
-              data-tip={t('ribbonSwitchTabsTip')}
-              onClick={() => void toggleWinMenu()}
-            >
-              <span className="rb-big-icon">
-                <IconSwitchWindows size={BIG} />
-                <IconCaret />
-              </span>
-              <span>{t('ribbonSwitchTabs')}</span>
-            </button>
-            {winMenuOpen && (
-              <div className="layout-menu align-right">
-                {windows.map((w) => (
-                  <button
-                    key={w.id}
-                    onClick={() => {
-                      void window.desktop.focusDocsTab(w.id)
-                      setWinMenuOpen(false)
-                    }}
-                  >
-                    {w.focused ? '✓ ' : ''}
-                    {w.title || 'GenOffice Docs'}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
         </div>
         <div className="ribbon-group-label">{t('ribbonGroupWindow')}</div>
       </div>

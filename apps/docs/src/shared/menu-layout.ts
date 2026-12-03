@@ -7,17 +7,7 @@ import { isPlanned, type CommandId } from './commands'
  */
 
 /** items the host builds itself: dynamic lists, shell-dependent or platform-only entries */
-export type MenuSlot =
-  | 'new-window'
-  | 'window-head'
-  | 'window-tail'
-  | 'open-recent'
-  | 'extra-file-items'
-  | 'close'
-  | 'name-with-ai'
-  | 'zoom-presets'
-  | 'settings-off-mac'
-  | 'dev-tools'
+export type MenuSlot = 'zoom-presets' | 'settings-off-mac'
 
 export type MenuRole =
   'cut' | 'copy' | 'paste' | 'pasteAndMatchStyle' | 'selectAll' | 'togglefullscreen'
@@ -70,9 +60,7 @@ const WORD_MENU = [
       'new',
       'file-new-from-template',
       'open',
-      { slot: 'open-recent' },
       '---',
-      { slot: 'close' },
       'save',
       'save-as',
       'file-save-as-template',
@@ -91,14 +79,10 @@ const WORD_MENU = [
       'file-properties',
       // not in Word's File menu: kept below its items so their order stays Word's
       '---',
-      // also in the native File menu, the only entry on macOS: the ribbon's
-      // File tab is Windows/Linux-only
-      { slot: 'name-with-ai' },
       'export-pdf',
       'export-html',
       'export-markdown',
       'export-images',
-      { slot: 'extra-file-items' },
     ],
   },
   {
@@ -184,9 +168,7 @@ const WORD_MENU = [
       { role: 'togglefullscreen', label: 'menuFullscreen' },
       // not in Word's View menu: kept below its items so their order stays Word's
       '---',
-      'toggle-ai',
       'toggle-dark',
-      { slot: 'dev-tools' },
     ],
   },
   {
@@ -337,7 +319,6 @@ const WORD_MENU = [
         items: [
           'tools-spelling',
           // the same AI proofread as Review > Editor (the renderer shows the one-time ack)
-          { cmd: 'ai-proofread', label: 'menuEditor' },
           '---',
           'tools-hide-spelling',
           'tools-hide-grammar',
@@ -345,17 +326,7 @@ const WORD_MENU = [
           'tools-reset-ignored',
         ],
       },
-      'tools-thesaurus',
       'tools-hyphenation',
-      {
-        submenu: 'menuTranslate',
-        items: [
-          'tools-translate-selection',
-          'tools-translate-document',
-          '---',
-          'tools-translation-language',
-        ],
-      },
       'tools-language',
       '---',
       'word-count',
@@ -446,17 +417,7 @@ const WORD_MENU = [
     // Word's Window menu: the system's items come first and last, around New Window, Arrange All and Split
     label: 'menuWindow',
     role: 'window',
-    items: [
-      { slot: 'window-head' },
-      '---',
-      { slot: 'new-window' },
-      'view-arrange-all',
-      // no Word counterpart: Word has no tab strip to return windows to
-      'view-merge-windows',
-      'split-view',
-      '---',
-      { slot: 'window-tail' },
-    ],
+    items: ['split-view'],
   },
 ] as const satisfies readonly MenuTop[]
 

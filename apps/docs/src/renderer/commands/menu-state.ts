@@ -7,7 +7,6 @@ import {
 
 /** the app state the menu bar's check marks and greyed-out items are derived from */
 export interface MenuStateInput {
-  aiSidebar: boolean
   darkPage: boolean
   hasDoc: boolean
   editable: boolean
@@ -37,8 +36,6 @@ export interface MenuStateInput {
   hasLinks: boolean
   /** a mail-merge recipient list is attached */
   hasMergeSource: boolean
-  /** a Docs window stands outside the tab strip */
-  windowsDetached: boolean
   /** the document is a sheet of mail-merge labels */
   labelSheet: boolean
   canUndo: boolean
@@ -87,9 +84,7 @@ const WITHOUT_DOC: ReadonlySet<CommandId> = new Set([
   'open',
   'open-path',
   'file-new-from-template',
-  'toggle-ai',
   'toggle-dark',
-  'new-window',
   'ink-tool',
   'autocorrect-options',
   'preferences',
@@ -177,8 +172,6 @@ const EDITS: ReadonlySet<CommandId> = new Set([
   'file-always-read-only',
   'mailings-finish-merge',
   'toc-add-text',
-  'tools-translate-selection',
-  'tools-translate-document',
   'tools-envelopes',
   'tools-labels',
   'insert-bookmark',
@@ -247,7 +240,6 @@ const EDITS: ReadonlySet<CommandId> = new Set([
   'list-style-modify',
   'list-style-delete',
   'list-dialog',
-  'synonym-replace',
   'grammar-replace',
   'apply-style',
   'style-normal',
@@ -311,7 +303,6 @@ const EDITS: ReadonlySet<CommandId> = new Set([
   'arrange-align',
   'arrange-group',
   'insert-comment',
-  'ai-proofread',
   'table-formula',
   ...ALL.filter((id) => IN_TABLE.has(id) && !id.startsWith('table-select-')),
 ])
@@ -372,8 +363,6 @@ const NOT_ON_CELLS: ReadonlySet<CommandId> = new Set([
   'format-horizontal-in-vertical',
   'format-combine-characters',
   'format-two-lines-in-one',
-  'tools-thesaurus',
-  'tools-translate-selection',
 ])
 
 /** work on text or put some at the caret, which a selected picture has none of */
@@ -388,8 +377,6 @@ const NOT_ON_PICTURE: ReadonlySet<CommandId> = new Set([
   'format-horizontal-in-vertical',
   'format-combine-characters',
   'format-two-lines-in-one',
-  'tools-thesaurus',
-  'tools-translate-selection',
 ])
 
 /** act on what is selected, so a bare caret gives them nothing */
@@ -447,7 +434,6 @@ export type DocumentStateInput = Pick<
   | 'hasTableOfAuthorities'
   | 'hasLinks'
   | 'hasMergeSource'
-  | 'windowsDetached'
 >
 
 export function offByDocument(id: CommandId, input: DocumentStateInput): boolean {
@@ -474,7 +460,6 @@ export function offByDocument(id: CommandId, input: DocumentStateInput): boolean
     (!input.hasTableOfAuthorities && id === 'toa-update') ||
     (!input.hasLinks && id === 'edit-links') ||
     (!input.hasMergeSource && NEEDS_MERGE_SOURCE.has(id)) ||
-    (!input.windowsDetached && id === 'view-merge-windows') ||
     // in body text a formula goes in at the caret, which a selected picture is not
     (!input.inTable && input.pictureSelected && id === 'table-formula')
   )
@@ -482,7 +467,6 @@ export function offByDocument(id: CommandId, input: DocumentStateInput): boolean
 
 export function menuCommandState(input: MenuStateInput): CommandMenuState {
   const checked: CommandId[] = []
-  if (input.aiSidebar) checked.push('toggle-ai')
   if (input.darkPage) checked.push('toggle-dark')
   const { view } = input
   // Read Mode is its own view: no layout is the current one while it is on

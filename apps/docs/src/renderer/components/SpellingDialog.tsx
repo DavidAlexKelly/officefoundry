@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Editor } from '@tiptap/core'
 import { useI18n } from '../i18n/locale'
-import { checkGrammarStories, type GrammarFinding } from '../ai/grammar'
+import { checkGrammarStories, type GrammarFinding } from '../doc-ops/grammar'
 import {
   applyGrammarSuggestion,
   grammarState,
@@ -370,15 +370,6 @@ export function SpellingDialog({
           </p>
         )}
         <div className="modal-actions">
-          <label className="tco-check spelling-check-grammar">
-            <input
-              type="checkbox"
-              name="checkGrammar"
-              checked={withGrammar}
-              onChange={(e) => toggleGrammar(e.target.checked)}
-            />
-            {t('appGrammarCheck')}
-          </label>
           {found === 'done' ? (
             <button type="submit" className="primary" autoFocus>
               {t('appOk')}

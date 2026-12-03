@@ -1,0 +1,22 @@
+{
+  "name": "@genoffice/host",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "description": "Browser host layer shared by the Word, Excel and PowerPoint editors: open/save, exports, preferences and recovery drafts, backed by the local browser or by Foundry",
+  "exports": {
+    ".": "./src/index.ts",
+    "./foundry": "./src/foundry.ts",
+    "./local": "./src/local.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "jsdom": "^28.0.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  }
+}

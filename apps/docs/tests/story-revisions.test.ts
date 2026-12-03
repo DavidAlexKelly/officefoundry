@@ -25,7 +25,7 @@ import {
   resolveTextboxes,
   resolutionOf,
 } from '../src/renderer/editor/story-revisions'
-import { listRevisionEntries } from '../src/renderer/ai/revision-ops'
+import { listRevisionEntries } from '../src/renderer/doc-ops/revision-ops'
 import { collectRevisions, applyRevisions } from '../src/renderer/editor/revisions'
 import type { HfSectionState } from '../src/renderer/hf-sections'
 import { buildDocx } from '../../../packages/docx-engine/tests/helpers/build-docx'

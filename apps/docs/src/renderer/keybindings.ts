@@ -217,7 +217,6 @@ const WINDOW_KEY_COMMANDS: readonly ActionCommandId[] = [
   'insert-equation',
   'format-object',
   'format-selection-pane',
-  'tools-thesaurus',
   'table-delete-rows',
   'replace',
 ]

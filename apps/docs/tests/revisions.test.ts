@@ -25,7 +25,7 @@ import {
   insertCells,
   insertRowsOrColumns,
 } from '../src/renderer/editor/table-ops'
-import { replaceInlineRange } from '../src/renderer/ai/protocol'
+import { replaceInlineRange } from '../src/renderer/doc-ops/protocol'
 import { setAuthorName } from '../src/renderer/author-name'
 import {
   acceptAllRevisions,

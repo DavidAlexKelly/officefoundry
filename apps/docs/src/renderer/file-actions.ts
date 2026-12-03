@@ -18,7 +18,7 @@ import { history } from '@tiptap/pm/history'
 import type { ResolvedPos } from '@tiptap/pm/model'
 import { NodeSelection, Selection, TextSelection } from '@tiptap/pm/state'
 import { suggestFileName } from '@genoffice/ui'
-import { modelTextOf, type RedactableNode } from './ai/redact-view'
+import { modelTextOf, type RedactableNode } from './doc-ops/redact-view'
 import {
   applyPageNumType,
   applySectionSettings,
@@ -72,7 +72,7 @@ import {
 } from '@genoffice/docx-engine'
 import type { Dispatch, SetStateAction } from 'react'
 import { labelTableIndex } from './mail-merge/label-sheet'
-import type { AiDocContent, OpenDocxResult } from '../shared/ipc'
+import type { OpenDocxResult } from '../shared/ipc'
 import { twipsToPx } from './units'
 import {
   hfVariantsFromParsed,
@@ -138,8 +138,7 @@ import {
   type InkTool,
 } from './editor/ink'
 import { t, getLang } from './i18n/locale'
-import { isBlankDocument, parseHtmlFragment, replaceBlockRange } from './ai/protocol'
-import { carryDocSeen } from './ai/tools'
+import { isBlankDocument, parseHtmlFragment, replaceBlockRange } from './doc-ops/protocol'
 import { loadDesignDefault, type DesignDefault } from './design-default'
 import { marginsFitPage } from './components/MarginDialog'
 import { isDocDirty, resetCrossDocEditState } from './doc-dirty'
@@ -162,7 +161,7 @@ import type { PdfInternalLink } from '../shared/ipc'
 import type { SaveAsExportFormat } from '../shared/save-as-format'
 import { showToast } from './components/toast-bus'
 import { buildStandaloneHtml } from './html-export'
-import { aiPanelInitiallyOpen, shortFileError } from '@genoffice/ui'
+import { shortFileError } from '@genoffice/ui'
 
 /** An export waiting for the pagination preview to mount; resolve settles the caller's exportPdf promise. */
 export type PendingPdfExport = {
@@ -190,9 +189,8 @@ export interface FileActionContext {
   setShowPrintDialog: (show: boolean) => void
   setStatus: (status: string) => void
   setRecent: (paths: string[]) => void
-  setShowAi: (show: boolean) => void
   setDoc: Dispatch<SetStateAction<DocState | null>>
-  setAiPanelKey: Dispatch<SetStateAction<number>>
+  setDocSessionKey: Dispatch<SetStateAction<number>>
   setDocCss: (css: string) => void
   /** true while a phased open streams the document tail (editor stays read-only) */
   setDocLoading: (loading: boolean) => void
@@ -559,7 +557,6 @@ export function appendStreamedNodes(editor: Editor, nodes: PmNode[]): void {
   tr.setMeta(TRACK_IGNORE, true)
   tr.setMeta(TABLE_TRAILING_SKIP, true)
   editor.view.dispatch(tr)
-  carryDocSeen(editor, before)
 }
 
 /** binds the phased content streamer to the editor and App state behind ctx */
@@ -722,7 +719,7 @@ export async function loadFile(
     // Done here, not in the main process's loadDocx — Review > Compare also
     // opens files without replacing the current document.
     discardStalePasswordIntents()
-    ctx.setAiPanelKey((k) => k + 1)
+    ctx.setDocSessionKey((k) => k + 1)
     ctx.setDocCss(docStyleCss(parsed))
     ctx.setSection(readSectionSettings(parsed))
     ctx.setSections(readSections(parsed))
@@ -1013,7 +1010,7 @@ export async function newFile(ctx: FileActionContext): Promise<boolean | undefin
     // a fresh blank draft starts unencrypted: drop any pending password left by
     // the previous draft (its DocState, including the encrypted flag, is gone)
     discardStalePasswordIntents()
-    ctx.setAiPanelKey((k) => k + 1)
+    ctx.setDocSessionKey((k) => k + 1)
     ctx.setDocCss(docStyleCss(parsed))
     ctx.setSection(readSectionSettings(parsed))
     ctx.setSections(readSections(parsed))
@@ -1082,7 +1079,6 @@ export async function newFile(ctx: FileActionContext): Promise<boolean | undefin
     ctx.onWriteProtectionLoaded(null)
     ctx.dirtyRef.current = false
     // same rule as the first render, so the "open in new documents" setting holds for Cmd+N too
-    ctx.setShowAi(aiPanelInitiallyOpen('aidocs.showAi'))
     ctx.setStatus(t('appNewDocCreated'))
     return true
   } catch (err) {
@@ -1670,55 +1666,6 @@ function stripAiChanged(node: PmNode): PmNode {
   return next
 }
 
-/**
- * Parse queued create_document content into blocks. The docs chat validates
- * the fragment before queueing, but the pdf chat cannot (the parser lives
- * here), so unparseable HTML falls back to plain-text paragraphs instead of
- * silently dropping the content.
- */
-export function aiDocContentNodes(html: string): PmNode[] {
-  const numIds = { bullet: BLANK_BULLET_NUM_ID, ordered: BLANK_ORDERED_NUM_ID }
-  try {
-    const nodes = parseHtmlFragment(html, numIds)
-    if (nodes.length > 0) return nodes.map(stripAiChanged)
-  } catch {
-    /* fall through to the plain-text salvage */
-  }
-  try {
-    // textContent glues adjacent blocks in minified markup — reinsert the
-    // block structure as blank lines (and cell gaps as spaces) before parsing
-    const spaced = html
-      .replace(/<\/(?:td|th)>/gi, ' $&')
-      .replace(/<\/(?:p|h[1-6]|li|div|pre|blockquote|tr)>/gi, '$&\n\n')
-    const text = new DOMParser().parseFromString(spaced, 'text/html').body.textContent ?? ''
-    if (!text.trim()) return []
-    return parseHtmlFragment(text, numIds).map(stripAiChanged)
-  } catch {
-    return []
-  }
-}
-
-/**
- * Boot-time half of the AI create_document tool: fill the fresh blank
- * document with the queued content (same restricted-HTML pipeline as
- * insert_content), then silently save it under the tool-provided title.
- * The save runs even when nothing could be parsed — the tool already
- * reported the document as created, so an unsaved untitled tab would lie.
- */
-export async function applyAiDocContent(
-  ctx: FileActionContext,
-  content: AiDocContent,
-): Promise<void> {
-  const { editor, doc } = ctx
-  if (!editor || !doc) return
-  const nodes = aiDocContentNodes(content.html)
-  if (nodes.length > 0) {
-    replaceBlockRange(editor, 0, editor.state.doc.childCount - 1, nodes)
-    // the document is born with this content: undo must not reach back to empty
-    resetEditorHistory(editor)
-  }
-  await save(ctx, false, true, `${content.title}.docx`)
-}
 
 async function saveOnce(
   ctx: FileActionContext,
@@ -1762,27 +1709,7 @@ async function saveOnce(
     let savedPath = doc.filePath ?? pathlessDocSavedPath
     let passwordIntentPending = false
     let fullBytes: Uint8Array | undefined
-    if (explicitTarget) {
-      // MCP-driven explicit output: no dialog, no derived name — always write to
-      // the caller's path (overwrite policy is enforced in the main process).
-      const result = await window.desktop.saveDocxTo(
-        explicitTarget.path,
-        buffer,
-        explicitTarget.overwrite,
-      )
-      if (!result.ok) {
-        console.error('[docs] save failed', result.error)
-        const detail = shortFileError(result.error ?? '')
-        ctx.setStatus(t('appSaveFailed', { error: detail }))
-        showToast(t('appSaveFailed', { error: detail }), 'error')
-        explicitTarget.onError?.(result.error ?? '')
-        return false
-      }
-      savedPath = result.path!
-      passwordIntentPending = result.passwordIntentPending === true
-      if (result.dataUrl) fullBytes = await fetchDocBytes(result.dataUrl)
-      if (!doc.filePath) pathlessDocSavedPath = savedPath
-    } else if (saveAs || !savedPath) {
+    if (saveAs || !savedPath) {
       // A never-saved document still called "Untitled" gets a name derived from its
       // first heading. The model is not asked here: a name the reader never saw is
       // hard to trust, and a save must not wait on a model round-trip.

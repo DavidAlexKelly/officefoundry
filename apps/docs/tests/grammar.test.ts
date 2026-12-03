@@ -10,7 +10,7 @@ import {
   mapGrammarFindings,
   parseGrammarReply,
   type GrammarParagraph,
-} from '../src/renderer/ai/grammar'
+} from '../src/renderer/doc-ops/grammar'
 import {
   applyGrammarSuggestion,
   grammarFindingAt,

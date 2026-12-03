@@ -108,7 +108,6 @@ const FCI_NAMES: Record<string, string> = {
   'mark-index-entry': 'MarkIndexEntry',
   'toa-mark-citation': 'MarkCitation',
   'tools-spelling': 'ToolsProofing',
-  'tools-thesaurus': 'ToolsThesaurus',
   'tools-hyphenation': 'ToolsHyphenation',
   'tools-language': 'ToolsLanguage',
   'word-count': 'ToolsWordCount',
@@ -150,12 +149,8 @@ const FCI_NAMES: Record<string, string> = {
   'table-gridlines': 'TableGridlines',
   'table-properties': 'TableProperties',
   sort: 'TableSort',
-  'new-window': 'WindowNewWindow',
-  'view-arrange-all': 'WindowArrangeAll',
   'split-view': 'DocSplit',
   'close-pane': 'ClosePane',
-  'window-go:next': 'NextWindow',
-  'window-go:prev': 'PrevWindow',
   'go-back': 'GoBack',
 }
 

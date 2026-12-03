@@ -7,7 +7,7 @@ import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Editor } from '@tiptap/core'
 import type { HeaderFooter } from '@genoffice/docx-engine'
-import { checkGrammarStories, type GrammarFinding } from '../src/renderer/ai/grammar'
+import { checkGrammarStories, type GrammarFinding } from '../src/renderer/doc-ops/grammar'
 import { SpellingDialog } from '../src/renderer/components/SpellingDialog'
 import { editorExtensions, textboxSubExtensions } from '../src/renderer/editor/extensions'
 import {

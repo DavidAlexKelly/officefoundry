@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { Editor } from '@tiptap/core'
 import { buildBlankDocx, parseDocx } from '@genoffice/docx-engine'
-import { inheritTableFormatting } from '../src/renderer/ai/inherit-formatting'
-import { parseHtmlFragment } from '../src/renderer/ai/protocol'
+import { inheritTableFormatting } from '../src/renderer/doc-ops/inherit-formatting'
+import { parseHtmlFragment } from '../src/renderer/doc-ops/protocol'
 import { blocksToPmDoc, type PmNode } from '../src/renderer/editor/convert'
 import { editorExtensions } from '../src/renderer/editor/extensions'
 

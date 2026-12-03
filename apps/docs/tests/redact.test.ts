@@ -5,7 +5,7 @@ import {
   redactNode,
   redactionCount,
   type RedactableNode,
-} from '../src/renderer/ai/redact-view'
+} from '../src/renderer/doc-ops/redact-view'
 import {
   MAX_LABEL_LENGTH,
   checkPlaceholders,
@@ -15,7 +15,7 @@ import {
   placeholderSource,
   readPlaceholderLabel,
   sanitizeLabel,
-} from '../src/renderer/ai/redact'
+} from '../src/renderer/doc-ops/redact'
 
 const SECRET = '13800138000'
 

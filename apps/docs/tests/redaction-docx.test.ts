@@ -7,7 +7,7 @@ import { buildDocx } from '../../../packages/docx-engine/tests/helpers/build-doc
 import { blocksToPmDoc, pmDocToSavePlan, type PmNode } from '../src/renderer/editor/convert'
 import { editorExtensions } from '../src/renderer/editor/extensions'
 import { DocRedaction } from '../src/renderer/editor/redaction'
-import { REDACT_MARK } from '../src/renderer/ai/redact'
+import { REDACT_MARK } from '../src/renderer/doc-ops/redact'
 
 /**
  * The whole feature rests on the mark surviving a .docx round trip: a

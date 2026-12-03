@@ -1,4 +1,3 @@
-import type { zh } from './zh'
 import { ribbonCommonEn } from '@genoffice/i18n'
 
 export const en = {
@@ -1792,4 +1791,4 @@ export const en = {
   ribbonStyleSetCustom: 'Custom',
   ribbonStyleSetReset: 'Reset to the Default Style Set',
   ribbonStyleSetSave: 'Save as a New Style Set…',
-} satisfies Record<keyof typeof zh, string>
+}

@@ -6,7 +6,7 @@ import { buildDocx } from '../../../packages/docx-engine/tests/helpers/build-doc
 import { blocksToPmDoc } from '../src/renderer/editor/convert'
 import { editorExtensions } from '../src/renderer/editor/extensions'
 import { DocRedaction } from '../src/renderer/editor/redaction'
-import { executeOps } from '../src/renderer/ai/ops'
+import { executeOps } from '../src/renderer/doc-ops/ops'
 
 /**
  * Every model edit arrives here, so this is the one place a mangled marker can

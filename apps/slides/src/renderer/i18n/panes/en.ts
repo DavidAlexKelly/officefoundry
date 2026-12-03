@@ -1,5 +1,3 @@
-import type { zh } from './zh'
-
 export const en = {
   paneCancel: 'Cancel',
   paneOk: 'OK',
@@ -350,4 +348,4 @@ export const en = {
   paneSelHide: 'Hide',
   paneSelShow: 'Show',
   paneSelEmpty: 'This slide has no objects.',
-} satisfies Record<keyof typeof zh, string>
+}
