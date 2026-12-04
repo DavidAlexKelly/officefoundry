@@ -26,6 +26,13 @@ import {
 import { docImportKindForPath } from '../../shared/open-file'
 import { readMergeDataSource } from './merge-data-source'
 import { MENU_STRINGS, type MenuStringKey } from '../menu-bar/menu-strings'
+import { t } from '../i18n/locale'
+import {
+  convertPdfToDocxInWorker,
+  PDF_IMPORT_MAX_BYTES,
+  PDF_IMPORT_MAX_PAGES,
+  PdfImportError,
+} from './pdf-import'
 
 /**
  * The browser's stand-in for the desktop bridge Docs was written against.
@@ -38,7 +45,19 @@ import { MENU_STRINGS, type MenuStringKey } from '../menu-bar/menu-strings'
 
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 const DOTX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.template'
-const OPEN_ACCEPT = ['.docx', '.docm', '.dotx', '.dotm', '.doc', '.dot', '.odt', '.ott', '.hwp', '.hwpx']
+const OPEN_ACCEPT = [
+  '.docx',
+  '.docm',
+  '.dotx',
+  '.dotm',
+  '.doc',
+  '.dot',
+  '.odt',
+  '.ott',
+  '.hwp',
+  '.hwpx',
+  '.pdf',
+]
 
 type Listener<T> = (value: T) => void
 
@@ -149,7 +168,7 @@ function isEncryptedOoxml(bytes: Uint8Array): boolean {
 }
 
 function withDocxExtension(name: string): string {
-  return name.replace(/\.(odt|ott|hwpx?|doc|dot)$/i, '.docx')
+  return name.replace(/\.(odt|ott|hwpx?|doc|dot|pdf)$/i, '.docx')
 }
 
 /** a picked or hosted file as the editor opens it: legacy formats converted to .docx first */
@@ -159,8 +178,8 @@ async function toOpenResult(doc: HostDocument, extra: Partial<OpenFileResult> = 
     let docx: Uint8Array
     try {
       docx = await convertLegacy(kind, doc.bytes)
-    } catch {
-      window.alert(`${doc.name}: this file could not be read.`)
+    } catch (error) {
+      window.alert(importFailureMessage(doc.name, error))
       return null
     }
     // the converted document is new: no file holds it until the user saves
@@ -194,7 +213,26 @@ async function toOpenResult(doc: HostDocument, extra: Partial<OpenFileResult> = 
   return { path: doc.id, name: doc.name, dataUrl: bytesUrl(doc.bytes), hash: hashOf(doc.bytes), ...extra }
 }
 
+/** what the user is told when an imported file cannot be converted */
+function importFailureMessage(name: string, error: unknown): string {
+  if (error instanceof PdfImportError) {
+    if (error.code === 'too-large') {
+      return t('appPdfImportTooLarge', {
+        name,
+        max: Math.round(PDF_IMPORT_MAX_BYTES / (1024 * 1024)),
+      })
+    }
+    if (error.code === 'too-many-pages') {
+      return t('appPdfImportTooManyPages', { name, max: PDF_IMPORT_MAX_PAGES })
+    }
+    if (error.code === 'password-required') return t('appPdfImportPassword', { name })
+    return t('appPdfImportFailed', { name })
+  }
+  return `${name}: this file could not be read.`
+}
+
 async function convertLegacy(kind: NonNullable<ReturnType<typeof docImportKindForPath>>, bytes: Uint8Array) {
+  if (kind === 'pdf') return convertPdfToDocxInWorker(bytes)
   if (kind === 'word97') {
     const { convertLegacyDocToDocx } = await import('../../../../../packages/doc2docx/src')
     return (await convertLegacyDocToDocx(bytes)).docx

@@ -17,8 +17,15 @@
       "@genoffice/i18n": ["../../packages/i18n/src/index.ts"],
       "@genoffice/ui": ["../../packages/ui/src/index.ts"],
       "@genoffice/host": ["../../packages/host/src/index.ts"],
+      "@genoffice/pdf2docx": ["../../packages/pdf2docx/src/index.ts"],
       "@genoffice/xlsx-gateway/*": ["../../packages/xlsx-gateway/src/*"]
     }
   },
-  "include": ["src", "tests", "vite.renderer.config.ts", "vitest.config.ts"]
+  "include": [
+    "src",
+    "tests",
+    "vite.renderer.config.ts",
+    "vitest.config.ts",
+    "../../packages/pdf2docx/src/bidi-js.d.ts"
+  ]
 }

@@ -350,6 +350,12 @@ export const en = {
   appRedoNamed: 'Redo {name}',
   appUndoTyping: 'Typing',
   appStartOpening: 'Opening…',
+  appPdfImportTooLarge: '{name} is too large to open. PDF files up to {max} MB can be opened.',
+  appPdfImportTooManyPages:
+    '{name} has too many pages to open. PDF files up to {max} pages can be opened.',
+  appPdfImportPassword:
+    '{name} is password protected. Password-protected PDF files cannot be opened.',
+  appPdfImportFailed: '{name}: this PDF file could not be converted.',
   appDocPwdTitle: 'Password Protected',
   appDocPwdBody: '"{name}" is password protected. Enter the password to open it.',
   appDocPwdLabel: 'Password',
