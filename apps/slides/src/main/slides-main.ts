@@ -42,7 +42,7 @@ import {
   atomicWriteFile,
   atomicWriteVia,
 } from '../browser/desktop-utils'
-import { newDocumentPath } from '../browser/files'
+import { newDocumentPath, settleHostSave } from '../browser/files'
 import { printHtmlInPage } from '../browser/print'
 import {
   equationLatex,
@@ -6393,6 +6393,9 @@ export function registerSlidesIpc(): void {
     try {
       const metaRevAtSave = session.metaRev ?? 0
       await writeDeckFile(session.opened, session.path)
+      // saved means the host has it, not only the in-memory file
+      const host = await settleHostSave(session.path)
+      if (!host.ok) return { ok: false, error: host.error, canceled: host.canceled }
       autosaveBackoff.delete(session.path)
       void rm(autosavePathFor(session.path), { force: true }).catch(() => {})
       dropUntitledRecovery(e.sender.id)
@@ -6425,6 +6428,8 @@ export function registerSlidesIpc(): void {
     try {
       const metaRevAtSave = session.metaRev ?? 0
       await writeDeckFile(session.opened, r.filePath)
+      const host = await settleHostSave(r.filePath)
+      if (!host.ok) return { ok: false, error: host.error, canceled: host.canceled }
       session.path = r.filePath
       autosaveBackoff.delete(r.filePath)
       dropUntitledRecovery(e.sender.id)

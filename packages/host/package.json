@@ -10,6 +10,7 @@
     "./boot": "./src/boot.ts",
     "./page-host": "./src/page-host.ts",
     "./foundry": "./src/foundry.ts",
+    "./e2e": "./src/e2e.ts",
     "./link-guard": "./src/link-guard.ts",
     "./local": "./src/local.ts",
     "./buffer-global": "./src/node-shims/buffer-global.ts",

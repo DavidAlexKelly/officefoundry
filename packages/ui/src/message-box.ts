@@ -25,9 +25,23 @@ export interface MessageBoxReturnValue {
 
 let chain: Promise<unknown> = Promise.resolve()
 
+/**
+ * Under the end-to-end suite (e2e/, which defines window.GENOFFICE_E2E before
+ * the page loads) a box is answered by the suite's stand-in for Electron's
+ * dialog.showMessageBox, as the desktop build's native boxes were.
+ */
+function suiteAnswer(options: MessageBoxOptions): Promise<MessageBoxReturnValue> | null {
+  const seam = (window as { GENOFFICE_E2E?: { messageBox?: unknown } }).GENOFFICE_E2E
+  if (typeof seam?.messageBox !== 'function') return null
+  const answer = seam.messageBox as (
+    options: MessageBoxOptions,
+  ) => Promise<MessageBoxReturnValue | null>
+  return answer({ ...options }).then((value) => value ?? openBox(options))
+}
+
 export function showMessageBox(options: MessageBoxOptions): Promise<MessageBoxReturnValue> {
   // one box at a time, like a modal system dialog
-  const next = chain.then(() => openBox(options))
+  const next = chain.then(() => suiteAnswer(options) ?? openBox(options))
   chain = next.catch(() => undefined)
   return next
 }

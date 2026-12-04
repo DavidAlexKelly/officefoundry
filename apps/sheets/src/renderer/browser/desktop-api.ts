@@ -1,4 +1,7 @@
 import { getHost, type HostDocument } from '@genoffice/host'
+import { exposeSendForTests } from '@genoffice/host/e2e'
+import { showMessageBox } from '@genoffice/ui/message-box'
+import { tBrowser } from '../i18n/strings-browser'
 import type {
   AutoSaveDefault,
   DesktopApi,
@@ -93,6 +96,11 @@ const recoveryPrompts = channel<RecoveryPromptPayload>()
 const themeChanges = channel<UiTheme>()
 const docThemeChanges = channel<DocTheme>()
 const autoSaveChanges = channel<AutoSaveDefault>()
+
+// under the e2e suite: the menu actions the desktop main process sent the window
+exposeSendForTests((channel, action) => {
+  if (channel === 'menu:action') sendMenuAction(action as MenuAction)
+})
 
 /** the File commands the desktop menu bar sent: the page's own menu and keys send them now */
 export function sendMenuAction(action: MenuAction): void {
@@ -442,6 +450,19 @@ export function createBrowserDesktopApi(): DesktopApi {
     },
     listPrinters: async () => [],
     async exportCsv(request) {
+      if (request.hasFormulas) {
+        // Excel's CSV warning: offer keeping the formulas in an .xlsx first
+        const { response } = await showMessageBox({
+          type: 'warning',
+          message: tBrowser('csvFormulaLossMsg'),
+          detail: tBrowser('csvFormulaLossDetail'),
+          buttons: [tBrowser('csvKeepXlsxBtn'), tBrowser('csvContinueBtn'), tBrowser('btnCancel')],
+          defaultId: 0,
+          cancelId: 2,
+        })
+        if (response === 0) return { canceled: true, saveAsXlsxInstead: true }
+        if (response === 2) return { canceled: true }
+      }
       const name = /\.csv$/i.test(request.fileName) ? request.fileName : `${request.fileName}.csv`
       const result = await host.exportFile({
         name,
@@ -451,12 +472,17 @@ export function createBrowserDesktopApi(): DesktopApi {
       if (!result.ok) return { canceled: true }
       return { canceled: false, path: result.name }
     },
-    confirmCsvSave: async () =>
-      window.confirm(
-        'Saving as CSV keeps only the values of the active sheet. Press OK to keep the CSV format, or Cancel to save a copy as an Excel workbook instead.',
-      )
-        ? 'csv'
-        : 'xlsx',
+    async confirmCsvSave() {
+      const { response } = await showMessageBox({
+        type: 'question',
+        message: tBrowser('csvKeepFormatMsg'),
+        detail: tBrowser('csvKeepFormatDetail'),
+        buttons: [tBrowser('csvContinueBtn'), tBrowser('csvKeepXlsxBtn'), tBrowser('btnCancel')],
+        defaultId: 0,
+        cancelId: 2,
+      })
+      return response === 0 ? 'csv' : response === 1 ? 'xlsx' : 'cancel'
+    },
     async closeWorkbook(sessionId) {
       sessions.delete(sessionId)
       await call('close', sessionId)

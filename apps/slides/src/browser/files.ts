@@ -17,7 +17,14 @@
 import { basename } from 'node:path'
 import { createHash } from 'node:crypto'
 import { getHost } from '@genoffice/host'
-import { mkdirSync, onFileRemoved, onFileWritten, putFile, rmSync, takeFile } from '@genoffice/host/memfs'
+import {
+  mkdirSync,
+  onFileRemoved,
+  onFileWritten,
+  putFile,
+  rmSync,
+  takeFile,
+} from '@genoffice/host/memfs'
 
 const PPTX_MIME = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
 const MIME_BY_EXT: Record<string, string> = {
@@ -138,9 +145,16 @@ export function setSaveErrorHandler(handler: SaveErrorHandler): void {
 const inFlight = new Set<Promise<void>>()
 export const pendingSaves = (): Promise<unknown> => Promise.all([...inFlight])
 
-async function persist(path: string): Promise<void> {
+type HostOutcome = { ok: true } | { ok: false; error?: string; canceled?: boolean }
+
+/** host saves a caller is waiting on: their failure is the caller's to report */
+const awaited = new Set<string>()
+/** the host save of each path, while it runs */
+const hostJobs = new Map<string, Promise<HostOutcome>>()
+
+async function persist(path: string): Promise<HostOutcome> {
   const entry = tracked.get(path)
-  if (!entry) return
+  if (!entry) return { ok: true }
   const bytes = takeFile(path)
   const result = await getHost().saveDocument({
     id: entry.id,
@@ -151,9 +165,29 @@ async function persist(path: string): Promise<void> {
   })
   if (result.ok) {
     entry.id = result.id
-    return
+    return { ok: true }
   }
-  if (!result.canceled) onSaveError(result.error ?? 'The document could not be saved.')
+  const error = result.error ?? 'The document could not be saved.'
+  if (!result.canceled && !awaited.has(path)) onSaveError(error)
+  return { ok: false, error, canceled: result.canceled }
+}
+
+/**
+ * Wait until the bytes just written to `path` have reached the host. A Save
+ * reports success only then: the in-memory file is not the user's document,
+ * the host's copy is.
+ */
+export async function settleHostSave(path: string): Promise<HostOutcome> {
+  const job = hostJobs.get(path)
+  if (!job) return { ok: true }
+  awaited.add(path)
+  try {
+    return await job
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) }
+  } finally {
+    awaited.delete(path)
+  }
 }
 
 async function exportOut(path: string): Promise<void> {
@@ -169,7 +203,10 @@ export function installFileBridge(): void {
   if (installed) return
   installed = true
   onFileRemoved((path) => {
-    if (path.startsWith(RECOVERY_DIR)) void getHost().drafts.delete(draftKey(path)).catch(() => undefined)
+    if (path.startsWith(RECOVERY_DIR))
+      void getHost()
+        .drafts.delete(draftKey(path))
+        .catch(() => undefined)
   })
   onFileWritten((path) => {
     let job: Promise<void> | null = null
@@ -180,9 +217,20 @@ export function installFileBridge(): void {
       return
     }
     if (path.startsWith('/exports/')) job = exportOut(path)
-    else if (tracked.has(path)) job = persist(path)
+    else if (tracked.has(path)) {
+      const hostJob = persist(path)
+      hostJobs.set(path, hostJob)
+      void hostJob
+        .finally(() => {
+          if (hostJobs.get(path) === hostJob) hostJobs.delete(path)
+        })
+        .catch(() => undefined)
+      job = hostJob.then(() => undefined)
+    }
     if (!job) return
-    const settled = job.catch((error) => onSaveError(error instanceof Error ? error.message : String(error)))
+    const settled = job.catch((error) => {
+      if (!awaited.has(path)) onSaveError(error instanceof Error ? error.message : String(error))
+    })
     inFlight.add(settled)
     void settled.finally(() => inFlight.delete(settled))
   })

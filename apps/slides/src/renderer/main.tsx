@@ -8,6 +8,7 @@ import { htmlDir, htmlLang, type Lang } from '@genoffice/i18n'
 import { App } from './App'
 import { installCanvasKerning } from './canvas-kerning'
 import { AudienceView } from './components/AudienceView'
+import { MenuBar } from './menu-bar/MenuBar'
 import { LocaleProvider, setModuleLang } from './i18n/locale'
 import type { UiTheme } from '../shared/ipc'
 import '@genoffice/ui/tokens.css'
@@ -72,7 +73,14 @@ async function bootstrap(): Promise<void> {
   createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
       <LocaleProvider initial={lang}>
-        {mode === 'audience' ? <AudienceView /> : <App />}
+        {mode === 'audience' ? (
+          <AudienceView />
+        ) : (
+          <div className="slides-frame">
+            <MenuBar />
+            <App />
+          </div>
+        )}
       </LocaleProvider>
     </React.StrictMode>,
   )

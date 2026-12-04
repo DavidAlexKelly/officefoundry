@@ -17,7 +17,9 @@
   color: var(--text);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-modal-strong);
-  font: 13px/1.45 system-ui, sans-serif;
+  font:
+    13px/1.45 system-ui,
+    sans-serif;
 }
 
 .mbx-message {

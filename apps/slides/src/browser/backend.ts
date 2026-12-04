@@ -5,6 +5,8 @@
  * few channels the desktop shell answered, then the preload's window.slidesApi.
  */
 import { getHost } from '@genoffice/host'
+import { exposeSendForTests } from '@genoffice/host/e2e'
+import { reportCommandState } from './menu-state'
 import { MEASUREMENT_UNIT_CHANNELS } from '@genoffice/ui/measurement'
 import { putFile } from '@genoffice/host/memfs'
 import carlitoRegular from '@genoffice/ui/fonts/Carlito-Regular.ttf?url'
@@ -18,7 +20,7 @@ import { ipcMain, webContents } from './electron'
 import { BUNDLED_FONT_DIR } from './font-paths'
 import { adoptHostDocument, installFileBridge, setSaveErrorHandler } from './files'
 import { installMenuKeys } from './menu-keys'
-import { showMessageBox } from './message-box'
+import { showMessageBox } from '@genoffice/ui/message-box'
 
 const BUNDLED_FONTS: Record<string, string> = {
   'Carlito-Regular.ttf': carlitoRegular,
@@ -62,8 +64,8 @@ function registerShellChannels(): void {
     prefs.get<AutoSaveDefault>(PREF_AUTOSAVE, { on: false, updatedAt: 0 }),
   )
   ipcMain.handle(MEASUREMENT_UNIT_CHANNELS.get, () => null)
-  // the File and Edit commands' enabled state fed the native menu bar; the ribbon shows its own
-  ipcMain.on('slides:command-state', () => undefined)
+  // the commands' checked and enabled state, for the page's menu bar
+  ipcMain.on('slides:command-state', (_event: unknown, value: unknown) => reportCommandState(value))
   // Presenter view on a second screen needs windows the page cannot open:
   // the show runs in this page, with no audience window
   ipcMain.handle('slides:presenter-start', () => ({ audience: false }))
@@ -74,6 +76,9 @@ function registerShellChannels(): void {
   ipcMain.handle('slides:audience-ready', () => null)
   ipcMain.on('slides:audience-nav', () => undefined)
 }
+
+// under the e2e suite: what the desktop main process sent the window
+exposeSendForTests((channel, ...args) => webContents.fromId(1)?.send(channel, ...args))
 
 let started: Promise<void> | null = null
 

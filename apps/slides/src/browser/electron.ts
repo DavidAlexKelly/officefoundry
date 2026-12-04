@@ -26,9 +26,7 @@ import {
   showMessageBox as drawMessageBox,
   type MessageBoxOptions,
   type MessageBoxReturnValue,
-} from './message-box'
-
-/* eslint-disable @typescript-eslint/no-explicit-any -- IPC payloads are untyped at this layer, as in Electron */
+} from '@genoffice/ui/message-box'
 
 // ── web contents: the page ───────────────────────────────────────────────
 
@@ -205,7 +203,8 @@ export interface IpcMain {
 
 export const ipcMain: IpcMain = {
   handle(channel: string, handler: InvokeHandler): void {
-    if (handlers.has(channel)) throw new Error(`Attempted to register a second handler for '${channel}'`)
+    if (handlers.has(channel))
+      throw new Error(`Attempted to register a second handler for '${channel}'`)
     handlers.set(channel, handler)
   },
   handleOnce(channel: string, handler: InvokeHandler): void {
@@ -405,7 +404,8 @@ async function showOpenDialog(a: unknown, b?: unknown): Promise<OpenDialogReturn
   const files = await pickLocalFiles(extensions, properties.includes('multiSelections'))
   if (!files.length) return { canceled: true, filePaths: [] }
   const filePaths: string[] = []
-  for (const file of files) filePaths.push(adoptLocalFile(file.name, new Uint8Array(await file.arrayBuffer())))
+  for (const file of files)
+    filePaths.push(adoptLocalFile(file.name, new Uint8Array(await file.arrayBuffer())))
   return { canceled: false, filePaths }
 }
 
@@ -462,7 +462,11 @@ export const clipboard = {
     return lastImage ?? nativeImage.createEmpty()
   },
   availableFormats(): string[] {
-    return [...customFormats.keys(), ...(lastImage ? ['image/png'] : []), ...(lastText ? ['text/plain'] : [])]
+    return [
+      ...customFormats.keys(),
+      ...(lastImage ? ['image/png'] : []),
+      ...(lastText ? ['text/plain'] : []),
+    ]
   },
   write(data: { text?: string; html?: string; image?: NativeImage }): void {
     customFormats.clear()
@@ -511,7 +515,13 @@ function imageSize(bytes: Uint8Array): { width: number; height: number } {
       }
       const marker = b[at + 1]!
       const length = (b[at + 2]! << 8) | b[at + 3]!
-      if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      if (
+        marker >= 0xc0 &&
+        marker <= 0xcf &&
+        marker !== 0xc4 &&
+        marker !== 0xc8 &&
+        marker !== 0xcc
+      ) {
         return { height: (b[at + 5]! << 8) | b[at + 6]!, width: (b[at + 7]! << 8) | b[at + 8]! }
       }
       at += 2 + length
@@ -521,8 +531,12 @@ function imageSize(bytes: Uint8Array): { width: number; height: number } {
   if (b.length > 30 && b[0] === 0x52 && b[1] === 0x49 && b[8] === 0x57 && b[9] === 0x45) {
     const chunk = String.fromCharCode(b[12]!, b[13]!, b[14]!, b[15]!)
     if (chunk === 'VP8X')
-      return { width: 1 + (b[24]! | (b[25]! << 8) | (b[26]! << 16)), height: 1 + (b[27]! | (b[28]! << 8) | (b[29]! << 16)) }
-    if (chunk === 'VP8 ') return { width: (b[26]! | (b[27]! << 8)) & 0x3fff, height: (b[28]! | (b[29]! << 8)) & 0x3fff }
+      return {
+        width: 1 + (b[24]! | (b[25]! << 8) | (b[26]! << 16)),
+        height: 1 + (b[27]! | (b[28]! << 8) | (b[29]! << 16)),
+      }
+    if (chunk === 'VP8 ')
+      return { width: (b[26]! | (b[27]! << 8)) & 0x3fff, height: (b[28]! | (b[29]! << 8)) & 0x3fff }
     if (chunk === 'VP8L') {
       const bits = b[21]! | (b[22]! << 8) | (b[23]! << 16) | (b[24]! << 24)
       return { width: (bits & 0x3fff) + 1, height: ((bits >> 14) & 0x3fff) + 1 }

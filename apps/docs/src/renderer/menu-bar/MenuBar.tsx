@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { COMMANDS, type CommandDef, type CommandId, type CommandMenuState } from '../../shared/commands'
+import { exposeMenuForTests, type E2eMenuItem } from '@genoffice/host/e2e'
+import {
+  COMMANDS,
+  type CommandDef,
+  type CommandId,
+  type CommandMenuState,
+} from '../../shared/commands'
 import type { MenuCommand, UiTheme, DocTheme } from '../../shared/ipc'
 import { bindingId, menuAccelerator } from '../../shared/keybindings'
 import { DOCS_MENU, type MenuNode, type MenuRole } from '../../shared/menu-layout'
@@ -25,7 +31,8 @@ const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform)
 
 function label(key: string, vars?: Record<string, string>): string {
   let text: string = MENU_STRINGS[key as MenuStringKey] ?? key
-  if (vars) for (const [name, value] of Object.entries(vars)) text = text.replace(`{${name}}`, value)
+  if (vars)
+    for (const [name, value] of Object.entries(vars)) text = text.replace(`{${name}}`, value)
   return text
 }
 
@@ -33,9 +40,11 @@ const MAC_GLYPHS: Record<string, string> = { Cmd: '⌘', Ctrl: '⌃', Alt: '⌥'
 
 /** an accelerator as the menu shows it: ⇧⌘S on the Mac, Ctrl+Shift+S elsewhere */
 function shownChord(accelerator: string): string {
-  const parts = accelerator.split('+').map((part) =>
-    part === 'CmdOrCtrl' || part === 'CommandOrControl' ? (IS_MAC ? 'Cmd' : 'Ctrl') : part,
-  )
+  const parts = accelerator
+    .split('+')
+    .map((part) =>
+      part === 'CmdOrCtrl' || part === 'CommandOrControl' ? (IS_MAC ? 'Cmd' : 'Ctrl') : part,
+    )
   const key = parts.pop() ?? ''
   if (IS_MAC) {
     const order = ['Ctrl', 'Alt', 'Shift', 'Cmd']
@@ -96,12 +105,17 @@ function modelOf(
       const def: CommandDef = COMMANDS[id]
       let text = label(labelKey ?? def.menuKey ?? id)
       if (id === 'undo' && state.undoName) text = label('menuUndoNamed', { name: state.undoName })
-      const redoText = state.redoName ? label('menuRedoNamed', { name: state.redoName }) : label('menuRedo')
+      const redoText = state.redoName
+        ? label('menuRedoNamed', { name: state.redoName })
+        : label('menuRedo')
       if (id === 'redo') text = redoText
-      if (id === 'repeat' && state.repeat) text = state.repeat === 'redo' ? redoText : label('menuRepeat')
+      if (id === 'repeat' && state.repeat)
+        text = state.repeat === 'redo' ? redoText : label('menuRepeat')
       const own = labelKey ? undefined : def.accelerator
       const builtIn = typeof own === 'object' ? own[IS_MAC ? 'mac' : 'other'] : own
-      const accelerator = def.role ? undefined : menuAccelerator(overrides, bindingId(id, payload), builtIn)
+      const accelerator = def.role
+        ? undefined
+        : menuAccelerator(overrides, bindingId(id, payload), builtIn)
       items.push({
         key: `${id}:${payload ?? ''}:${index}`,
         label: text,
@@ -123,12 +137,39 @@ function modelOf(
       return
     }
     if ('role' in node) {
-      items.push({ key: `role-${node.role}`, label: label(node.label), run: () => runRole(node.role) })
+      items.push({
+        key: `role-${node.role}`,
+        label: label(node.label),
+        run: () => runRole(node.role),
+      })
       return
     }
     items.push(...(extras[node.slot] ?? []))
   })
   return items
+}
+
+/** the menu as the end-to-end suite reads Electron's application menu */
+function forTests(tops: { label: string; items: ItemModel[] }[]): E2eMenuItem[] {
+  const items = (list: ItemModel[]): E2eMenuItem[] =>
+    list.map((item) =>
+      item.separator
+        ? { label: '', enabled: true, type: 'separator' }
+        : {
+            label: item.label,
+            enabled: !item.disabled,
+            checked: item.checked,
+            type: item.submenu ? 'submenu' : item.checked === undefined ? 'normal' : 'checkbox',
+            submenu: item.submenu ? items(item.submenu) : undefined,
+            click: item.run,
+          },
+    )
+  return tops.map((top) => ({
+    label: top.label,
+    enabled: true,
+    type: 'submenu',
+    submenu: items(top.items),
+  }))
 }
 
 function MenuList({ items, onDone }: { items: ItemModel[]; onDone: () => void }): ReactNode {
@@ -162,7 +203,9 @@ function MenuList({ items, onDone }: { items: ItemModel[]; onDone: () => void })
             <span className="mb-check">{item.checked ? '✓' : ''}</span>
             <span className="mb-label">{item.label}</span>
             <span className="mb-accel">{item.submenu ? '›' : (item.accelerator ?? '')}</span>
-            {item.submenu && openSub === item.key ? <MenuList items={item.submenu} onDone={onDone} /> : null}
+            {item.submenu && openSub === item.key ? (
+              <MenuList items={item.submenu} onDone={onDone} />
+            ) : null}
           </div>
         ),
       )}
@@ -179,13 +222,16 @@ export function MenuBar(): ReactNode {
   }))
   const overrides = useKeyOverrides()
   const barRef = useRef<HTMLDivElement>(null)
+  const latest = useRef<{ label: string; items: ItemModel[] }[]>([])
+  useEffect(() => exposeMenuForTests(() => forTests(latest.current)), [])
 
   useEffect(() => onCommandState(setState), [])
 
   useEffect(() => {
     if (open === null) return
     const close = (event: Event) => {
-      if (barRef.current && event.target instanceof Node && barRef.current.contains(event.target)) return
+      if (barRef.current && event.target instanceof Node && barRef.current.contains(event.target))
+        return
       setOpen(null)
     }
     const onKey = (event: KeyboardEvent) => {
@@ -237,7 +283,8 @@ export function MenuBar(): ReactNode {
       { key: 'sep-doc', label: '', separator: true },
       ...(['follow', 'light', 'dark'] as const).map((doc) => ({
         key: `doc-${doc}`,
-        label: doc === 'follow' ? 'Page Follows Theme' : doc === 'light' ? 'Light Page' : 'Dark Page',
+        label:
+          doc === 'follow' ? 'Page Follows Theme' : doc === 'light' ? 'Light Page' : 'Dark Page',
         checked: themes.doc === doc,
         run: () => pickDoc(doc),
       })),
@@ -249,9 +296,12 @@ export function MenuBar(): ReactNode {
       'zoom-presets': zoomPresets,
       'settings-off-mac': settings,
     })
-    if (top.label === 'menuView') items.push({ key: 'sep-theme', label: '', separator: true }, themeMenu)
+    if (top.label === 'menuView')
+      items.push({ key: 'sep-theme', label: '', separator: true }, themeMenu)
     return { label: label(top.label), items }
   })
+
+  latest.current = tops
 
   return (
     <div className="mb-bar" ref={barRef} role="menubar">

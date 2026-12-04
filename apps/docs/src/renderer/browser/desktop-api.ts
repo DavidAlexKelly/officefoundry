@@ -1,4 +1,5 @@
 import JSZip from 'jszip'
+import { exposeSendForTests } from '@genoffice/host/e2e'
 import { assertZipInflatesWithinLimits } from '@genoffice/zip-gate'
 import {
   base64ToBytes,
@@ -80,6 +81,12 @@ const commandStates = channel<CommandMenuState>()
 const pastePlain = channel<void>()
 const openDocx = channel<Exclude<OpenDocxResult, null>>()
 let lastCommandState: CommandMenuState = { checked: [], disabled: [] }
+
+// under the e2e suite: the menu commands the desktop main process sent the window
+exposeSendForTests((channel, command, payload) => {
+  if (channel === 'menu:command')
+    dispatchMenuCommand(command as MenuCommand, typeof payload === 'string' ? payload : undefined)
+})
 
 /** run a Docs command as if the menu bar had sent it (the in-page menu bar and the key layer call this) */
 export function dispatchMenuCommand(command: MenuCommand, payload?: string): void {
@@ -172,7 +179,10 @@ function withDocxExtension(name: string): string {
 }
 
 /** a picked or hosted file as the editor opens it: legacy formats converted to .docx first */
-async function toOpenResult(doc: HostDocument, extra: Partial<OpenFileResult> = {}): Promise<OpenDocxResult> {
+async function toOpenResult(
+  doc: HostDocument,
+  extra: Partial<OpenFileResult> = {},
+): Promise<OpenDocxResult> {
   const kind = docImportKindForPath(doc.name)
   if (kind) {
     let docx: Uint8Array
@@ -193,7 +203,9 @@ async function toOpenResult(doc: HostDocument, extra: Partial<OpenFileResult> = 
     }
   }
   if (isEncryptedOoxml(doc.bytes)) {
-    window.alert(`${doc.name} is password protected. Password-protected documents cannot be opened in the browser.`)
+    window.alert(
+      `${doc.name} is password protected. Password-protected documents cannot be opened in the browser.`,
+    )
     return null
   }
   rememberRecent(doc.id)
@@ -210,7 +222,13 @@ async function toOpenResult(doc: HostDocument, extra: Partial<OpenFileResult> = 
       ...extra,
     }
   }
-  return { path: doc.id, name: doc.name, dataUrl: bytesUrl(doc.bytes), hash: hashOf(doc.bytes), ...extra }
+  return {
+    path: doc.id,
+    name: doc.name,
+    dataUrl: bytesUrl(doc.bytes),
+    hash: hashOf(doc.bytes),
+    ...extra,
+  }
 }
 
 /** what the user is told when an imported file cannot be converted */
@@ -231,7 +249,10 @@ function importFailureMessage(name: string, error: unknown): string {
   return `${name}: this file could not be read.`
 }
 
-async function convertLegacy(kind: NonNullable<ReturnType<typeof docImportKindForPath>>, bytes: Uint8Array) {
+async function convertLegacy(
+  kind: NonNullable<ReturnType<typeof docImportKindForPath>>,
+  bytes: Uint8Array,
+) {
   if (kind === 'pdf') return convertPdfToDocxInWorker(bytes)
   if (kind === 'word97') {
     const { convertLegacyDocToDocx } = await import('../../../../../packages/doc2docx/src')
@@ -252,7 +273,10 @@ function rememberRecent(id: string): void {
   host().prefs.set(PREF.recent, [id, ...recent].slice(0, 10))
 }
 
-async function pickDoc(accept: readonly string[], description: string): Promise<HostDocument | null> {
+async function pickDoc(
+  accept: readonly string[],
+  description: string,
+): Promise<HostDocument | null> {
   try {
     const doc = await host().pickDocument({ accept, description })
     if (doc) known.set(doc.id, doc.name)
@@ -382,7 +406,8 @@ export function installBrowserDesktop(): void {
       return { unit }
     },
     onMeasurementUnitChanged: (handler) => watchPref(PREF.unit, (unit) => handler({ unit })),
-    getAutoSaveDefault: async () => pref<AutoSaveDefault>(PREF.autoSave, { on: false, updatedAt: 0 }),
+    getAutoSaveDefault: async () =>
+      pref<AutoSaveDefault>(PREF.autoSave, { on: false, updatedAt: 0 }),
     onAutoSaveDefaultChanged: (handler) => watchPref<AutoSaveDefault>(PREF.autoSave, handler),
     getAuthorName: () => host().userName(),
     onAuthorNameChanged: () => () => {},
@@ -401,8 +426,12 @@ export function installBrowserDesktop(): void {
     consumePendingOpenDocx: async () => {
       const draftKey = new URLSearchParams(location.search).get('draft')
       if (draftKey) {
-        const draft = await host().drafts.get(draftKey).catch(() => null)
-        await host().drafts.delete(draftKey).catch(() => {})
+        const draft = await host()
+          .drafts.get(draftKey)
+          .catch(() => null)
+        await host()
+          .drafts.delete(draftKey)
+          .catch(() => {})
         if (draft) {
           return {
             path: '',
@@ -435,7 +464,9 @@ export function installBrowserDesktop(): void {
       })
       if (!result.ok) return { ok: false, error: result.canceled ? undefined : result.error }
       known.set(result.id, result.name)
-      await host().drafts.delete(path).catch(() => {})
+      await host()
+        .drafts.delete(path)
+        .catch(() => {})
       return { ok: true }
     },
     writeRecoveryCopy: async (path, data) => {
@@ -448,7 +479,9 @@ export function installBrowserDesktop(): void {
       return { ok: true }
     },
     saveDocxAs: async (defaultName, data) => {
-      const name = /\.docx$/i.test(defaultName) ? defaultName : `${defaultName.replace(/\.[^.]*$/, '')}.docx`
+      const name = /\.docx$/i.test(defaultName)
+        ? defaultName
+        : `${defaultName.replace(/\.[^.]*$/, '')}.docx`
       const result = await host().saveDocument({
         id: null,
         name,
@@ -531,7 +564,11 @@ export function installBrowserDesktop(): void {
       const file = await pickLocalFile(['.png', '.jpg', '.jpeg', '.gif'])
       if (!file) return null
       const mime = (
-        /\.png$/i.test(file.name) ? 'image/png' : /\.gif$/i.test(file.name) ? 'image/gif' : 'image/jpeg'
+        /\.png$/i.test(file.name)
+          ? 'image/png'
+          : /\.gif$/i.test(file.name)
+            ? 'image/gif'
+            : 'image/jpeg'
       ) as PickImageResult['mime']
       return {
         base64: bytesToBase64(new Uint8Array(await file.arrayBuffer())),
@@ -564,7 +601,9 @@ export function installBrowserDesktop(): void {
         mime: DOCX_MIME,
         mode: 'save',
       })
-      return result.ok ? { ok: true } : { ok: false, error: result.canceled ? undefined : result.error }
+      return result.ok
+        ? { ok: true }
+        : { ok: false, error: result.canceled ? undefined : result.error }
     },
     openResultTab: async (data) => {
       // a compare / combine result opens in a new tab as an unsaved document
@@ -583,7 +622,10 @@ export function installBrowserDesktop(): void {
       const file = await pickLocalFile(['.xlsx', '.csv'])
       if (!file) return null
       try {
-        return { ok: true, source: await readMergeDataSource(file.name, new Uint8Array(await file.arrayBuffer())) }
+        return {
+          ok: true,
+          source: await readMergeDataSource(file.name, new Uint8Array(await file.arrayBuffer())),
+        }
       } catch (error) {
         return { ok: false, error: error instanceof Error ? error.message : String(error) }
       }
@@ -595,11 +637,15 @@ export function installBrowserDesktop(): void {
         for (const file of files) zip.file(file.name, file.data)
         const blob = await zip.generateAsync({ type: 'uint8array' })
         const result = await exportBytes('Merged documents.zip', blob, 'application/zip')
-        return result.ok ? { ok: true, path: result.path, count: files.length } : { ok: false, canceled: !result.error, error: result.error }
+        return result.ok
+          ? { ok: true, path: result.path, count: files.length }
+          : { ok: false, canceled: !result.error, error: result.error }
       }
       const file = files[0]
       const result = await exportBytes(file.name, toBytes(file.data), DOCX_MIME)
-      return result.ok ? { ok: true, path: result.path, count: 1 } : { ok: false, canceled: !result.error, error: result.error }
+      return result.ok
+        ? { ok: true, path: result.path, count: 1 }
+        : { ok: false, canceled: !result.error, error: result.error }
     },
     fontMetrics: async () => null,
     fontAliases: async () => ({}),
@@ -650,7 +696,9 @@ export function installBrowserDesktop(): void {
         const data = await srcBytes(dataUrl)
         if (!data) return false
         const png =
-          data.mime === 'image/png' ? new Blob([data.bytes as BlobPart], { type: 'image/png' }) : await toPng(dataUrl)
+          data.mime === 'image/png'
+            ? new Blob([data.bytes as BlobPart], { type: 'image/png' })
+            : await toPng(dataUrl)
         await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
         return true
       } catch {
@@ -665,7 +713,8 @@ export function installBrowserDesktop(): void {
       window.open(url.href, '_blank', 'noopener')
     },
 
-    onMenuCommand: (handler) => menuCommands.on(({ command, payload }) => handler(command, payload)),
+    onMenuCommand: (handler) =>
+      menuCommands.on(({ command, payload }) => handler(command, payload)),
     onPastePlain: (handler) => pastePlain.on(handler),
     onCloseCheck: (handler) => {
       closeCheckHandlers.add(handler)

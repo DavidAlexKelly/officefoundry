@@ -15,7 +15,7 @@ removed; the document engines and the three editors were kept.
 
 | App        | Folder        | Opens                                                                                        | Saves                   |
 | ---------- | ------------- | -------------------------------------------------------------------------------------------- | ----------------------- |
-| Word       | `apps/docs`   | `.docx`, plus `.doc` `.dot` `.odt` `.ott` `.hwp` `.hwpx` as converted copies                 | `.docx`                 |
+| Word       | `apps/docs`   | `.docx`, plus `.doc` `.dot` `.odt` `.ott` `.hwp` `.hwpx` `.pdf` as converted copies          | `.docx`                 |
 | Excel      | `apps/sheets` | `.xlsx` `.xlsm` `.xltx` `.xltm` `.csv`, plus `.xls` `.ods` `.ots` `.tsv` as converted copies | `.xlsx` `.xlsm`, `.csv` |
 | PowerPoint | `apps/slides` | `.pptx`, plus `.ppt` `.odp` `.otp` as converted copies                                       | `.pptx`                 |
 
@@ -65,6 +65,36 @@ npm test              # unit tests of every workspace
 ```bash
 npm run typecheck && npm run lint && npm run check:no-network
 ```
+
+### End-to-end tests
+
+`e2e/` holds the Playwright suite. Each test opens a production build
+(`apps/<app>/dist`) in a fresh Chromium profile, served from a local static
+server, with the Foundry host configured. The Foundry REST API is answered
+inside the test's browser context (`e2e/foundry-mock.ts`), so every open and
+save goes through the deployed code path, and each document is a file on disk
+that saves write back to. The suite began against the desktop build, so
+`app.evaluate(…)` still receives an Electron-shaped object
+(`e2e/fake-electron.ts`). Its menu is the page's menu bar, its clipboard is
+the browser's, and its dialogs answer the page's pickers, message boxes and
+downloads. The page's test hooks (`packages/host/src/e2e.ts`) exist only
+when `window.GENOFFICE_E2E` is set, and nothing in production sets it.
+
+```bash
+npm run build                       # the suite tests the built pages
+```
+
+```bash
+npm run fixtures -w @genoffice/sheets   # the generated workbooks the Excel specs open
+```
+
+```bash
+npm run test:e2e                    # E2E_WORKERS=3 to limit parallelism
+```
+
+If `npx playwright install chromium` has not downloaded the browser that
+Playwright pins, point the suite at another Chromium with
+`E2E_CHROMIUM=/path/to/chromium`.
 
 Each `apps/<app>/dist` folder is a static site with relative asset paths: serve
 it from any path, or upload it to Foundry as a widget set (see
