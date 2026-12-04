@@ -1,17 +1,13 @@
-import type { AiPanelPrefs } from '@genoffice/ui'
 import { MEASUREMENT_UNIT_CHANNELS } from '@genoffice/ui/measurement'
-import { contextBridge, ipcRenderer, webUtils } from 'electron'
-import type { IpcRendererEvent } from 'electron'
+import { contextBridge, ipcRenderer } from '../browser/electron'
+import type { IpcRendererEvent } from '../browser/electron'
 import { toCommandMenuState, type CommandMenuState } from '../shared/commands'
-import type { ProjectApi } from '@genoffice/project-store'
-import { installDropOpenBridge } from '@genoffice/electron-utils/drop-open'
 import type {
   DeckChange,
   AddChartOp,
   AddElementOp,
   InsertEquationOp,
   EquationPlace,
-  AiRunFailure,
   ApplyEditScriptOp,
   ApplyTxnOp,
   AddImageBytesOp,
@@ -41,7 +37,6 @@ import type {
   HeaderFooterOp,
   PageHeaderFooter,
   SetLinkOp,
-  AiSettings,
   CopyElementsOp,
   PasteElementsOp,
   DuplicateElementsOp,
@@ -89,14 +84,11 @@ import type {
   RemoveSectionSlidesOp,
   MoveSectionOp,
   MoveSlideOp,
-  AiStreamChunk,
-  AiStreamRequest,
   AudienceNavAction,
   ShowInkEvent,
   ShowSyncState,
   DeleteElementOp,
   DeleteElementsOp,
-  DesktopFilesApi,
   EditBackgroundOp,
   EditFillOp,
   EditFillImageOp,
@@ -165,13 +157,7 @@ const api: SlidesApi = {
     ipcRenderer.on('app:auto-save-default-changed', listener)
     return () => ipcRenderer.removeListener('app:auto-save-default-changed', listener)
   },
-  getAiPanelPrefs: () => ipcRenderer.invoke('app:get-ai-panel-prefs'),
-  setAiPanelPrefs: (patch) => ipcRenderer.invoke('app:set-ai-panel-prefs', patch),
-  onAiPanelPrefsChanged: (handler) => {
-    const listener = (_event: IpcRendererEvent, prefs: AiPanelPrefs) => handler(prefs)
-    ipcRenderer.on('app:ai-panel-prefs-changed', listener)
-    return () => ipcRenderer.removeListener('app:ai-panel-prefs-changed', listener)
-  },
+
   onChromePressed: (handler) => {
     const listener = () => handler()
     ipcRenderer.on('app:chrome-pressed', listener)
@@ -612,81 +598,6 @@ const api: SlidesApi = {
     ipcRenderer.on('slides:read-only-blocked', listener)
     return () => ipcRenderer.removeListener('slides:read-only-blocked', listener)
   },
-  getAiSettings: () => ipcRenderer.invoke('ai:get-settings'),
-  setAiSettings: (settings: AiSettings) => ipcRenderer.invoke('ai:set-settings', settings),
-  onAiSettingsChanged: (handler: () => void) => {
-    const listener = () => handler()
-    ipcRenderer.on('ai:settings-changed', listener)
-    return () => ipcRenderer.removeListener('ai:settings-changed', listener)
-  },
-  openAiModelSettings: () => ipcRenderer.invoke('ai:open-model-settings'),
-  openSkillsSettings: () => ipcRenderer.invoke('ai:open-skills-settings'),
-  skillsList: () => ipcRenderer.invoke('ai:skills-list'),
-  skillText: (name: string) => ipcRenderer.invoke('ai:skill-text', name),
-  aiStream: (request: AiStreamRequest) => ipcRenderer.invoke('ai:stream', request),
-  aiStreamCancel: (requestId: string) => ipcRenderer.invoke('ai:stream-cancel', requestId),
-  aiGskStatus: (withEmail?: boolean) => ipcRenderer.invoke('ai:gsk-status', withEmail),
-  aiGskLogin: () => ipcRenderer.invoke('ai:gsk-login'),
-  onGskLoginLanded: (handler: () => void) => {
-    const listener = () => handler()
-    ipcRenderer.on('ai:gsk-login-landed', listener)
-    return () => ipcRenderer.removeListener('ai:gsk-login-landed', listener)
-  },
-  aiLogRunFailure: (entry: AiRunFailure) => ipcRenderer.invoke('ai:log-run-failure', entry),
-  webSearch: (query: string, maxResults?: number) =>
-    ipcRenderer.invoke('ai:web-search', query, maxResults),
-  imageSearch: (query: string, maxResults?: number) =>
-    ipcRenderer.invoke('ai:image-search', query, maxResults),
-  insertImageUrl: (op: {
-    slideIndex: number
-    url?: string
-    /** raw base64 of a user attachment (attachment:// reference) — no network fetch */
-    base64?: string
-    ext?: string
-    xPx: number
-    yPx: number
-    wPx: number
-    hPx: number
-    fitWidthPx: number
-  }) => ipcRenderer.invoke('ai:insert-image-url', op),
-  replacePictureUrl: (op: {
-    slideIndex: number
-    sourceId: string
-    url?: string
-    /** raw base64 of a user attachment (attachment:// reference) — no network fetch */
-    base64?: string
-    ext?: string
-    keepSrcRect?: boolean
-  }) => ipcRenderer.invoke('ai:replace-picture-url', op),
-  generateImage: (op: {
-    prompt: string
-    model?: string
-    referenceImageUrls?: string[]
-    aspectRatio?: string
-    imageSize?: string
-    transparentBackground?: boolean
-  }) => ipcRenderer.invoke('ai:generate-image', op),
-  analyzeMedia: (op: { mediaUrls: string[]; requirements: string }) =>
-    ipcRenderer.invoke('ai:analyze-media', op),
-  gskStatus: () => ipcRenderer.invoke('ai:gsk-status'),
-  onAiStream: (handler: (chunk: AiStreamChunk) => void) => {
-    const listener = (_e: IpcRendererEvent, chunk: AiStreamChunk) => handler(chunk)
-    ipcRenderer.on('ai:stream-chunk', listener)
-    return () => ipcRenderer.removeListener('ai:stream-chunk', listener)
-  },
-  saveStyleSidecar: (data: {
-    topic: string
-    styleSkill: string
-    createdAt: string
-    coreHook?: string
-  }) => ipcRenderer.invoke('ai:save-sidecar', data),
-  loadStyleSidecar: () => ipcRenderer.invoke('ai:load-sidecar'),
-  saveStyleTemplate: (
-    name: string,
-    data: { topic: string; styleSkill: string; createdAt: string; layout?: unknown },
-  ) => ipcRenderer.invoke('ai:save-style-template', name, data),
-  listStyleTemplates: () => ipcRenderer.invoke('ai:list-style-templates'),
-  loadStyleTemplate: (name: string) => ipcRenderer.invoke('ai:load-style-template', name),
   presenterStart: () => ipcRenderer.invoke('slides:presenter-start'),
   presenterSync: (state: ShowSyncState) => ipcRenderer.send('slides:presenter-sync', state),
   presenterInk: (ev: ShowInkEvent) => ipcRenderer.send('slides:presenter-ink', ev),
@@ -711,55 +622,4 @@ const api: SlidesApi = {
   },
 }
 
-/**
- * Model file naming: the transport half of `suggestFileName`.
- *
- * Inlined rather than imported — a preload entry must stay a single-file bundle,
- * or the sandbox drops every global it exposed. The one `ai:` channel is
- * registered app-wide by the shell (`registerAiNamingIpc`), not by this app, the
- * same arrangement the `project:*` bridge below already depends on. A slides
- * window running on its own has no such handler: the invoke rejects, and the
- * shared client treats that as a declined naming, which leaves the deck with
- * the name it already had.
- *
- * `content` crosses this bridge verbatim and the main process cannot see what
- * this editor withheld, so what the caller hands over is exactly what the model
- * sees. A caller that passed raw document text would undo its own redactions.
- *
- * The global is `aiNamingApi`, not `aiOffice`: `aiOffice` is the shell's home
- * API, and a partial one in an editor window would shadow it there.
- */
-const aiNamingApi = {
-  suggestFileName: (input: { content: string }) =>
-    ipcRenderer.invoke('ai:suggest-file-name', input),
-}
-
 contextBridge.exposeInMainWorld('slidesApi', api)
-contextBridge.exposeInMainWorld('aiNamingApi', aiNamingApi)
-
-// Chat attachment bridge: method names/signatures match the window.desktop attachment subset in docs, so the renderer's files-skill is copied over wholesale
-const filesApi: DesktopFilesApi = {
-  pickAttachments: () => ipcRenderer.invoke('slides:files-pick'),
-  addAttachmentPaths: (paths: string[]) => ipcRenderer.invoke('slides:files-add', paths),
-  addPastedImage: (data: ArrayBuffer, ext: string) =>
-    ipcRenderer.invoke('slides:files-add-pasted-image', data, ext),
-  readAttachment: (path: string, offset: number, maxChars: number) =>
-    ipcRenderer.invoke('slides:files-read', path, offset, maxChars),
-  readAttachmentImage: (path: string) => ipcRenderer.invoke('slides:files-read-image', path),
-  getPathForFile: (file: File) => webUtils.getPathForFile(file),
-}
-
-contextBridge.exposeInMainWorld('desktop', filesApi)
-
-const projectApi: ProjectApi = {
-  resolveChat: (args) => ipcRenderer.invoke('project:resolveChat', args),
-  appendChat: (args) => ipcRenderer.invoke('project:appendChat', args),
-  loadChat: (args) => ipcRenderer.invoke('project:loadChat', args),
-  rebindChat: (args) => ipcRenderer.invoke('project:rebindChat', args),
-  listChats: (args) => ipcRenderer.invoke('project:listChats', args),
-  deleteChat: (args) => ipcRenderer.invoke('project:deleteChat', args),
-}
-contextBridge.exposeInMainWorld('projectApi', projectApi)
-
-// open documents dragged from the OS onto this tab as a new shell tab
-installDropOpenBridge()

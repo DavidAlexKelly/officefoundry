@@ -26,7 +26,6 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { basename, join } from 'node:path'
-import { homedir, tmpdir } from 'node:os'
 import { createHash } from 'node:crypto'
 import * as opentype from 'opentype.js'
 import type { EmbeddedFontFace } from '@genoffice/pptx-engine'
@@ -49,17 +48,14 @@ import {
   type ShapedPrefFace,
   gtMeasure,
 } from './shaped-metrics'
-import carlitoRegular from '@genoffice/ui/fonts/Carlito-Regular.ttf?asset'
-import carlitoBold from '@genoffice/ui/fonts/Carlito-Bold.ttf?asset'
-import carlitoItalic from '@genoffice/ui/fonts/Carlito-Italic.ttf?asset'
-import carlitoBoldItalic from '@genoffice/ui/fonts/Carlito-BoldItalic.ttf?asset'
+import { BUNDLED_FONT_DIR, USER_FONT_DIR } from '../browser/font-paths'
 
 /** Fonts shipped with the app (metric substitutes for fonts most decks assume, e.g. Calibri→Carlito). */
 const BUNDLED_FONTS: Record<string, string> = {
-  'Carlito-Regular': carlitoRegular,
-  'Carlito-Bold': carlitoBold,
-  'Carlito-Italic': carlitoItalic,
-  'Carlito-BoldItalic': carlitoBoldItalic,
+  'Carlito-Regular': `${BUNDLED_FONT_DIR}/Carlito-Regular.ttf`,
+  'Carlito-Bold': `${BUNDLED_FONT_DIR}/Carlito-Bold.ttf`,
+  'Carlito-Italic': `${BUNDLED_FONT_DIR}/Carlito-Italic.ttf`,
+  'Carlito-BoldItalic': `${BUNDLED_FONT_DIR}/Carlito-BoldItalic.ttf`,
 }
 
 /**
@@ -84,7 +80,7 @@ export function getUserFontDir(): string | null {
  * the same private FontFace channel as Office DFonts. Registrations are process-wide and
  * live until the app exits — like PowerPoint keeping embedded fonts while the deck is open.
  */
-const EMBEDDED_FONT_DIR = join(tmpdir(), 'genoffice-embedded-fonts')
+const EMBEDDED_FONT_DIR = '/tmp/genoffice-embedded-fonts'
 /** norm(typeface) -> styleKey ('<bold><italic>') -> extracted sfnt path */
 const embeddedFaces = new Map<string, Map<string, string>>()
 
@@ -119,28 +115,9 @@ export function registerEmbeddedFonts(faces: EmbeddedFontFace[]): boolean {
   return added
 }
 
+/** The browser has no system font dirs to read: fonts the user adds land here (src/browser/fonts.ts) */
 function fontDirs(): string[] {
-  switch (process.platform) {
-    case 'darwin':
-      return [
-        '/System/Library/Fonts',
-        '/System/Library/Fonts/Supplemental',
-        '/Library/Fonts',
-        join(homedir(), 'Library/Fonts'),
-      ]
-    case 'win32':
-      return ['C:\\Windows\\Fonts', join(homedir(), 'AppData/Local/Microsoft/Windows/Fonts')]
-    default:
-      return [
-        '/usr/share/fonts',
-        '/usr/local/share/fonts',
-        // fontconfig's per-user XDG dir: where desktop "install for this user" lands. Skipping
-        // it makes those families invisible to metrics while Chromium (fontconfig) still draws
-        // them, so a run following Latin text starts too early and CJK glyphs overlap.
-        join(process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'fonts'),
-        join(homedir(), '.fonts'),
-      ]
-  }
+  return [USER_FONT_DIR]
 }
 
 /**
@@ -151,10 +128,7 @@ function fontDirs(): string[] {
  * to the renderer for FontFace registration (same file measures and draws).
  */
 function officeFontDirs(): string[] {
-  if (process.platform !== 'darwin') return []
-  return ['Microsoft PowerPoint', 'Microsoft Word', 'Microsoft Excel'].map((app) =>
-    join('/Applications', `${app}.app`, 'Contents/Resources/DFonts'),
-  )
+  return []
 }
 
 const APPLE_ASSETS_V2 = '/System/Library/AssetsV2'
@@ -192,29 +166,12 @@ export function appleFontAssetRoots(assetsV2: string = APPLE_ASSETS_V2): string[
  * fallback fonts. Both are read-only system paths and simply absent on other platforms.
  */
 function appleFontAssetDirs(): string[] {
-  if (process.platform !== 'darwin') return []
-  const dirs: string[] = []
-  for (const root of appleFontAssetRoots()) {
-    try {
-      for (const d of readdirSync(root)) dirs.push(join(root, d, 'AssetData'))
-    } catch {
-      /* asset root unreadable */
-    }
-  }
-  dirs.push(APPLE_FONT_SUBSETS)
-  return dirs
+  return []
 }
 
 /** Office cloud-font store: <base>/<cache-id>/CloudFonts/<Family Name>/<numeric-id>.ttf — indexed by directory name. */
 function cloudFontBase(): string | undefined {
-  switch (process.platform) {
-    case 'darwin':
-      return join(homedir(), 'Library/Group Containers/UBF8T346G9.Office/FontCache')
-    case 'win32':
-      return join(homedir(), 'AppData/Local/Microsoft/FontCache')
-    default:
-      return undefined
-  }
+  return undefined
 }
 
 /** Directory scan budget; the FontCache readdir has stalled for minutes on some Macs */

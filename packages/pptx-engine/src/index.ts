@@ -1190,16 +1190,16 @@ export async function savePptx(opened: OpenedPptx): Promise<Uint8Array> {
  * deck's own path, a save that dies mid-stream leaves it cut off.
  */
 export async function savePptxToFile(opened: OpenedPptx, filePath: string): Promise<void> {
-  const { createWriteStream } = await import('node:fs')
-  const { pipeline } = await import('node:stream/promises')
-  const source = buildZip(opened, undefined, true).generateNodeStream({
-    type: 'nodebuffer',
-    compression: 'DEFLATE',
-    compressionOptions: { level: 6 },
-    streamFiles: true,
-  })
+  // generated whole, then written: the browser build's file system is in memory
+  const { writeFile } = await import('node:fs/promises')
   try {
-    await pipeline(source, createWriteStream(filePath))
+    const bytes = await buildZip(opened, undefined, true).generateAsync({
+      type: 'uint8array',
+      compression: 'DEFLATE',
+      compressionOptions: { level: 6 },
+      streamFiles: true,
+    })
+    await writeFile(filePath, bytes)
   } catch (err) {
     saveSnapshot.delete(opened)
     throw err
@@ -1217,8 +1217,7 @@ export async function saveTemplateToFile(
 ): Promise<void> {
   const types = contentTypesAs(opened.archive.readText('[Content_Types].xml') ?? '', 'template')
   if (types === null) throw new Error('not a presentation')
-  const { createWriteStream } = await import('node:fs')
-  const { pipeline } = await import('node:stream/promises')
+  const { writeFile } = await import('node:fs/promises')
   const copy = new Map([['[Content_Types].xml', types]])
   const thumb = thumbnailJpeg?.length
     ? withThumbnailParts(types, opened.archive.readText('_rels/.rels') ?? '')
@@ -1229,13 +1228,13 @@ export async function saveTemplateToFile(
   }
   const zip = buildZip(opened, copy, true)
   if (thumb && thumbnailJpeg) zip.file(thumb.path, thumbnailJpeg, UNCOMPRESSED.streamed)
-  const source = zip.generateNodeStream({
-    type: 'nodebuffer',
+  const bytes = await zip.generateAsync({
+    type: 'uint8array',
     compression: 'DEFLATE',
     compressionOptions: { level: 6 },
     streamFiles: true,
   })
-  await pipeline(source, createWriteStream(filePath))
+  await writeFile(filePath, bytes)
 }
 
 /**

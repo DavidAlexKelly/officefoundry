@@ -13,6 +13,7 @@ export const nodeShimAliases: Alias[] = [
   { find: /^(node:)?zlib$/, replacement: shim('zlib') },
   { find: /^(node:)?crypto$/, replacement: shim('crypto') },
   { find: /^(node:)?path$/, replacement: shim('path') },
+  { find: /^(node:)?url$/, replacement: shim('url') },
   { find: /^(node:)?(fs|fs\/promises|os|stream|stream\/promises)$/, replacement: shim('unavailable') },
   { find: /^(node:)?buffer$/, replacement: fileURLToPath(new URL('../../node_modules/buffer/index.js', import.meta.url)) },
 ]

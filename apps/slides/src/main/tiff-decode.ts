@@ -1,11 +1,23 @@
 /**
- * TIFF → PNG transcoding (main process). Chromium cannot decode TIFF, so pictures
- * embedded as ppt/media/*.tif(f) would render as blank placeholders. Decode with
- * UTIF (pure JS) and re-encode as PNG for display; the original TIFF bytes stay
- * untouched in the package so saving preserves them byte-for-byte.
+ * TIFF → PNG transcoding. Browsers cannot decode TIFF, so pictures embedded as
+ * ppt/media/*.tif(f) would render as blank placeholders. Decode with UTIF
+ * (pure JS) and re-encode as PNG through a canvas for display; the original
+ * TIFF bytes stay untouched in the package so saving preserves them
+ * byte-for-byte.
  */
 import UTIF from 'utif2'
-import { PNG } from 'pngjs'
+
+/** RGBA pixels → PNG bytes, synchronously (the media resolver is synchronous) */
+function encodePng(rgba: Uint8Array, width: number, height: number): Uint8Array {
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error('no 2d canvas')
+  context.putImageData(new ImageData(Uint8ClampedArray.from(rgba), width, height), 0, 0)
+  const url = canvas.toDataURL('image/png')
+  return Buffer.from(url.slice(url.indexOf(',') + 1), 'base64')
+}
 
 export interface DecodedTiff {
   png: Uint8Array
@@ -63,9 +75,7 @@ export function tiffToPng(bytes: Uint8Array): DecodedTiff | null {
     const height = page.height as number
     if (!tiffDimsOk(width, height)) return null
     const rgba = UTIF.toRGBA8(page)
-    const png = new PNG({ width, height })
-    png.data = Buffer.from(rgba.buffer, rgba.byteOffset, rgba.byteLength)
-    return { png: PNG.sync.write(png), width, height }
+    return { png: encodePng(rgba, width, height), width, height }
   } catch {
     return null
   }

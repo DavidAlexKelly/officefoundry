@@ -1,13 +1,14 @@
 /**
- * The Excel worker's file system: workbooks, snapshots and save scratch files
- * live in memory. Two faces over one tree:
+ * An in-memory file system for code shared with the desktop build: the Excel
+ * worker's workbooks, snapshots and save scratch files, and the PowerPoint
+ * page's open decks. Two faces over one tree:
  *
  * - a `node:fs` / `node:fs/promises` subset, which the save pipeline shared
  *   with the desktop build (xlsx-gateway) writes its patched parts through;
  * - a WASI preview1 file system, through which the xlsx engine (the Rust
  *   sidecar compiled to WebAssembly) reads and writes the same files.
  *
- * Nothing here leaves the worker: there is no persistence and no network.
+ * Nothing here leaves the page: there is no persistence and no network.
  */
 import { Buffer } from 'buffer'
 
@@ -87,6 +88,31 @@ function encodingOf(options: unknown): string | undefined {
 
 // ---- direct access for the worker ----
 
+/**
+ * Called after a file's contents are complete at `path`: a whole-file write,
+ * a closed descriptor that was written through, or a rename onto it. The
+ * PowerPoint page hands its saved decks to the host from here.
+ */
+type WriteListener = (path: string) => void
+const writeListeners = new Set<WriteListener>()
+export function onFileWritten(listener: WriteListener): () => void {
+  writeListeners.add(listener)
+  return () => writeListeners.delete(listener)
+}
+function written(path: string): void {
+  for (const listener of writeListeners) listener(path)
+}
+
+/** Called after a file is deleted (unlink, or rm of the file or of a folder holding it). */
+const removeListeners = new Set<WriteListener>()
+export function onFileRemoved(listener: WriteListener): () => void {
+  removeListeners.add(listener)
+  return () => removeListeners.delete(listener)
+}
+function removed(path: string, node: FsNode | undefined): void {
+  if (node?.kind === 'file') for (const listener of removeListeners) listener(path)
+}
+
 export function putFile(path: string, bytes: Uint8Array): void {
   const p = normalize(path)
   mkdirSync(parentOf(p), { recursive: true })
@@ -136,12 +162,14 @@ export function writeFileSync(path: string | number, data: unknown, options?: un
     const bytes = toBytes(data, encodingOf(options))
     writeAt(fd.node, fd.position, bytes)
     fd.position += bytes.length
+    fd.dirty = true
     return
   }
   const p = normalize(path)
   if (!nodes.has(parentOf(p))) throw fsError('ENOENT', 'open', path)
   const bytes = toBytes(data, encodingOf(options))
   nodes.set(p, { kind: 'file', data: bytes.slice(), size: bytes.length, mtime: Date.now(), ino: inoSeq++ })
+  written(p)
 }
 
 export const appendFileSync = (path: string, data: unknown): void => {
@@ -204,6 +232,7 @@ export function unlinkSync(path: string): void {
   if (!node) throw fsError('ENOENT', 'unlink', path)
   if (node.kind === 'dir') throw fsError('EISDIR', 'unlink', path)
   nodes.delete(p)
+  removed(p, node)
 }
 
 export function rmSync(path: string, options?: { recursive?: boolean; force?: boolean }): void {
@@ -217,9 +246,15 @@ export function rmSync(path: string, options?: { recursive?: boolean; force?: bo
     const prefix = `${p}/`
     const inside = [...nodes.keys()].filter((k) => k.startsWith(prefix))
     if (inside.length > 0 && !options?.recursive) throw fsError('ENOTEMPTY', 'rm', path)
-    for (const key of inside) nodes.delete(key)
+    for (const key of inside) {
+      removed(key, nodes.get(key))
+      nodes.delete(key)
+    }
   }
-  if (p !== '/') nodes.delete(p)
+  if (p !== '/') {
+    nodes.delete(p)
+    removed(p, node)
+  }
 }
 
 export function rmdirSync(path: string): void {
@@ -243,6 +278,7 @@ export function renameSync(from: string, to: string): void {
   }
   nodes.delete(a)
   nodes.set(b, node)
+  if (node.kind === 'file') written(b)
 }
 
 export function copyFileSync(from: string, to: string): void {
@@ -264,6 +300,7 @@ interface Descriptor {
   path: string
   position: number
   append: boolean
+  dirty?: boolean
 }
 const descriptors = new Map<number, Descriptor>()
 let fdSeq = 100
@@ -321,7 +358,9 @@ export function openSync(path: string, flags?: string | number): number {
 }
 
 export function closeSync(fd: number): void {
+  const d = descriptors.get(fd)
   descriptors.delete(fd)
+  if (d?.dirty) written(d.path)
 }
 
 export function fsyncSync(_fd: number): void {}
@@ -343,6 +382,7 @@ export function writeSync(fd: number, data: unknown, offsetOrPosition?: unknown,
   }
   const target = d.append ? d.node.size : (at ?? d.position)
   writeAt(d.node, target, bytes)
+  d.dirty = true
   if (at === null) d.position = target + bytes.length
   return bytes.length
 }
@@ -369,6 +409,15 @@ export function ftruncateSync(fd: number, len = 0): void {
   ensureCapacity(d.node, len)
   if (len > d.node.size) d.node.data.fill(0, d.node.size, len)
   d.node.size = len
+}
+
+/** No change events: nothing outside the page writes to these files. */
+export function watch(_path: string, _listener?: unknown) {
+  const watcher = {
+    on: () => watcher,
+    close: () => undefined,
+  }
+  return watcher
 }
 
 // ---- node:fs/promises ----
@@ -457,6 +506,7 @@ export const {
 } = promises
 
 export default {
+  watch,
   existsSync,
   mkdirSync,
   readFileSync,

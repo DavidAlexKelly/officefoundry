@@ -4,8 +4,8 @@
  * per-renderer sessions, snapshot undo/redo history, runtime paths, window
  * references, and RenderSlide rebuild helpers.
  */
-import { BrowserWindow, webContents } from 'electron'
-import type { WebContents } from 'electron'
+import { BrowserWindow, webContents } from '../browser/electron'
+import type { WebContents } from '../browser/electron'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import {
@@ -46,10 +46,11 @@ export interface RuntimePaths {
   ) => Promise<{ png: Uint8Array; widthPt: number; heightPt: number } | null>
 }
 
+/** the page is its own renderer: no windows are opened from these paths */
 export const runtime: RuntimePaths = {
-  preloadPath: join(__dirname, '../preload/index.js'),
-  rendererDevUrl: process.env.ELECTRON_RENDERER_URL,
-  rendererFilePath: join(__dirname, '../renderer/index.html'),
+  preloadPath: '',
+  rendererDevUrl: undefined,
+  rendererFilePath: '',
 }
 
 export function configureSlidesRuntime(paths: RuntimePaths): void {
@@ -560,8 +561,12 @@ type MediaSource = {
 }
 const mediaSources = new Map<string, MediaSource>()
 const mediaUrls = new WeakMap<OpenedPptx, Map<string, string>>()
+const forgetMedia = (url: string): void => {
+  mediaSources.delete(url)
+  URL.revokeObjectURL(url.split('#')[0]!)
+}
 const mediaCleanup = new FinalizationRegistry<Map<string, string>>((urls) => {
-  for (const url of urls.values()) mediaSources.delete(url)
+  for (const url of urls.values()) forgetMedia(url)
 })
 const byteVersions = new WeakMap<Uint8Array, number>()
 let nextByteVersion = 0
@@ -590,7 +595,7 @@ export function pruneMediaSources(session: Session): void {
     const bytes = mediaSources.get(url)?.bytes.deref()
     if (!bytes || !retained.has(bytes)) {
       urls.delete(key)
-      mediaSources.delete(url)
+      forgetMedia(url)
     }
   }
 }
@@ -623,14 +628,19 @@ export function makeMediaResolver(opened: OpenedPptx, slidePath?: string) {
     const key = `${byteVersion(bytes)}:${mime}:${context}`
     let url = urls.get(key)
     if (!url) {
-      url = `genoffice-slide-media://archive/${randomUUID()}?mime=${encodeURIComponent(mime)}`
-      urls.set(key, url)
-      mediaSources.set(url, {
+      const source: MediaSource = {
         opened: new WeakRef(opened),
         bytes: new WeakRef(bytes),
         mediaRef,
         ...(slidePath ? { slidePath } : {}),
-      })
+      }
+      // The page has no custom protocol: the display bytes become a blob URL; the
+      // fragment keeps the media type visible to the renderer's metafile check
+      const media = displayMedia(source)
+      if (!media) return undefined
+      url = `${URL.createObjectURL(new Blob([media.body as BlobPart], { type: media.mime }))}#mime=${encodeURIComponent(mime)}`
+      urls.set(key, url)
+      mediaSources.set(url, source)
     }
     return url
   }
@@ -639,6 +649,10 @@ export function makeMediaResolver(opened: OpenedPptx, slidePath?: string) {
 /** Display-only conversion; the original archive bytes are untouched for PPTX save. */
 export function readSlideMedia(url: string): { body: Uint8Array; mime: string } | null {
   const source = mediaSources.get(url)
+  return source ? displayMedia(source) : null
+}
+
+function displayMedia(source: MediaSource): { body: Uint8Array; mime: string } | null {
   const opened = source?.opened.deref()
   const bytes = source?.bytes.deref()
   if (!source || !opened || !bytes) return null

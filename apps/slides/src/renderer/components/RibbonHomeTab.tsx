@@ -15,15 +15,11 @@ import { useFontCatalog } from '../font-manager'
 import { parseLengthEmu } from '@genoffice/ui/measurement'
 import { unitSuffixes, useMeasurementUnit } from '../measurement-unit'
 import {
-  GensparkMark,
-  IconAiBeautify,
   IconArrange,
   IconPicture,
   IconRefresh,
   IconShapes,
   IconTextBox,
-  IconAiFactCheck,
-  IconAiImage,
   IconAlignCenter,
   IconAlignJustify,
   IconAlignLeft,
@@ -108,7 +104,6 @@ const fontPreviewFamily = (f: string): string | undefined =>
 
 export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
   const {
-    aiOpen,
     brushMode,
     arrange,
     canPaste,
@@ -135,7 +130,6 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
     layoutSize,
     onAddSlide,
     onAddSlideWithLayout,
-    onAiPreset,
     onAlign,
     onDirection,
     onCommand,
@@ -156,7 +150,6 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
     onStrike,
     onTextColor,
     onTextToggle,
-    onToggleAi,
     onToggleFormat,
     arrangeOpen,
     closePanels,
@@ -273,88 +266,8 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
       e.currentTarget.blur()
     }
   }
-  // a pick from the folded AI group closes its panel, like any menu
-  const closeAiFold = () => {
-    if (collapseOpen === 'ai') setCollapseOpen(null)
-  }
   return (
     <>
-      <Group
-        label="Genspark AI"
-        groupId="ai"
-        collapse={{
-          collapsed: collapsedGroups.includes('ai'),
-          open: collapseOpen === 'ai',
-          onToggle: () => {
-            closePanels(['collapse'])
-            setCollapseOpen((v) => (v === 'ai' ? null : 'ai'))
-          },
-          icon: <GensparkMark size={26} />,
-        }}
-      >
-        <button
-          className={`rb-big ai-entry${aiOpen ? ' active' : ''}`}
-          data-tip={t('aiOpenAssistant')}
-          onClick={() => {
-            closeAiFold()
-            onToggleAi()
-          }}
-        >
-          <span className="rb-big-icon">
-            <GensparkMark size={26} />
-          </span>
-          <span>Genspark AI</span>
-        </button>
-        <button
-          className="rb-big ai-entry"
-          disabled={!hasDoc || deckEmpty}
-          data-tip={t('aiBeautifyBtn')}
-          onClick={() => {
-            closeAiFold()
-            onAiPreset(t('aiBeautifyPrompt'), { slideShot: true })
-          }}
-        >
-          <span className="rb-big-icon">
-            <span className="ai-feature-icon" aria-hidden="true">
-              <IconAiBeautify />
-            </span>
-          </span>
-          <span>{t('aiBeautifyBtn')}</span>
-        </button>
-        <button
-          className="rb-big ai-entry"
-          disabled={!hasDoc || deckEmpty}
-          data-tip={t('aiFactCheckBtn')}
-          onClick={() => {
-            closeAiFold()
-            onAiPreset(t('aiFactCheckPrompt'))
-          }}
-        >
-          <span className="rb-big-icon">
-            <span className="ai-feature-icon" aria-hidden="true">
-              <IconAiFactCheck />
-            </span>
-          </span>
-          <span>{t('aiFactCheckBtn')}</span>
-        </button>
-        <button
-          className="rb-big ai-entry"
-          disabled={!hasDoc || deckEmpty}
-          data-tip={t('aiImageBtn')}
-          onClick={() => {
-            closeAiFold()
-            onAiPreset(t('aiImagePrompt'))
-          }}
-        >
-          <span className="rb-big-icon">
-            <span className="ai-feature-icon" aria-hidden="true">
-              <IconAiImage />
-            </span>
-          </span>
-          <span>{t('aiImageBtn')}</span>
-        </button>
-      </Group>
-      <div className="ribbon-sep" />
       <Group
         label={t('ribbonGroupClipboard')}
         groupId="clipboard"

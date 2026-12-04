@@ -78,7 +78,6 @@ export interface CommandHost {
   openReuseSlides: () => void
   save: () => void
   saveAs: () => void
-  nameWithAi: () => void
   exportPdf: () => void
   exportImages: (format: 'png' | 'jpg') => void
   openVideoExport: () => void
@@ -264,7 +263,6 @@ export const MENU_HANDLERS: Record<CommandId, Handler> = {
   }),
   'always-read-only': onDeck((_ctx, host) => host.toggleReadOnlyRecommended()),
   properties: whenIdle((_ctx, host) => host.openProperties()),
-  'name-with-ai': (_ctx, host) => host.nameWithAi(),
   'export-pdf': (_ctx, host) => host.exportPdf(),
   'export-images': (_ctx, host) => host.exportImages('png'),
   'export-images-jpg': (_ctx, host) => host.exportImages('jpg'),

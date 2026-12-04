@@ -1,5 +1,5 @@
 import { open, unlink, type FileHandle } from 'node:fs/promises'
-import type { IpcMain } from 'electron'
+import type { IpcMain } from '../browser/electron'
 import type { VideoFileWrite } from '../shared/ipc'
 
 const handles = new Map<number, { fh: FileHandle; path: string }>()

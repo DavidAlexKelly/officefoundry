@@ -10,6 +10,7 @@
     "./foundry": "./src/foundry.ts",
     "./local": "./src/local.ts",
     "./buffer-global": "./src/node-shims/buffer-global.ts",
+    "./process-global": "./src/node-shims/process-global.ts",
     "./vite-browser": "./vite-browser.ts",
     "./memfs": "./src/node-shims/memfs.ts"
   },

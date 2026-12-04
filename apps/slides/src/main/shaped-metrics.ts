@@ -10,10 +10,6 @@
  * null and callers fall back to the existing path.
  */
 import { existsSync, readFileSync } from 'node:fs'
-// Deep-path import (the package exports only expose an ESM wrapper with a top-level await,
-// which the CJS main process cannot bundle)
-import createHarfBuzz from '../../../../node_modules/harfbuzzjs/dist/harfbuzz.js'
-import hbWasmPath from '../../../../node_modules/harfbuzzjs/dist/harfbuzz.wasm?asset'
 
 type Script = 'arabic' | 'hebrew' | 'thai' | 'devanagari'
 
@@ -180,40 +176,11 @@ export function shapedMetricsReady(): Promise<void> {
 export function initShapedMetrics(): void {
   if (started) return
   started = true
-  readyPromise = (async () => {
-    try {
-      const wasmBinary = readFileSync(hbWasmPath)
-      // Types come from the package's d.ts (0-arg + narrowed Module surface); it is really an
-      // Emscripten factory: accepts wasmBinary and exposes HEAP views
-      const factory = createHarfBuzz as unknown as (
-        arg?: Record<string, unknown>,
-      ) => Promise<unknown>
-      const mod = (await factory({ wasmBinary })) as HbModule
-      const ex = mod.wasmExports
-      for (const entry of FONT_TABLE[process.platform] ?? []) {
-        if (fonts.has(entry.script) || !existsSync(entry.file)) continue
-        try {
-          const bytes = readFileSync(entry.file)
-          const ptr = ex.malloc!(bytes.length)
-          mod.HEAPU8.set(bytes, ptr)
-          // HB_MEMORY_MODE_WRITABLE, no destroy callback: fonts live for the process lifetime, never freed
-          const blob = ex.hb_blob_create!(ptr, bytes.length, 2, 0, 0)
-          const face = ex.hb_face_create!(blob, 0)
-          const upem = ex.hb_face_get_upem!(face)
-          const fontPtr = ex.hb_font_create!(face)
-          const loaded: LoadedFont = { fontPtr, upem, family: entry.family }
-          // Coverage check: if the sample char shapes to glyph 0 (.notdef), the font lacks this script — discard it
-          hb = mod
-          if (shapeUnits(loaded, entry.sample, true) != null) fonts.set(entry.script, loaded)
-        } catch {
-          /* One font failing does not affect other scripts */
-        }
-      }
-      hb = mod
-    } catch {
-      hb = null // wasm init failed -> everything takes the original path
-    }
-  })()
+  // The browser build ships no system fonts for HarfBuzz to shape complex
+  // scripts with (the desktop build read them from the OS font folders), so
+  // every run keeps the registry's widths.
+  hb = null
+  readyPromise = Promise.resolve()
 }
 
 /** Shape to get advance width (font units). With checkCoverage, returns null if any glyph is .notdef. */

@@ -47,7 +47,6 @@ export const MENU_LAYOUT = [
       'save',
       'save-as',
       'save-as-template',
-      'name-with-ai',
       {
         submenu: 'menuExport',
         items: ['export-pdf', 'export-images', 'export-images-jpg', 'export-video'],
