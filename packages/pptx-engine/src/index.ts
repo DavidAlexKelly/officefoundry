@@ -1175,6 +1175,19 @@ export async function savePptx(opened: OpenedPptx): Promise<Uint8Array> {
 }
 
 /**
+ * The deck as savePptx would write it, for a copy that is not a save (the
+ * slide show's audience window): commitSaved never takes it for one, so a save
+ * running at the same time keeps its own record of what it wrote.
+ */
+export async function savePptxCopy(opened: OpenedPptx): Promise<Uint8Array> {
+  return buildZip(opened, new Map()).generateAsync({
+    type: 'uint8array',
+    compression: 'DEFLATE',
+    compressionOptions: { level: 6 },
+  })
+}
+
+/**
  * Same output as savePptx, written straight to `filePath`.
  *
  * Prefer this for anything that lands on disk: savePptx has to assemble the whole
