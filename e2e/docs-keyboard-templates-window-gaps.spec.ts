@@ -10,7 +10,6 @@ import { test, expect, type ElectronApplication, type Page } from '@playwright/t
 import JSZip from 'jszip'
 import {
   existsSync,
-  mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
