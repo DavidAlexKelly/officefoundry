@@ -3,7 +3,6 @@ import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { createBlankPptx, listSlideLayouts, openPptx, savePptx } from '@genoffice/pptx-engine'
 import { runTxn } from '@genoffice/pptx-ops'
-import JSZip from 'jszip'
 import { insertOutlineSlides } from '../src/main/outline-slides'
 import {
   MAX_OUTLINE_SLIDES,

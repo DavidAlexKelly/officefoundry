@@ -17,14 +17,11 @@ import { GapCursor } from '@tiptap/pm/gapcursor'
 import { history } from '@tiptap/pm/history'
 import type { ResolvedPos } from '@tiptap/pm/model'
 import { NodeSelection, Selection, TextSelection } from '@tiptap/pm/state'
-import { modelTextOf, type RedactableNode } from './doc-ops/redact-view'
 import {
   applyPageNumType,
   applySectionSettings,
   applyTitlePg,
   applySectionStartType,
-  BLANK_BULLET_NUM_ID,
-  BLANK_ORDERED_NUM_ID,
   buildBlankDocx,
   docxAsTemplate,
   paperSizeForLocale,
@@ -137,7 +134,7 @@ import {
   type InkTool,
 } from './editor/ink'
 import { t, getLang } from './i18n/locale'
-import { isBlankDocument, parseHtmlFragment, replaceBlockRange } from './doc-ops/protocol'
+import { isBlankDocument } from './doc-ops/protocol'
 import { loadDesignDefault, type DesignDefault } from './design-default'
 import { marginsFitPage } from './components/MarginDialog'
 import { isDocDirty, resetCrossDocEditState } from './doc-dirty'
@@ -1127,7 +1124,6 @@ function deriveAutoFileName(editor: Editor): string | null {
   return null
 }
 
-
 /**
  * Serialize the current editor/document state to .docx bytes — the shared
  * serialization half of save(); no dialogs, no state changes. Also used for
@@ -1615,15 +1611,6 @@ export interface ExplicitSaveTarget {
   /** receives the main process's reason when the write is refused */
   onError?: (message: string) => void
 }
-
-/** the parsed fragment flags every node aiChanged (yellow highlight); a boot-time fill is not a reviewable AI edit */
-function stripAiChanged(node: PmNode): PmNode {
-  const next: PmNode = { ...node }
-  if (next.attrs && 'aiChanged' in next.attrs) next.attrs = { ...next.attrs, aiChanged: false }
-  if (next.content) next.content = next.content.map(stripAiChanged)
-  return next
-}
-
 
 async function saveOnce(
   ctx: FileActionContext,

@@ -53,13 +53,8 @@ import {
 } from '@tiptap/pm/model'
 import { NodeSelection, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { CellSelection } from '@tiptap/pm/tables'
-import {
-  Dropdown,
-  ImageViewer,
-  createZoomWheelClassifier,
-  useAutoSavePref,
-} from '@genoffice/ui'
-import { commentAnchors, commentIdsAt, wordRangeAtCaret } from './editor/comments'
+import { Dropdown, ImageViewer, createZoomWheelClassifier, useAutoSavePref } from '@genoffice/ui'
+import { commentAnchors, commentIdsAt } from './editor/comments'
 import { isCommandLetter } from './command-letter'
 import {
   PAGE_FIELD_INSTR,
@@ -105,8 +100,6 @@ import {
 } from './editor/paste-options'
 import { PasteOptionsChip } from './components/PasteOptionsChip'
 import {
-  BLANK_BULLET_NUM_ID,
-  BLANK_ORDERED_NUM_ID,
   DEFAULT_SECTION,
   applyPageNumType,
   customLevelFromNumberingLevel,
@@ -125,7 +118,6 @@ import {
   type PropertyChanges,
   type WriteProtection,
   mergeFieldName,
-  nextNoteId,
   placeholderText,
   type HeaderFooter,
   type HfPictureEdit,
@@ -139,7 +131,6 @@ import {
   type SectionSettings,
   type CitationStyleId,
   type SourceInfo,
-  pendingHeadingLevel,
   pictureWatermarkPreviewImage,
   textWatermarkPreviewImage,
   previewFontSettings,
@@ -169,17 +160,12 @@ import {
   type KinsokuCustom,
   type DrawingGrid,
 } from '@genoffice/docx-engine'
-import type {
-  MergeDataSource,
-  MergeOutputMode,
-  OpenDocxResult,
-} from '../shared/ipc'
+import type { MergeDataSource, MergeOutputMode, OpenDocxResult } from '../shared/ipc'
 import {
   buildMailMergeFiles,
   type MailMergeRequest,
   type MailMergeResponse,
 } from './mail-merge/output'
-import type { AiStyleInfo } from './doc-ops/style-ops'
 import {
   applyResolvedPageSetup,
   describeSection,
@@ -194,13 +180,8 @@ import {
   rewritePendingSectPrs,
   sectionIndexAtBlock,
 } from './doc-ops/pending-sections'
-import {
-  noteBlockSections,
-  protectedNoteMarkBlock,
-  renumber,
-  type AiNotesAccess,
-} from './doc-ops/note-ops'
-import { applyHfText, hfBlankPara, hfEditText } from './editor/hf-text'
+import { noteBlockSections, renumber } from './doc-ops/note-ops'
+import { hfBlankPara } from './editor/hf-text'
 import {
   insertHfField,
   liveHfFieldOf,
@@ -688,9 +669,7 @@ import {
   findRecipient,
   type RecipientQuery,
 } from './mail-merge/recipients'
-import { ribbonLangKey } from './components/translate-langs'
 import { setTranslationLanguage, translationLanguage } from './translate-lang'
-import { redactTextBetween, type RedactableNode } from './doc-ops/redact-view'
 import { parseTabStops, tabStopsAttr } from './components/tab-stops'
 import { MailMergePanel } from './components/MailMergePanel'
 import { MERGE_RANGE_ALL, type MergeRange } from './mail-merge/range'
@@ -783,7 +762,6 @@ import {
   ParagraphDialog,
   type ContextMenuState,
 } from './components/ContextMenu'
-import { RedactDialog } from './editor/RedactDialog'
 import {
   CellMarginsDialog,
   DeleteCellsDialog,
@@ -1071,7 +1049,6 @@ import {
 } from './numbering-actions'
 import {
   addInk as addInkImpl,
-  addCommentAt as addCommentAtImpl,
   cancelNewComment as cancelNewCommentImpl,
   clearInks as clearInksImpl,
   commentThreadAtCaret as commentThreadAtCaretImpl,
@@ -1328,9 +1305,7 @@ export function App() {
   /** a phased open is still streaming the document tail: editor stays read-only */
   const [docLoading, setDocLoading] = useState(false)
   /** true until the pending-open / new-blank boot checks settle; the start screen stays hidden meanwhile */
-  const bootPendingRef = useRef<Promise<[OpenDocxResult, boolean]> | null>(
-    null,
-  )
+  const bootPendingRef = useRef<Promise<[OpenDocxResult, boolean]> | null>(null)
   const bootHandledRef = useRef(false)
   /** password prompt for an ECMA-376 encrypted docx; submit retries via openDocxDecrypt */
   const [docPwdPrompt, setDocPwdPrompt] = useState<{
@@ -1592,15 +1567,6 @@ export function App() {
   const headerAreaView = areaView('header')
   const footerAreaView = areaView('footer')
 
-  /** the AI header/footer tool edits the strip the matching edge area shows */
-  const commitHf = (kind: 'header' | 'footer', next: HeaderFooter, viewOverride?: HfView) => {
-    commitHfAt(
-      kind === 'header' ? 0 : lastSectionIdx,
-      kind,
-      viewOverride ?? (kind === 'header' ? headerAreaView : footerAreaView),
-      next,
-    )
-  }
   /** "Different first page" toggle (ribbon checkbox); page 1's header/footer become the first-page variant, as in Word */
   const toggleTitlePg = (on: boolean) => {
     hfEditorRef.current?.exit()
@@ -1799,8 +1765,6 @@ export function App() {
     zoteroDocumentDataRef.current = value
     setZoteroDocumentDataState(value)
   }, [])
-  const zoteroNoteFields =
-    footnotes.some((note) => note.zoteroField) || endnotes.some((note) => note.zoteroField)
   const [themeFonts, setThemeFonts] = useState<ThemeFonts | null>(null)
   const [themeFontsDirty, setThemeFontsDirty] = useState(false)
   const [themeColors, setThemeColors] = useState<ThemeColors | null>(null)
@@ -2047,12 +2011,6 @@ export function App() {
   const saveImageAs = useCallback((src: string) => void window.desktop.saveImageAs(src), [])
   const [showFontDialog, setShowFontDialog] = useState(false)
   const [showParaDialog, setShowParaDialog] = useState(false)
-  /** label the reader gives a span they are withholding from the model */
-  const [redactTarget, setRedactTarget] = useState<{
-    from: number
-    to: number
-    seed: string
-  } | null>(null)
   /** Word's table dialogs, shared by the ribbon, the right-click menu and the Table menu */
   const [tableDialog, setTableDialog] = useState<TableDialogKind | null>(null)
   const [tableGridlines, setTableGridlines] = useState(
@@ -2997,7 +2955,6 @@ export function App() {
     document.title = doc ? doc.fileName : 'Word'
   }, [doc])
 
-
   // Crash-recovery copy: while the document is dirty, push a serialized
   // copy to the main process every 30s; a normal save (or discarding on close) removes
   // it, and reopening the file offers Restore/Discard when a newer copy exists.
@@ -3681,7 +3638,6 @@ export function App() {
     [],
   )
 
-
   // inserting a section break needs one save for the new section to take effect; the
   // flag is consumed in the render after state commit, guaranteeing the save closure
   // sees the latest sectionsDirty/trailingStartType
@@ -4290,7 +4246,6 @@ export function App() {
     editorRef.current = editor
   }, [editor])
 
-
   /** Pasted list items lacking a numId (schema default null; saving would lose list semantics):
    *  reuse the numId of an existing same-kind instance, otherwise fall back to creating a definition */
   useEffect(() => {
@@ -4317,7 +4272,6 @@ export function App() {
         if (numId) tr = tr.setNodeMarkup(item.pos, undefined, { ...item.attrs, numId })
       }
       if (tr.docChanged) {
-        const before = editor.state.doc
         editor.view.dispatch(tr)
       }
     }
@@ -4694,36 +4648,6 @@ export function App() {
 
   const cancelNewComment = useCallback(() => cancelNewCommentImpl(reviewCtxRef.current), [])
   const startNewComment = useCallback(() => startNewCommentImpl(reviewCtxRef.current), [])
-  /**
-   * Capture the range now, while the menu still knows what was selected: the
-   * dialog takes seconds to answer and a click elsewhere would otherwise move
-   * the span the reader asked to withhold.
-   */
-  const startRedaction = useCallback(() => {
-    if (!editor) return
-    const { from, to } = editor.state.selection
-    if (from === to) return
-    setRedactTarget({
-      from,
-      to,
-      seed: editor.state.doc.textBetween(from, to, ' ').trim().slice(0, 24),
-    })
-  }, [editor])
-
-  /**
-   * Stop withholding whatever the selection carries.
-   *
-   * The command reads the selection itself and clears the mark across it, so
-   * the same selection the menu decided on is the one that gets cleaned: the
-   * menu closes before this runs, but closing a menu does not move a caret.
-   * No dialog, because there is nothing to ask — the words were never replaced,
-   * so there is no label to revise and nothing to confirm.
-   */
-  const clearRedaction = useCallback(() => {
-    if (!editor) return
-    editor.commands.unsetRedaction()
-  }, [editor])
-
   const submitNewComment = useCallback(
     (text: string, image?: CommentImage) => submitNewCommentImpl(reviewCtxRef.current, text, image),
     [],
@@ -6252,9 +6176,7 @@ export function App() {
         )
         if (applyTocPageDisplays(editor.state.doc, tr, headings, displays, lockedLines)) {
           tr.setMeta('addToHistory', false)
-          const before = editor.state.doc
           editor.view.dispatch(tr)
-          // a field refresh is not a user edit: keep the AI freshness baseline
         }
       }
       if (editor && footnotePerPageRef.current) settleFootnotePages(blocks, slices, pageNotes)
@@ -7994,16 +7916,6 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [reviewEntries, selectionHead, activeStoryId],
   )
-  // the AI panel list counts every pending change, untouched by the Show Markup filters
-  const allReviewEntries = useMemo(
-    () => (editor ? buildReviewEntries(editor.state.doc, allRevisions, reviewAuthors) : []),
-    [editor, allRevisions, reviewAuthors],
-  )
-  const activeAllReviewIndex = useMemo(
-    () => allReviewEntries.findIndex(isActiveEntry),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [allReviewEntries, selectionHead, activeStoryId],
-  )
   useEffect(() => {
     if (!editor) return
     const refreshSelection = () => {
@@ -8099,7 +8011,6 @@ export function App() {
     // a note's lines are not laid out where they can be measured: one per paragraph
     setStats({ body, notes: { ...notes, pages: 0, lines: notes.paragraphs } })
   }, [documentStats, footnotes, endnotes])
-
 
   // "has unsaved changes" check shared by the close guard and autosave; refreshed on every
   // render (all edit paths forceRender), so the guard's query reads the latest value
@@ -8552,17 +8463,6 @@ export function App() {
     setMathPrEdit(next)
     setMathLimits(next)
     refreshLimitDefaults(editor)
-  }
-  /** the selected text; `orCaretWord` lets a bare caret stand for the word it is in, as Word's Thesaurus reads it */
-  const selectedProjection = (orCaretWord = false): string => {
-    const target = getActiveSubEditor() ?? editor
-    const range = !target?.state.selection.empty
-      ? target?.state.selection
-      : orCaretWord
-        ? wordRangeAtCaret(target)
-        : null
-    if (!target || !range) return ''
-    return redactTextBetween(target.getJSON() as RedactableNode, range.from, range.to, ' ').trim()
   }
   commandHostRef.current = {
     editor,
@@ -13238,23 +13138,6 @@ export function App() {
               pPr,
             })
             setStatus(t('appParaDefaultDone'))
-          }}
-        />
-      )}
-      {doc && redactTarget && (
-        <RedactDialog
-          seed={redactTarget.seed}
-          onCancel={() => setRedactTarget(null)}
-          onSubmit={(label) => {
-            // re-assert the captured range: the command marks the selection,
-            // and the reader may have clicked somewhere while deciding
-            if (editor)
-              editor
-                .chain()
-                .setTextSelection({ from: redactTarget.from, to: redactTarget.to })
-                .setRedaction(label)
-                .run()
-            setRedactTarget(null)
           }}
         />
       )}

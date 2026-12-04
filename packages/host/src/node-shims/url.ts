@@ -9,4 +9,5 @@ export function fileURLToPath(url: string | URL): string {
   return decodeURIComponent(parsed.pathname)
 }
 
-export { URL }
+const NodeURL = globalThis.URL
+export { NodeURL as URL }

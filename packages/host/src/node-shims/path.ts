@@ -2,7 +2,11 @@
 export const sep = '/'
 
 export function basename(path: string, ext?: string): string {
-  const base = path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? ''
+  const base =
+    path
+      .replace(/[\\/]+$/, '')
+      .split(/[\\/]/)
+      .pop() ?? ''
   return ext && base.endsWith(ext) ? base.slice(0, -ext.length) : base
 }
 
@@ -43,6 +47,16 @@ export function relative(from: string, to: string): string {
   return to.startsWith(`${from}/`) ? to.slice(from.length + 1) : to
 }
 
-export const posix = { sep, basename, dirname, extname, normalize, join, resolve, isAbsolute, relative }
+export const posix = {
+  sep,
+  basename,
+  dirname,
+  extname,
+  normalize,
+  join,
+  resolve,
+  isAbsolute,
+  relative,
+}
 
 export default posix

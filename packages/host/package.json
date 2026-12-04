@@ -7,6 +7,8 @@
   "description": "Browser host layer shared by the Word, Excel and PowerPoint editors: open/save, exports, preferences and recovery drafts, backed by the local browser or by Foundry",
   "exports": {
     ".": "./src/index.ts",
+    "./boot": "./src/boot.ts",
+    "./page-host": "./src/page-host.ts",
     "./foundry": "./src/foundry.ts",
     "./local": "./src/local.ts",
     "./buffer-global": "./src/node-shims/buffer-global.ts",

@@ -7,7 +7,7 @@ import type { TextboxDisplay } from '@genoffice/docx-engine'
 
 import { useI18n, type StringKey } from '../i18n/locale'
 import { NONE, type ActionCommandId } from '../../shared/commands'
-import { canCommentAt, wordRangeAtCaret } from '../editor/comments'
+import { canCommentAt } from '../editor/comments'
 import { SHAPE_INLINE_WRAP, shapeWrapOf } from '../editor/floating-z-order'
 import { canGroupObjects, canUngroupObjects } from '../editor/object-group'
 import { clipboardHasPicture, pasteFromClipboard } from '../editor/paste-actions'
@@ -19,7 +19,6 @@ import {
   type CellHAlign,
   type CellVAlign,
 } from '../editor/table-ops'
-import { IconSparkle } from './icons'
 import { IconCellAlign } from './table-icons'
 import { spellcheckEnabled } from '../spellcheck-pref'
 import { misspellingAt, spellWordAt, spellingDismissed, wordSetAside } from '../editor/spell-menu'

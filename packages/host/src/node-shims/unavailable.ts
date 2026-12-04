@@ -35,7 +35,19 @@ export const unlink = unavailable('unlink')
 export const readdir = unavailable('readdir')
 export const pipeline = unavailable('pipeline')
 export const constants = { O_RDONLY: 0, O_WRONLY: 1, O_CREAT: 64, O_EXCL: 128 }
-export const promises = { open, readFile, writeFile, copyFile, mkdir, mkdtemp, rename, rm, stat, unlink, readdir }
+export const promises = {
+  open,
+  readFile,
+  writeFile,
+  copyFile,
+  mkdir,
+  mkdtemp,
+  rename,
+  rm,
+  stat,
+  unlink,
+  readdir,
+}
 export const tmpdir = (): string => '/tmp'
 export const homedir = (): string => '/'
 export const platform = (): string => 'browser'

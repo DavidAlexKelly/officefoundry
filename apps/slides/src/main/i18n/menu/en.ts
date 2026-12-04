@@ -144,7 +144,6 @@ export const en = {
   menuAlignSelectedObjects: 'Align Selected Objects',
   menuSpelling: 'Spelling…',
   menuThesaurus: 'Thesaurus…',
-  menuTranslate: 'Translate…',
   menuSetProofingLanguage: 'Set Proofing Language…',
   menuAutoCorrectOptions: 'AutoCorrect Options…',
   menuPlayFromStart: 'Play from Start',

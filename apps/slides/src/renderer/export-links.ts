@@ -11,7 +11,7 @@
  */
 import type { RenderNode, RenderSlide, ShapeRenderNode } from '@genoffice/pptx-render'
 import type { ExportPdfLink, LinkTargetOp } from '../shared/ipc'
-import { safeExternalUrl } from '@genoffice/electron-utils/safe-external-url'
+import { safeExternalUrl } from '../shared/safe-external-url'
 import { DECK_LINK_PROTOCOLS } from '../shared/run-link'
 
 interface TargetRect {

@@ -23,7 +23,10 @@ export function basename(path: string): string {
 }
 
 /** a one-shot object URL for bytes the editor fetches (replaces the desktop's one-shot file URLs) */
-export function blobUrl(bytes: Uint8Array | ArrayBuffer, mime = 'application/octet-stream'): string {
+export function blobUrl(
+  bytes: Uint8Array | ArrayBuffer,
+  mime = 'application/octet-stream',
+): string {
   return URL.createObjectURL(new Blob([bytes as BlobPart], { type: mime }))
 }
 

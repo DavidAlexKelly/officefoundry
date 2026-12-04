@@ -10,7 +10,6 @@ import {
   BrowserWindow,
   dialog,
   ipcMain,
-  Menu,
   nativeImage,
   shell,
   systemPreferences,
@@ -19,7 +18,7 @@ import {
 import type { IpcMainInvokeEvent, MessageBoxOptions, WebContents } from '../browser/electron'
 import { readFile, readdir, writeFile, rm, stat, mkdir, open } from 'node:fs/promises'
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, watch } from 'node:fs'
+import { existsSync, readFileSync, watch } from 'node:fs'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { buildExportImagePaths } from './export-images'
@@ -64,7 +63,6 @@ import type { SlideAnimation } from '@genoffice/pptx-engine'
 import { convertOdpToPptx } from '../../../../packages/odf2ooxml/src'
 import { convertPptToPptx, LegacyPptError } from '../../../../packages/ppt2pptx/src'
 import { readPackageObject, writePackageObject } from '../../../../packages/compound-file/src'
-import { sniffImageMime } from './media-mime'
 import {
   newPasteCascade,
   pageKey,
@@ -79,7 +77,7 @@ import {
   isElementClipboardToken,
   writeElementClipboardImage,
 } from './element-clipboard'
-import { getUiLang, normalizeLang, setUiLang } from '@genoffice/i18n'
+import { getUiLang } from '@genoffice/i18n'
 import {
   copyElementData,
   findGroupChild,
@@ -143,11 +141,6 @@ import {
   getSlideAnimations,
   listEmbeddedFonts,
   openPptx,
-  mergeSlideFromPptx,
-  extractMergeSlideSource,
-  type MergeSlideSource,
-  promoteSlideBackground,
-  autofitGeneratedTextBoxes,
   parseTheme,
   reparseDeck,
   listReplaceableFonts,
@@ -170,7 +163,6 @@ import {
   readSlideTransitionSoundBytes,
   readSlideTransitionSoundXml,
   patchSlideXml,
-  savePptx,
   savePptxToFile,
   commitSaved,
   elementAltText,
@@ -366,7 +358,6 @@ import type {
   SetTextEffectsOp,
   MergeShapesMode,
   HandoutPageTexts,
-  LocalPageResult,
 } from '../shared/ipc'
 import { DECK_LINK_PROTOCOLS } from '../shared/run-link'
 import { planSlideDuplicates, planSlideMoves } from '../shared/slide-selection'
@@ -376,27 +367,10 @@ import {
   parseOutline,
   type OutlineSlide,
 } from '../shared/outline-import'
-import { buildPrintDocumentHtml, printPageSizeIn } from '../shared/print-html'
+import { buildPrintDocumentHtml } from '../shared/print-html'
 
 import { tm } from './i18n-main'
-import { isMenuStringKey, tMenu } from './i18n/strings-menu'
-import {
-  applyMenuChecks,
-  applyMenuEnabled,
-  clickedByAccelerator,
-  isMenuItemDisabled,
-  menuItemId,
-  restoreMenuCheck,
-} from './menu-checks'
-import {
-  COMMANDS,
-  acceleratorFor,
-  toCommandMenuState,
-  type CommandDef,
-  type CommandId,
-  type CommandMenuState,
-} from '../shared/commands'
-import { MENU_LAYOUT, type MenuNode, type MenuSlot, type MenuTop } from '../shared/menu-layout'
+import { tMenu } from './i18n/strings-menu'
 import { tiffToPng } from './tiff-decode'
 import {
   attachedIds,
@@ -404,7 +378,6 @@ import {
   beginHistoryBatch,
   buildAllRenderSlides,
   buildSlideUpdate,
-  carryHistoryForReplacement,
   dialogParent,
   endHistoryBatch,
   getFontMetrics,
@@ -415,7 +388,6 @@ import {
   markMetaDirty,
   pushHistory,
   rebuildSlide,
-  readSlideMedia,
   rebuildSlideWithReparse,
   registerAiSnapshot,
   restoreAiSnapshot,
@@ -424,11 +396,9 @@ import {
   runtime,
   scheduleDeckBroadcast,
   scheduleHistoryNotify,
-  setActiveSlidesWebContents,
   sessions,
   showChrome,
   takeSnapshot,
-  windowRefs,
   type OpLogEntry,
   type Session,
 } from './session-state'
@@ -451,7 +421,6 @@ const MAX_OUTLINE_BYTES = 20 * 1024 * 1024
 
 /** The immediately preceding slide paste per webContents, so the paste-options floater can redo it with another mode. */
 const lastSlidePaste = new Map<number, { afterIndex: number; undoLen: number; changed: number[] }>()
-
 
 export {
   configureSlidesRuntime,
@@ -489,30 +458,6 @@ export function queueSlidesOpen(path: string): void {
 }
 /** tab mode: each view queues its own path; the renderer consumes it after mounting */
 const pendingByWc = new Map<number, string>()
-function trackSlidesWebContents(wc: WebContents): void {
-  windowRefs.activeWebContents = wc
-  // The AI panel opens links via window.open; route them to the system
-  // browser instead of spawning an in-app window with remote content.
-  wc.setWindowOpenHandler(({ url }: { url: string }) => {
-    const target = safeExternalUrl(url)
-    if (target) void shell.openExternal(target)
-    return { action: 'deny' }
-  })
-  wc.once('destroyed', () => {
-    // Untitled recovery draft: cleaned up on a clean close, kept when the session died dirty
-    const s = sessions.get(wc.id)
-    if (s && !sessionDirty(s)) dropUntitledRecovery(wc.id)
-    else untitledRecovery.delete(wc.id)
-    sessions.delete(wc.id)
-    pendingByWc.delete(wc.id)
-    lastSlidePaste.delete(wc.id)
-    closeSaveWaiters.get(wc.id)?.(false)
-    closeSaveWaiters.delete(wc.id)
-    autoSavePrefByWc.delete(wc.id)
-    if (windowRefs.activeWebContents === wc) windowRefs.activeWebContents = null
-  })
-}
-
 // ── In-app element clipboard (app-wide, so elements copied in one deck paste into any other open deck; the cascade decides the paste offset) ─
 let elementClipboard: {
   items: ElementClipboardItem[]
@@ -591,7 +536,6 @@ export async function saveSessionDeckTo(session: Session, filePath: string): Pro
 }
 
 const RECENT_PATH = () => join(app.getPath('userData'), 'slides-recent.json')
-const OPEN_RECENT_MENU_ID = 'slides:open-recent-menu'
 const APP_SETTINGS_PATH = () => join(app.getPath('userData'), 'app-settings.json')
 
 /** Scratch folder for untitled decks' recovery copies (in memory: the page has no disk) */
@@ -1443,26 +1387,11 @@ function chartColorSchemes(
   ]
 }
 
-/** After a successful Slides → PDF export: open the file in a PDF tab (shell)
- * or reveal it in the folder (standalone). Tab-opening failure must not
- * report the export itself as failed — the file is already persisted. */
-function openExportedPdf(path: string): void {
-  // Headless export must stay silent: no tab, no Finder window.
-  if (isHeadlessMode()) return
-  try {
-    if (runtime.openGeneratedPath?.(path)) return
-  } catch (err) {
-    console.warn('[slides] Failed to open exported PDF:', err)
-  }
-  shell.showItemInFolder(path)
-}
-
 let ipcRegistered = false
 
 export function registerSlidesIpc(): void {
   if (ipcRegistered) return
   ipcRegistered = true
-
 
   // shared with the other editor modules — last (identical) registration wins
   ipcMain.removeHandler('app:get-language')
@@ -2686,8 +2615,7 @@ export function registerSlidesIpc(): void {
       try {
         if ((await stat(path)).size > MAX_OUTLINE_BYTES) return { error: 'unreadable' }
         const raw = await readFile(path)
-        const text =
-          raw.toString(ext === 'rtf' ? 'latin1' : 'utf8')
+        const text = raw.toString(ext === 'rtf' ? 'latin1' : 'utf8')
         outline = parseOutline(text, outlineKindFor(ext))
       } catch {
         return { error: 'unreadable' }
@@ -6676,5 +6604,4 @@ export function registerSlidesIpc(): void {
       }, 150)
     }
   })
-
 }

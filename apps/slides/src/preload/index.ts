@@ -178,31 +178,8 @@ const api: SlidesApi = {
   openPptx: (fitWidthPx) => ipcRenderer.invoke('slides:open', fitWidthPx),
   openPptxPath: (path, fitWidthPx) => ipcRenderer.invoke('slides:open-path', path, fitWidthPx),
   consumePendingOpen: (fitWidthPx) => ipcRenderer.invoke('slides:consume-pending-open', fitWidthPx),
-  consumeHeadlessExport: () => ipcRenderer.invoke('slides:consume-headless-export'),
-  headlessExportDone: (result: { ok: boolean; error?: string }) =>
-    ipcRenderer.send('slides:headless-export-done', result),
   newBlank: (fitWidthPx, size, grid) =>
     ipcRenderer.invoke('slides:new-blank', fitWidthPx, size, grid),
-  landGeneratedPages: (
-    pageMarkers: string[],
-    fitWidthPx: number,
-    mode?: 'replace' | 'append' | 'replace_at' | 'insert_at',
-    atIndex?: number,
-    deckName?: string,
-  ) =>
-    ipcRenderer.invoke(
-      'slides:land-generated-pages',
-      pageMarkers,
-      fitWidthPx,
-      mode,
-      atIndex,
-      deckName,
-    ),
-  localGeneratePage: (op: {
-    specJson: string
-    size?: { cx: number; cy: number }
-    style?: string
-  }) => ipcRenderer.invoke('slides:local-page-generate', op),
   editText: (op: EditTextOp) => ipcRenderer.invoke('slides:edit-text', op),
   setElementFont: (op: SetElementFontOp) => ipcRenderer.invoke('slides:set-element-font', op),
   setElementParagraphFormat: (op: SetElementParagraphFormatOp) =>

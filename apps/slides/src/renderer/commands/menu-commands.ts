@@ -113,7 +113,6 @@ export interface CommandHost {
   toggleReadOnlyRecommended: () => void
   openProperties: () => void
   openThesaurus: () => void
-  openTranslate: () => void
   openProofingLanguage: () => void
   openAutoCorrect: () => void
   openFontDialog: () => void
@@ -531,7 +530,6 @@ export const MENU_HANDLERS: Record<CommandId, Handler> = {
   spelling: onDeck((_ctx, host) => host.spelling()),
   // the word looked up is the editor's selection, so the edit stays open
   thesaurus: onDeck((_ctx, host) => host.openThesaurus()),
-  translate: onDeck((_ctx, host) => host.openTranslate()),
   // with nothing picked the dialog still marks the slide or the document
   'proofing-language': onDeck((_ctx, host) => host.openProofingLanguage()),
   'autocorrect-options': whenIdle((_ctx, host) => host.openAutoCorrect()),

@@ -832,15 +832,9 @@ describe('slides menu commands', () => {
 
   it('the Tools commands open their dialogs; Set Proofing Language opens with or without a selection', () => {
     const host = makeHost()
-    for (const id of [
-      'thesaurus',
-      'translate',
-      'autocorrect-options',
-      'proofing-language',
-    ] as const)
+    for (const id of ['thesaurus', 'autocorrect-options', 'proofing-language'] as const)
       runMenuCommand(id, makeCtx(), host)
     expect(host.openThesaurus).toHaveBeenCalledTimes(1)
-    expect(host.openTranslate).toHaveBeenCalledTimes(1)
     expect(host.openAutoCorrect).toHaveBeenCalledTimes(1)
     // nothing picked: the dialog marks the slide or the document
     expect(host.openProofingLanguage).toHaveBeenCalledTimes(1)

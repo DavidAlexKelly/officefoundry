@@ -87,7 +87,6 @@ import {
   pushVisualUndo,
   queueSparklineInstall,
   readCopySourceDirect,
-  sniffImageMime,
   workbookStructureLocked,
 } from './univer-sync'
 import {

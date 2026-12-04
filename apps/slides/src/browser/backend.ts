@@ -33,7 +33,8 @@ async function loadBundledFonts(): Promise<void> {
     Object.entries(BUNDLED_FONTS).map(async ([name, url]) => {
       try {
         const response = await fetch(url)
-        if (response.ok) putFile(`${BUNDLED_FONT_DIR}/${name}`, new Uint8Array(await response.arrayBuffer()))
+        if (response.ok)
+          putFile(`${BUNDLED_FONT_DIR}/${name}`, new Uint8Array(await response.arrayBuffer()))
       } catch {
         /* text falls back to estimated widths */
       }
@@ -57,16 +58,12 @@ function registerShellChannels(): void {
   const prefs = getHost().prefs
   ipcMain.handle('app:get-theme', () => getUiTheme())
   prefs.subscribe(PREF_THEME, (value) => webContents.fromId(1)?.send('app:theme-changed', value))
-  ipcMain.handle(
-    'app:get-auto-save-default',
-    (): AutoSaveDefault => prefs.get<AutoSaveDefault>(PREF_AUTOSAVE, { on: false, updatedAt: 0 }),
+  ipcMain.handle('app:get-auto-save-default', (): AutoSaveDefault =>
+    prefs.get<AutoSaveDefault>(PREF_AUTOSAVE, { on: false, updatedAt: 0 }),
   )
   ipcMain.handle(MEASUREMENT_UNIT_CHANNELS.get, () => null)
   // the File and Edit commands' enabled state fed the native menu bar; the ribbon shows its own
   ipcMain.on('slides:command-state', () => undefined)
-  // no headless export in the page
-  ipcMain.handle('slides:consume-headless-export', () => null)
-  ipcMain.on('slides:headless-export-done', () => undefined)
   // Presenter view on a second screen needs windows the page cannot open:
   // the show runs in this page, with no audience window
   ipcMain.handle('slides:presenter-start', () => ({ audience: false }))
@@ -83,7 +80,11 @@ let started: Promise<void> | null = null
 export function startSlidesBackend(): Promise<void> {
   started ??= (async () => {
     setSaveErrorHandler((message) => {
-      void showMessageBox({ type: 'error', message: 'The presentation could not be saved.', detail: message })
+      void showMessageBox({
+        type: 'error',
+        message: 'The presentation could not be saved.',
+        detail: message,
+      })
     })
     installFileBridge()
     await Promise.all([loadBundledFonts(), loadAuthorName()])

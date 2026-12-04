@@ -1,5 +1,6 @@
 // Buffer for the shared engines: first, before any of them evaluates
 import '@genoffice/host/buffer-global'
+import '@genoffice/host/page-host'
 // The editor's modules import each other in cycles; the extension list has to
 // be the first of them to load, or it reads extensions that are not defined
 // yet. (The desktop build's AI modules happened to load it first.)
@@ -58,7 +59,11 @@ async function bootstrap(): Promise<void> {
   applyDocumentTheme(docTheme)
   desktop.onThemeChanged(applyTheme)
   desktop.onDocumentThemeChanged(applyDocumentTheme)
-  if (desktop.getMeasurementUnit && desktop.setMeasurementUnit && desktop.onMeasurementUnitChanged) {
+  if (
+    desktop.getMeasurementUnit &&
+    desktop.setMeasurementUnit &&
+    desktop.onMeasurementUnitChanged
+  ) {
     connectAppWideMeasurementUnit({
       get: () => desktop.getMeasurementUnit!(),
       set: (unit) => desktop.setMeasurementUnit!(unit),

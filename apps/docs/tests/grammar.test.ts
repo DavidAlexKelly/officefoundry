@@ -20,13 +20,7 @@ import {
   setGrammarFindings,
   setGrammarMarksHidden,
 } from '../src/renderer/editor/grammar-marks'
-import {
-  HIDE_GRAMMAR_KEY,
-  checkGrammarEnabled,
-  grammarHidden,
-  setCheckGrammarPref,
-  setGrammarHiddenPref,
-} from '../src/renderer/grammar-pref'
+import { HIDE_GRAMMAR_KEY, grammarHidden, setGrammarHiddenPref } from '../src/renderer/grammar-pref'
 
 const para = (...content: unknown[]) => ({ type: 'docParagraph', content })
 const text = (value: string, marks?: unknown[]) => ({ type: 'text', text: value, marks })

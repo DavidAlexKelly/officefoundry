@@ -39,14 +39,22 @@ system mode).
 
 ## Build gotchas
 
-- App main-process code (`apps/*/src/main`) is compiled into the **shell**
-  build. After changing it, rebuild the shell or the change silently does not
-  run.
-- In dev mode, preload changes require a rebuild — a stale preload leaves the
-  renderer blank.
-- Workspace packages listed in an app's `dependencies` must also be added to
-  the `externalizeDepsPlugin` `exclude` list, or the packaged app crashes on
-  launch.
+- Everything runs in the browser. The engines' Node built-ins (`fs`, `zlib`,
+  `crypto`, `path`, `url`, `buffer`, …) resolve to the shims in
+  `packages/host/src/node-shims` through the aliases in
+  `@genoffice/host/vite-browser`; `fs` is an in-memory file system. A new
+  built-in import needs a shim and an alias there, in the app's Vite and
+  Vitest configs.
+- Slides' `src/main` and `src/preload` run in the page, against the in-page
+  Electron stand-in `apps/slides/src/browser/electron.ts`; import Electron
+  APIs from there, never from `electron`, and mock that module in tests.
+- Opening, saving and exporting documents go through `getHost()` from
+  `@genoffice/host` (never a hand-rolled download or file picker), so the
+  Foundry host sees every save.
+- No external network calls: a new `fetch`/`XMLHttpRequest`/`WebSocket`/
+  `EventSource`/`sendBeacon` must be added to the allow-list in
+  `tools/check-no-network.mjs` with a reason, and only for same-origin,
+  `blob:` or `data:` URLs. Never widen the page CSPs.
 - `useI18n()`'s `t` is not referentially stable; never put it in a hook
   dependency array. Store the key and translate at render time.
 
@@ -69,9 +77,6 @@ action behaves the same wherever it is started.
 
 ## UI strings (i18n)
 
-- Large dictionaries are sharded per locale: `i18n/strings-<domain>.ts` is a
-  thin aggregator over `i18n/<domain>/<lang>.ts` (one file per language, `zh`
-  defines the key set). Add a new key to `zh.ts` and to every sibling shard;
-  the `satisfies Record<keyof typeof zh, string>` on each shard turns a
-  missing or extra key into a type error. Never grow the aggregator back into
-  a single 19-locale object.
+- The UI is English only. Strings live in `i18n/<domain>/en.ts` (or an
+  inline `defineStrings({ en: … })`), aggregated by `i18n/strings-<domain>.ts`.
+  Add a key to `en.ts`; do not add other locales back.

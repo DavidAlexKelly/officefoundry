@@ -3,12 +3,9 @@
  * request, each keeps its own findings and Ignore Once, and the dialog walks them after the body.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, createElement } from 'react'
-import { createRoot } from 'react-dom/client'
 import { Editor } from '@tiptap/core'
 import type { HeaderFooter } from '@genoffice/docx-engine'
 import { checkGrammarStories, type GrammarFinding } from '../src/renderer/doc-ops/grammar'
-import { SpellingDialog } from '../src/renderer/components/SpellingDialog'
 import { editorExtensions, textboxSubExtensions } from '../src/renderer/editor/extensions'
 import {
   GRAMMAR_HIGHLIGHT,
@@ -27,8 +24,7 @@ import {
 } from '../src/renderer/editor/grammar-stories'
 import { hfStoryDoc, mountHfEditor, type HfEditorHandle } from '../src/renderer/editor/hf-editor'
 import { proofIssueFrom, type ProofStory } from '../src/renderer/editor/proof-stories'
-import { CHECK_GRAMMAR_KEY } from '../src/renderer/grammar-pref'
-import { LocaleProvider, setModuleLang } from '../src/renderer/i18n/locale'
+import { setModuleLang } from '../src/renderer/i18n/locale'
 
 type Globals = { CSS?: unknown; Highlight?: unknown }
 const globals = globalThis as Globals

@@ -24,15 +24,18 @@ function bytes(input: Input): Uint8Array {
 
 const level = (options?: Options) =>
   (options?.level === undefined || options.level < 0 ? 6 : Math.min(9, options.level)) as
-    | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9
+    0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9
 
 const out = (data: Uint8Array) => Buffer.from(data.buffer, data.byteOffset, data.byteLength)
 
 export const inflateSync = (input: Input) => out(unzlibSync(bytes(input)))
 export const inflateRawSync = (input: Input) => out(rawInflate(bytes(input)))
-export const deflateSync = (input: Input, options?: Options) => out(zlibSync(bytes(input), { level: level(options) }))
-export const deflateRawSync = (input: Input, options?: Options) => out(rawDeflate(bytes(input), { level: level(options) }))
-export const gzipSync = (input: Input, options?: Options) => out(fflateGzip(bytes(input), { level: level(options) }))
+export const deflateSync = (input: Input, options?: Options) =>
+  out(zlibSync(bytes(input), { level: level(options) }))
+export const deflateRawSync = (input: Input, options?: Options) =>
+  out(rawDeflate(bytes(input), { level: level(options) }))
+export const gzipSync = (input: Input, options?: Options) =>
+  out(fflateGzip(bytes(input), { level: level(options) }))
 export const gunzipSync = (input: Input) => out(fflateGunzip(bytes(input)))
 export const unzipSync = (input: Input) => {
   const data = bytes(input)

@@ -1,5 +1,6 @@
 // Node globals the shared document model expects, before any of it loads
 import '@genoffice/host/buffer-global'
+import '@genoffice/host/page-host'
 import '@genoffice/host/process-global'
 import React from 'react'
 import { createRoot } from 'react-dom/client'

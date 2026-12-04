@@ -67,7 +67,6 @@ import {
   ReadOnlyPrompt,
   RenameDialog,
   TemplateGalleryDialog,
-  TranslateDialog,
 } from './components/FileToolsDialogs'
 import {
   autocorrectExceptions,
@@ -100,7 +99,6 @@ import {
 } from './TextEditOverlay'
 import { CropOverlay } from './CropOverlay'
 import { createImageLoader } from './image-loader'
-import { runHeadlessPdfExport } from './headless-export'
 import { syncPrivateFonts } from './doc-fonts'
 import { toPickerHex } from './color-input'
 import { InkOverlay } from './InkOverlay'
@@ -112,7 +110,7 @@ import { inkNodesOf, isInkNode, type InkPoint, type InkStroke, type InkTool } fr
 import type { EraserKind } from './ink-erase'
 import { loadInkPresets, saveInkPresets, type InkPreset } from './ink-presets'
 import type { SlideThemePreset } from './themes'
-import { Ribbon, TRANSLATE_TARGETS, type FormatCmd, type SlidesViewMode } from './components/Ribbon'
+import { Ribbon, type FormatCmd, type SlidesViewMode } from './components/Ribbon'
 import {
   contextElementTypeForNode,
   isDiagramNode,
@@ -146,7 +144,6 @@ import {
   LinkDialog,
   TableInsertDialog,
 } from './components/InsertDialogs'
-import { confirmAiRewrite } from './ai-rewrite-ack'
 import {
   canPaintAnimation,
   checkedMenuCommands,
@@ -479,7 +476,6 @@ export function App() {
     }
   }, [missingFonts, refreshMissingFonts])
   /** AiPanel reset key: incremented only on applyOpen (open/new file), not on draft path updates */
-  const [aiPanelKey, setAiPanelKey] = useState(0)
   /** Theme body default font (fallback for the font box when the selection has no text element) */
   const [defaultFont, setDefaultFont] = useState<string | null>(null)
   const [current, setCurrent] = useState(0)
@@ -767,7 +763,6 @@ export function App() {
     typeof readProofingScopes
   > | null>(null)
   const [autoCorrectOpen, setAutoCorrectOpen] = useState(false)
-  const [translateDlgOpen, setTranslateDlgOpen] = useState(false)
   const [thesaurus, setThesaurus] = useState<{ word: string; seq: number } | null>(null)
   // what the file says about opening read-only, and what this session answered
   const loadReadOnly = useCallback(() => {
@@ -888,9 +883,7 @@ export function App() {
       const el = stageWrapRef.current
       const box = el ? fitViewport(el) : null
       const viewportW =
-        box?.w ||
-        stageViewportSize.w ||
-        window.innerWidth - (showThumbs ? thumbsW : 0) - 0
+        box?.w || stageViewportSize.w || window.innerWidth - (showThumbs ? thumbsW : 0) - 0
       const viewportH = box?.h || stageViewportSize.h || window.innerHeight - 150
       const availW = viewportW - 56
       // -72: vertical padding is 48 (AI-bar headroom) + 32, minus the same 8px slack as width
@@ -1231,36 +1224,6 @@ export function App() {
   )
   const exportPdf = useCallback(() => void fileActions.exportPdf(ctxRef.current), [])
   const [videoDlgOpen, setVideoDlgOpen] = useState(false)
-
-  // Headless export mode (--headless-export): this renderer lives in a hidden
-  // window whose only job is to run the File menu's PDF export against a path
-  // the CLI chose, then report back so the main process can quit.
-  const headlessExportStartedRef = useRef(false)
-  useEffect(() => {
-    if (headlessExportStartedRef.current) return
-    headlessExportStartedRef.current = true
-    void (async () => {
-      const outPath = await window.slidesApi.consumeHeadlessExport()
-      if (!outPath) return
-      const report = await runHeadlessPdfExport(
-        outPath,
-        () => {
-          // A failed open falls back to an untitled blank deck (path ''), and
-          // exporting that would hand the CLI a blank PDF and call it success.
-          const deck = ctxRef.current
-          const fromFile = typeof deck?.path === 'string' && deck.path !== ''
-          return {
-            slideCount: fromFile ? deck.slides.length : 0,
-            // no loader yet = the deck's image effect has not run; -1 keeps waiting
-            pendingImages: imageLoaderRef.current?.pending() ?? -1,
-            failed: deck?.path === '',
-          }
-        },
-        (target) => fileActions.exportPdf(ctxRef.current, target),
-      )
-      window.slidesApi.headlessExportDone(report)
-    })()
-  }, [])
 
   const [printDlgOpen, setPrintDlgOpen] = useState(false)
 
@@ -4043,7 +4006,6 @@ export function App() {
       if (reuseOpenRef.current) closeReusePane()
       setThesaurus((open) => ({ word, seq: (open?.seq ?? 0) + 1 }))
     },
-    openTranslate: () => setTranslateDlgOpen(true),
     openProofingLanguage: () => {
       saveEditSelection()
       setLanguageDialog(readProofingScopes(ctxRef.current))
@@ -6213,7 +6175,6 @@ export function App() {
           </div>
         </div>
       )}
-
 
       {ctxMenu && (
         <ContextMenu

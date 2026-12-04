@@ -71,7 +71,6 @@ import type { HfAction } from '../components/ribbon-hf-tab'
 import type { ViewMode } from '../components/ribbon-tabs'
 import type { TableDialogKind } from '../components/TableDialogs'
 import { getActiveSubEditor } from '../editor/active-editor'
-import { wordRangeAtCaret } from '../editor/comments'
 import {
   applyGrammarSuggestion,
   grammarEditorOf,

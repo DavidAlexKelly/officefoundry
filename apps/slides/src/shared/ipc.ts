@@ -97,7 +97,6 @@ import type {
   PageMasterPlaceholder,
 } from '@genoffice/pptx-engine'
 
-
 export type UiTheme = 'light' | 'dark' | 'system'
 
 /** shell-wide AutoSave default; updatedAt is 0 until the user has ever set it */
@@ -2172,18 +2171,6 @@ export type AudienceNavAction =
 
 export type MenuCommand = CommandId
 
-/** One generated page: the marker that lands it, and what a corrected spec could still fix. */
-export interface LocalPageResult {
-  ok: boolean
-  marker?: string
-  error?: string
-  imageFailures?: string[]
-  /** Dropped elements and layout findings, in the spec author's element numbers */
-  issues?: string[]
-  /** Text heights measured with the real fonts, sent along with `issues` */
-  notes?: string[]
-}
-
 export interface SlidesApi {
   /** current UI language (persisted by the shell in app-settings.json) */
   getLanguage: () => Promise<
@@ -2236,10 +2223,6 @@ export interface SlidesApi {
   /** The user font store changed (download/local install): re-sync private FontFaces */
   onFontsChanged: (handler: () => void) => () => void
   consumePendingOpen: (fitWidthPx: number) => Promise<OpenResult | null>
-  /** Headless export mode: the PDF path this hidden renderer must export to, null in normal use */
-  consumeHeadlessExport: () => Promise<string | null>
-  /** Headless export mode: report the export outcome so the main process can quit */
-  headlessExportDone: (result: { ok: boolean; error?: string }) => void
   /** New blank presentation (single blank 16:9 page, untitled) */
   /** `size` (EMU): the "Use for New Presentations" slide size; omitted keeps the 16:9 template */
   newBlank: (
@@ -2248,36 +2231,6 @@ export interface SlidesApi {
     /** the saved Grid and Guides default: snap and spacing a new deck starts with */
     grid?: { snapToGrid: boolean; gridSpacingEmu: number },
   ) => Promise<OpenResult>
-  /** Land generated pages: each pageMarkers entry is a marker (genpptx:<path>) redeemable for a one-slide pptx.
-   *  mode="append" merges the new pages onto the existing deck (appendedFrom = existing page count);
-   *  mode="replace_at" redoes page atIndex in place from a single marker (other pages untouched, undoable, replacedIndex = that page's index);
-   *  mode="insert_at" inserts a new page at atIndex from a single marker (later pages shift back, undoable, insertedIndex = that page's index);
-   *  when the pipeline fails it falls back to element-level mode, fallbackReason explains why;
-   *  deckName = the deck name AI derived from user input, used as the filename when saving a new draft (falls back to timestamp naming) */
-  landGeneratedPages: (
-    pageMarkers: string[],
-    fitWidthPx: number,
-    mode?: 'replace' | 'append' | 'replace_at' | 'insert_at',
-    atIndex?: number,
-    deckName?: string,
-  ) => Promise<
-    | (OpenResult & {
-        appendedFrom?: number
-        replacedIndex?: number
-        insertedIndex?: number
-        fallbackReason?: string
-        imageFailures?: { page: number; url: string }[]
-      })
-    | { error: string }
-  >
-  /** Single-page generation: a JSON slide spec (LLM output) built directly into a one-slide pptx; the marker goes into a landGeneratedPages pageMarkers slot */
-  localGeneratePage: (op: {
-    specJson: string
-    /** Slide size the page is built at (EMU); absent = 16:9 */
-    size?: { cx: number; cy: number }
-    /** The deck's Style Skill; when it is a style object, the page may refer to its styles and colors by name */
-    style?: string
-  }) => Promise<LocalPageResult>
   editText: (op: EditTextOp) => Promise<RenderSlide | null>
   /** Change font/size on selected elements wholesale (elements without text ignored; returns null if all ignored) */
   setElementFont: (op: SetElementFontOp) => Promise<RenderSlide | null>
@@ -2882,4 +2835,3 @@ declare global {
     slidesApi: SlidesApi
   }
 }
-

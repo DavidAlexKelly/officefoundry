@@ -44,13 +44,17 @@ export function randomUUID(): string {
 
 export function randomBytes(size: number): Buffer {
   const out = new Uint8Array(size)
-  for (let i = 0; i < size; i += 65536) globalThis.crypto.getRandomValues(out.subarray(i, i + 65536))
+  for (let i = 0; i < size; i += 65536)
+    globalThis.crypto.getRandomValues(out.subarray(i, i + 65536))
   return Buffer.from(out)
 }
 
 export function randomInt(min: number, max?: number): number {
   const [lo, hi] = max === undefined ? [0, min] : [min, max]
-  return lo + Math.floor((globalThis.crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32) * (hi - lo))
+  return (
+    lo +
+    Math.floor((globalThis.crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32) * (hi - lo))
+  )
 }
 
 export const webcrypto = globalThis.crypto

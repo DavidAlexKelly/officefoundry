@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { base64ToBytes, basename, bytesToBase64, createLocalPrefStore, getHost, mimeOf } from '../src'
+import {
+  base64ToBytes,
+  basename,
+  bytesToBase64,
+  createLocalPrefStore,
+  getHost,
+  mimeOf,
+} from '../src'
 
 describe('host helpers', () => {
   it('round-trips base64', () => {

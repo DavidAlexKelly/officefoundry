@@ -164,7 +164,6 @@ describe('slides menu layout', () => {
     expect(itemsOf('menuTools')).toEqual([
       'spelling',
       'thesaurus',
-      'translate',
       'proofing-language',
       'autocorrect-options',
     ])

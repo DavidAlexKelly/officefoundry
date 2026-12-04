@@ -12,5 +12,6 @@ g.process ??= {
   versions: {},
   argv: [],
   cwd: () => '/',
-  nextTick: (fn: (...args: unknown[]) => void, ...args: unknown[]) => queueMicrotask(() => fn(...args)),
+  nextTick: (fn: (...args: unknown[]) => void, ...args: unknown[]) =>
+    queueMicrotask(() => fn(...args)),
 }

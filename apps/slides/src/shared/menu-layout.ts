@@ -365,7 +365,7 @@ export const MENU_LAYOUT = [
   },
   {
     label: 'menuTools',
-    items: ['spelling', 'thesaurus', 'translate', 'proofing-language', 'autocorrect-options'],
+    items: ['spelling', 'thesaurus', 'proofing-language', 'autocorrect-options'],
   },
   {
     label: 'menuSlideShow',

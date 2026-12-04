@@ -48,8 +48,8 @@ export interface FoundryConfig {
   saveVersionAction: string
   /** action that creates a document: parameters (file, name, app); returns the new object */
   createDocumentAction: string
-  /** bearer token for the stack; the Workshop widget client provides it */
-  getToken(): Promise<string>
+  /** bearer token for the stack; null sends none (the stack's session cookie authenticates) */
+  getToken(): Promise<string | null>
   /** the object this page opened, when the URL does not say (Workshop widget parameter) */
   documentId?: () => Promise<string | null>
 }
@@ -87,7 +87,7 @@ export function createFoundryHost(config: FoundryConfig): OfficeHost {
     const response = await fetch(joinUrl(config.baseUrl, path), {
       ...init,
       credentials: 'same-origin',
-      headers: { Authorization: `Bearer ${token}`, ...(init.headers ?? {}) },
+      headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(init.headers ?? {}) },
     })
     if (!response.ok) {
       const text = await response.text().catch(() => '')
@@ -106,7 +106,7 @@ export function createFoundryHost(config: FoundryConfig): OfficeHost {
       id: pk,
       name,
       bytes: new Uint8Array(await content.arrayBuffer()),
-      version: version == null ? undefined : String(version),
+      ...(version == null ? {} : { version: String(version) }),
     }
   }
 
@@ -120,7 +120,10 @@ export function createFoundryHost(config: FoundryConfig): OfficeHost {
     return rid
   }
 
-  async function apply(action: string, parameters: Record<string, unknown>): Promise<ApplyActionResponse> {
+  async function apply(
+    action: string,
+    parameters: Record<string, unknown>,
+  ): Promise<ApplyActionResponse> {
     const response = await call(`${ontologyPath}/actions/${enc(action)}/apply`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -165,7 +168,11 @@ export function createFoundryHost(config: FoundryConfig): OfficeHost {
           return await create(request.name, request.bytes, request.mime)
         }
         const rid = await upload(request.name, request.bytes, request.mime)
-        await apply(config.saveVersionAction, { document: request.id, file: rid, name: request.name })
+        await apply(config.saveVersionAction, {
+          document: request.id,
+          file: rid,
+          name: request.name,
+        })
         return { ok: true, id: request.id, name: request.name }
       } catch (error) {
         return failure(error)

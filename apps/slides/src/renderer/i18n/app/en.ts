@@ -320,7 +320,6 @@ export const en = {
   appCtxParagraphDlg: 'Paragraph…',
   appCtxFormatTextEffects: 'Format Text Effects…',
   appCtxThesaurus: 'Thesaurus…',
-  appCtxTranslate: 'Translate…',
   appCtxGridAndGuides: 'Grid and Guides',
   appCtxAddVGuide: 'Add Vertical Guide',
   appCtxAddHGuide: 'Add Horizontal Guide',

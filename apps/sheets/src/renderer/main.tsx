@@ -1,5 +1,6 @@
 // Buffer for the shared engines: first, before any of them evaluates
 import '@genoffice/host/buffer-global'
+import '@genoffice/host/page-host'
 import ReactDOM from 'react-dom/client'
 import { htmlDir, htmlLang, type Lang } from '@genoffice/i18n'
 import { installScreenTips } from '@genoffice/ui'

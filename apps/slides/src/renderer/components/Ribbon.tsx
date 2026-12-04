@@ -10,7 +10,6 @@ import {
   textEffectSections,
   type EffectPaneSection,
 } from '../effect-presets'
-import { confirmAiRewrite as confirmAiRewriteOnce } from '../ai-rewrite-ack'
 import React, {
   useCallback,
   useEffect,
@@ -162,8 +161,6 @@ import {
 import { TableSizeField } from './TableSizeField'
 import { IconColWidth, IconRowHeight, IconTextDirection } from './icons'
 // brand-supplied Review AI icon art (44px = 22px @2x), color baked in
-import iconSpelling from '../assets/icon-spelling.png'
-import iconTranslate from '../assets/icon-translate.png'
 import iconTransparency from '../assets/icon-transparency.png'
 import texPaper from '../assets/textures/paper.png'
 import texCanvas from '../assets/textures/canvas.png'
@@ -1891,8 +1888,6 @@ export function Ribbon({
     if (bulletColorTimer.current) window.clearTimeout(bulletColorTimer.current)
     bulletColorTimer.current = window.setTimeout(() => onParagraphFormat({ bulletColor: hex }), 200)
   }
-
-  const confirmAiRewrite = () => confirmAiRewriteOnce(t('ribbonAiRewriteConfirm'))
 
   // Format buttons use onMouseDown+preventDefault, avoiding stealing contentEditable focus and triggering a commit
   const fmtBtn = (cmd: FormatCmd, label: ReactNode, title: string, className?: string) => (

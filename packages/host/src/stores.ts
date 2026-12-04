@@ -12,7 +12,8 @@ export function createLocalPrefStore(namespace = 'office'): PrefStore {
     }
   }
   const memory = new Map<string, string>()
-  const read = (key: string): string | null => storage()?.getItem(full(key)) ?? memory.get(key) ?? null
+  const read = (key: string): string | null =>
+    storage()?.getItem(full(key)) ?? memory.get(key) ?? null
   const notify = (key: string, value: unknown) => {
     for (const listener of listeners.get(key) ?? []) listener(value)
   }
@@ -70,7 +71,10 @@ function openDb(): Promise<IDBDatabase> {
   })
 }
 
-function tx<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+function tx<T>(
+  mode: IDBTransactionMode,
+  run: (store: IDBObjectStore) => IDBRequest<T>,
+): Promise<T> {
   return openDb().then(
     (db) =>
       new Promise<T>((resolve, reject) => {

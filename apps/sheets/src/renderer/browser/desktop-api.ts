@@ -145,7 +145,9 @@ const WORKBOOK_ACCEPT = ['.xlsx', '.xlsm', '.xltx', '.xltm', '.xls', '.csv', '.t
 async function initialDocument(): Promise<void> {
   if (initialChecked) return
   initialChecked = true
-  const doc = await getHost().initialDocument('sheets').catch(() => null)
+  const doc = await getHost()
+    .initialDocument('sheets')
+    .catch(() => null)
   if (doc) queued.push(doc)
 }
 
@@ -180,7 +182,9 @@ async function openDocument(doc: HostDocument): Promise<WorkbookFile> {
   const draftKey = draftKeyOf(doc)
   let request: OpenRequest = { name: doc.name, bytes: doc.bytes }
   let restored = false
-  const draft = await getHost().drafts.get(draftKey).catch(() => null)
+  const draft = await getHost()
+    .drafts.get(draftKey)
+    .catch(() => null)
   if (draft && (await askRecovery(doc.name, draft.savedAt))) {
     request = { name: draft.name, bytes: draft.bytes }
     restored = true
@@ -206,7 +210,8 @@ function resolveEdits(request: WorkbookSaveRequest): WorkbookSaveRequest {
   if (request.editsTransferId === undefined) return request
   const transfer = transfers.get(request.editsTransferId)
   transfers.delete(request.editsTransferId)
-  if (!transfer || transfer.sessionId !== request.sessionId) throw new Error('Unknown save transfer.')
+  if (!transfer || transfer.sessionId !== request.sessionId)
+    throw new Error('Unknown save transfer.')
   const { editsTransferId: _id, ...rest } = request
   return { ...rest, edits: transfer.edits }
 }
@@ -230,11 +235,13 @@ async function saveWorkbook(input: WorkbookSaveRequest) {
   const target = csvInPlace
     ? {
         name: meta.name,
-        bytes: new TextEncoder().encode(`﻿${request.csvContent ?? ''}`),
+        bytes: new TextEncoder().encode(`\uFEFF${request.csvContent ?? ''}`),
         mime: 'text/csv',
       }
     : {
-        name: request.defaultName ? `${request.defaultName}.${macroEnabled ? 'xlsm' : 'xlsx'}` : xlsxName,
+        name: request.defaultName
+          ? `${request.defaultName}.${macroEnabled ? 'xlsm' : 'xlsx'}`
+          : xlsxName,
         bytes: prepared.bytes,
         mime: macroEnabled
           ? 'application/vnd.ms-excel.sheet.macroEnabled.12'
@@ -412,7 +419,8 @@ export function createBrowserDesktopApi(): DesktopApi {
     },
     async sendSaveEditsChunk(request) {
       const transfer = transfers.get(request.transferId)
-      if (!transfer || transfer.sessionId !== request.sessionId) throw new Error('Unknown save transfer.')
+      if (!transfer || transfer.sessionId !== request.sessionId)
+        throw new Error('Unknown save transfer.')
       const edits = JSON.parse(request.editsJson) as WorkbookCellEdit[]
       for (const edit of edits) transfer.edits.push(edit)
     },
@@ -434,7 +442,7 @@ export function createBrowserDesktopApi(): DesktopApi {
       const name = /\.csv$/i.test(request.fileName) ? request.fileName : `${request.fileName}.csv`
       const result = await host.exportFile({
         name,
-        bytes: new TextEncoder().encode(`﻿${request.content}`),
+        bytes: new TextEncoder().encode(`\uFEFF${request.content}`),
         mime: 'text/csv',
       })
       if (!result.ok) return { canceled: true }

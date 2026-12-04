@@ -26,7 +26,6 @@ export type { Watermark }
 const HEX = /^#?([0-9a-f]{6})$/i
 const LENGTH_DESC = '"2.54cm", "1in", "72pt", "96px" or a bare number of points'
 
-
 export interface ResolvedWatermarkImage {
   base64: string
   mime: 'image/png' | 'image/jpeg' | 'image/gif'
@@ -112,28 +111,6 @@ export interface FloatSpec {
   wrap: Wrap
 }
 
-const FLOAT_SCHEMA = {
-  type: 'object',
-  description:
-    'omit for an inline picture in its own paragraph; give it to float the picture at a position',
-  properties: {
-    anchor: {
-      type: 'string',
-      enum: [...ANCHORS],
-      description:
-        'what x/y measure from: the anchor paragraph (x from the text column, y from the paragraph top), the page corner, or the margin box corner',
-    },
-    x: { type: ['number', 'string'], description: `horizontal offset, ${LENGTH_DESC}` },
-    y: { type: ['number', 'string'], description: `vertical offset, ${LENGTH_DESC}` },
-    wrap: {
-      type: 'string',
-      enum: [...WRAPS],
-      description: 'how body text flows around it (default square)',
-    },
-  },
-  required: ['x', 'y'],
-}
-
 export function resolveFloat(value: unknown): { float: FloatSpec } | { error: string } {
   if (!value || typeof value !== 'object')
     return { error: 'float must be an object { anchor?, x, y, wrap? }' }
@@ -150,7 +127,6 @@ export function resolveFloat(value: unknown): { float: FloatSpec } | { error: st
     return { error: `float.x and float.y must be ${LENGTH_DESC}` }
   return { float: { anchor: anchor as Anchor, xEmu, yEmu, wrap: wrap as Wrap } }
 }
-
 
 export interface PictureInput {
   base64: string
@@ -234,7 +210,6 @@ export function insertPosition(
     return { error: `afterBlockIndex must be -1..${count - 1} (the document has ${count} blocks)` }
   return { pos: index < 0 ? 0 : blockRangePositions(editor, index, index).to, after: index }
 }
-
 
 function hexOrNull(
   value: unknown,

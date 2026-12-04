@@ -63,7 +63,7 @@ export function PrintDialog({
   const [rangeMode, setRangeMode] = useState<RangeMode>('all')
   const [customRange, setCustomRange] = useState('')
   const [printing, setPrinting] = useState(false)
-  const [printers, setPrinters] = useState<PrinterInfo[]>([])
+  const [printers] = useState<PrinterInfo[]>([])
   const [deviceName, setDeviceName] = useState(IS_MAC ? SYSTEM_DIALOG : DEFAULT_PRINTER)
   const [copies, setCopies] = useState(1)
   const [collate, setCollate] = useState(true)
@@ -96,7 +96,6 @@ export function PrintDialog({
     }, 250)
     return () => window.clearInterval(timer)
   }, [editor])
-
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

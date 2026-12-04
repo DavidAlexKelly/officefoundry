@@ -1,15 +1,13 @@
 /**
- * Aggregates licenses of third-party components shipped with the installer
- * into apps/shell/build/THIRD-PARTY-NOTICES.txt.
+ * Aggregates licenses of third-party components bundled into the web builds
+ * into apps/<app>/src/renderer/public/THIRD-PARTY-NOTICES.txt, so each app's
+ * dist carries it next to index.html.
  *
  * The shipped set is derived from what the source actually imports, then closed
  * over the dependency graph — not from `dependencies` vs `devDependencies`,
- * which in this repo says nothing about what ships: electron-vite bundles the
- * renderer/main graph into out/ and no node_modules directory is packaged, so
- * several genuinely-bundled libraries are declared as devDependencies.
- *
- * The Chromium part is too large (18MB); electron-builder extraResources ships
- * LICENSES.chromium.html separately, referenced from the body text.
+ * which in this repo says nothing about what ships: Vite bundles the whole
+ * import graph, so several genuinely-bundled libraries are declared as
+ * devDependencies.
  */
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 'node:fs'
 import { join, dirname, relative } from 'node:path'
@@ -30,11 +28,7 @@ const BUILTIN = new Set(builtinModules)
  */
 const SRC_GLOBS = [
   'apps/docs/src',
-  'apps/html/src',
-  'apps/markdown/src',
-  'apps/pdf/src',
   'apps/sheets/src',
-  'apps/shell/src',
   'apps/slides/src',
   ...readdirSync(join(ROOT, 'packages'), { withFileTypes: true })
     .filter((e) => e.isDirectory())
@@ -43,32 +37,11 @@ const SRC_GLOBS = [
 const CODE_EXT = /\.(ts|tsx|js|jsx|mjs|cjs)$/
 const SKIP_DIR = /^(node_modules|out|dist|release|tests|__tests__|target)$/
 
-/** Runtime that is always present but never imported by specifier */
-const IMPLICIT = ['electron']
-
 /**
  * Packages whose files are built into committed data rather than imported:
  * the icon outlines of Docs' Insert > Icons (tools/docs-icon-library).
  */
 const DATA_SOURCES = ['@fluentui/svg-icons']
-
-/**
- * Packages copied into the installer verbatim by electron-builder rather than
- * bundled — the gsk CLI and its runtime deps are spawned, never imported, so
- * they are invisible to the import scan.
- */
-function extraResourceSeeds() {
-  // the electron-builder config lives in its own cjs module (not package.json
-  // "build") so the publish URL can be injected from the environment
-  const build = require(join(ROOT, 'apps/shell/electron-builder.cjs'))
-  const entries = [build.extraResources, build.mac?.extraResources, build.win?.extraResources]
-  const names = []
-  for (const e of entries.flat()) {
-    const m = e?.from && /node_modules\/((?:@[^/]+\/)?[^/]+)$/.exec(e.from)
-    if (m) names.push(m[1])
-  }
-  return names
-}
 
 /** license text is not published to npm; supply the notice by hand */
 const NOTE = {
@@ -76,8 +49,6 @@ const NOTE = {
     'Copyright (c) Microsoft Corporation. Licensed under the MIT License.\nhttps://github.com/microsoft/fluentui-system-icons',
   '@fluentui/svg-icons':
     'Copyright (c) 2020 Microsoft Corporation. Licensed under the MIT License.\nhttps://github.com/microsoft/fluentui-system-icons',
-  '@genspark/cli':
-    'Copyright (c) Genspark. Licensed under the MIT License.\nhttps://www.npmjs.com/package/@genspark/cli',
 }
 
 /**
@@ -129,7 +100,7 @@ function bareName(spec) {
 const NPM_NAME = /^(@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/
 
 function importedNames() {
-  const names = new Set([...IMPLICIT, ...DATA_SOURCES, ...extraResourceSeeds()])
+  const names = new Set(DATA_SOURCES)
   for (const g of SRC_GLOBS) {
     for (const file of walk(join(ROOT, g))) {
       const text = readFileSync(file, 'utf8')
@@ -256,13 +227,10 @@ const seed = importedNames()
 const { resolved, missing } = closure(seed)
 resolved.sort(([a], [b]) => a.localeCompare(b))
 
-let out = `GenOffice — Third-Party Software Notices
+let out = `OfficeFoundry — Third-Party Software Notices
 
 This application includes third-party software components under the licenses
 reproduced below.
-
-Chromium (bundled via Electron) is licensed under BSD-style and other
-licenses — see LICENSES.chromium.html next to this file.
 `
 
 out += hr(`1. npm packages (${resolved.length})`)
@@ -418,27 +386,15 @@ out += sub('SIL Open Font License 1.1 — full text')
 out +=
   readFileSync(join(ROOT, 'apps/docs/src/renderer/fonts/LICENSE-OFL.txt'), 'utf8').trim() + '\n'
 
-out += hr('4. Unicode Character Database data')
-out += `
-apps/pdf/src/shared/radicals.ts contains a generated mapping derived from
-Unicode Character Database 17.0.0, EquivalentUnifiedIdeograph.txt
-(2025-08-01):
-https://www.unicode.org/Public/17.0.0/ucd/EquivalentUnifiedIdeograph.txt
-
-`
-out += readFileSync(join(ROOT, 'LICENSE-UNICODE.txt'), 'utf8').trim() + '\n'
-
-for (const term of ['@embedpdf/pdfium', 'Copyright 2014 PDFium Authors', 'Apache License']) {
-  if (!out.includes(term)) {
-    throw new Error(`generated third-party notice is missing PDFium term: ${term}`)
-  }
+const dests = ['docs', 'sheets', 'slides'].map((app) =>
+  join(ROOT, 'apps', app, 'src/renderer/public/THIRD-PARTY-NOTICES.txt'),
+)
+for (const dest of dests) {
+  mkdirSync(dirname(dest), { recursive: true })
+  writeFileSync(dest, out)
 }
-
-const dest = join(ROOT, 'apps/shell/build/THIRD-PARTY-NOTICES.txt')
-mkdirSync(dirname(dest), { recursive: true })
-writeFileSync(dest, out)
 console.log(
-  `written: ${relative(ROOT, dest)} (${(out.length / 1024).toFixed(0)} KB) — ` +
+  `written: ${dests.map((d) => relative(ROOT, d)).join(', ')} (${(out.length / 1024).toFixed(0)} KB) — ` +
     `${resolved.length} npm packages, ${crates?.length ?? 0} crates`,
 )
 if (noText.length > 0) console.warn(`no license file published: ${noText.join(', ')}`)

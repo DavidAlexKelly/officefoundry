@@ -205,7 +205,6 @@ function toggleFormulaBarExpand(): void {
     ?.click()
 }
 
-
 /// Glyph icons live in ribbon-icons.tsx, drawn to the shared icon standard
 /// (24×24 canvas, 1.5px strokes, round caps/joins); unmapped glyphs render
 /// as text (letterforms such as $, ?, θ, ƒx are typography, not icons).
@@ -417,7 +416,6 @@ const PIVOT_MODEL_ERRORS: Record<PivotModelError, StringKey> = {
 }
 
 export function ExcelShell({
-  preview,
   selectionFormat,
   formatPainterActive,
   sheetHasContent,
@@ -1818,7 +1816,6 @@ function Ribbon({
   activeTab,
   selectionFormat,
   formatPainterActive,
-  sheetHasContent,
   sheetProtected,
   workbookProtected,
   passwordProtected,

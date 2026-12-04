@@ -153,7 +153,6 @@ import {
 } from './ribbon-tabs'
 import type { CommentsMode } from './comments-mode'
 import {
-  GensparkMark,
   IconAlignCenter,
   IconAlignJustify,
   IconAlignLeft,
@@ -735,7 +734,6 @@ function RibbonInner({
     expandFull: t('ribbonExpand'),
   })
   // The one-click AI actions need text to work on; grey them out on an empty document
-  const docEmpty = !hasDoc || fs.docEmpty
   const [tab, setTab] = useState<RibbonTab>('home')
   const [dropdown, setDropdown] = useState<string | null>(null)
   const [graphicFill, setGraphicFill] = useState<string | null>(null)
@@ -772,7 +770,6 @@ function RibbonInner({
   // Word's Lock aspect ratio is per picture: a newly selected picture starts locked
   const [lockAspect, setLockAspect] = useState(true)
   useEffect(() => setLockAspect(true), [fs.imageKey])
-
 
   // a request for the Draw tab that has not shown yet: a pen turned on with it stays on
   const drawTabPending = useRef(false)
@@ -1936,23 +1933,21 @@ function RibbonInner({
           </div>
         )}
         {quickActions}
-        {TABS
-          .filter((tabName) => tabName !== 'file')
-          .map((tabName) => (
-            <button
-              key={tabName}
-              className={`ribbon-tab ${collapse.tabClass(tab === tabName)}`}
-              data-tip={collapse.tabTip(tab === tabName)}
-              onClick={() => {
-                collapse.onTabPress(tab === tabName)
-                lastRegularTab.current = tabName
-                setTab(tabName)
-                setDropdown(null)
-              }}
-            >
-              {t(TAB_LABEL_KEYS[tabName])}
-            </button>
-          ))}
+        {TABS.filter((tabName) => tabName !== 'file').map((tabName) => (
+          <button
+            key={tabName}
+            className={`ribbon-tab ${collapse.tabClass(tab === tabName)}`}
+            data-tip={collapse.tabTip(tab === tabName)}
+            onClick={() => {
+              collapse.onTabPress(tab === tabName)
+              lastRegularTab.current = tabName
+              setTab(tabName)
+              setDropdown(null)
+            }}
+          >
+            {t(TAB_LABEL_KEYS[tabName])}
+          </button>
+        ))}
         {/* contextual tabs render as plain tabs appended to the row, like current Word */}
         {inTable &&
           TABLE_TABS.map((tableTab) => (

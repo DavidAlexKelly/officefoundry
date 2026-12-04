@@ -115,7 +115,6 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
     curFontFamily,
     curFontSizeMixed,
     curFontSizePt,
-    deckEmpty,
     editing,
     formatOpen,
     hasBrushFormat,

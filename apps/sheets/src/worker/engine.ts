@@ -6,7 +6,9 @@ import type { EngineCall } from './sidecar-client'
  * (wasm32-wasip1, single-threaded), instantiated once per worker over the
  * worker's in-memory file system.
  */
-export async function loadEngine(wasm: BufferSource | WebAssembly.Module | Response): Promise<EngineCall> {
+export async function loadEngine(
+  wasm: BufferSource | WebAssembly.Module | Response,
+): Promise<EngineCall> {
   // the engine stages its scratch files under TMPDIR
   mkdirSync('/tmp', { recursive: true })
   const wasi = createWasi({ TMPDIR: '/tmp' }, (line) => console.debug('[xlsx-engine]', line))
@@ -40,7 +42,7 @@ export async function loadEngine(wasm: BufferSource | WebAssembly.Module | Respo
       const out = exports.sidecar_response_ptr()
       return decoder.decode(new Uint8Array(exports.memory.buffer, out, len))
     } catch (error) {
-      if (error instanceof ProcExit) throw new Error('The xlsx engine stopped.')
+      if (error instanceof ProcExit) throw new Error('The xlsx engine stopped.', { cause: error })
       throw error
     } finally {
       exports.sidecar_free(ptr, bytes.length)

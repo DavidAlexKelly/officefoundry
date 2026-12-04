@@ -18,7 +18,10 @@ import type {
 interface FsHandle {
   name: string
   getFile(): Promise<File>
-  createWritable(): Promise<{ write(data: Blob | BufferSource): Promise<void>; close(): Promise<void> }>
+  createWritable(): Promise<{
+    write(data: Blob | BufferSource): Promise<void>
+    close(): Promise<void>
+  }>
 }
 interface FsWindow {
   showOpenFilePicker?(options: unknown): Promise<FsHandle[]>
@@ -29,7 +32,11 @@ let seq = 0
 const handles = new Map<string, FsHandle>()
 const localId = (name: string) => `local/${++seq}/${name}`
 
-function pickerTypes(accept: readonly string[], description: string, mime = 'application/octet-stream') {
+function pickerTypes(
+  accept: readonly string[],
+  description: string,
+  mime = 'application/octet-stream',
+) {
   return [{ description, accept: { [mime]: [...accept] } }]
 }
 
@@ -87,7 +94,11 @@ export function createLocalHost(): OfficeHost {
   const fsw = (typeof window !== 'undefined' ? window : {}) as FsWindow
   const prefs = createLocalPrefStore()
 
-  async function saveAsNew(name: string, bytes: Uint8Array | Blob, mime: string): Promise<SaveResult> {
+  async function saveAsNew(
+    name: string,
+    bytes: Uint8Array | Blob,
+    mime: string,
+  ): Promise<SaveResult> {
     if (fsw.showSaveFilePicker) {
       try {
         const handle = await fsw.showSaveFilePicker({
@@ -132,7 +143,11 @@ export function createLocalHost(): OfficeHost {
       }
       const file = await inputPick(options.accept)
       if (!file) return null
-      return { id: localId(file.name), name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) }
+      return {
+        id: localId(file.name),
+        name: file.name,
+        bytes: new Uint8Array(await file.arrayBuffer()),
+      }
     },
     async saveDocument(request: SaveRequest): Promise<SaveResult> {
       const handle = request.id ? handles.get(request.id) : undefined

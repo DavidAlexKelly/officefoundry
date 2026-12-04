@@ -17,7 +17,7 @@ import {
 import { proofIssueFrom, replaceEveryWord, type ProofStory } from '../editor/proof-stories'
 import { ignoreSpellingOnce, spellingDismissed } from '../editor/spell-menu'
 import { nextMisspelling, spellWords, type SpellWord } from '../editor/spell-walk'
-import { checkGrammarEnabled, setCheckGrammarPref } from '../grammar-pref'
+import { checkGrammarEnabled } from '../grammar-pref'
 import { useModalHoldsFocus, useModalKeys } from './modal-keys'
 
 const CONTEXT_CHARS = 60
@@ -76,7 +76,7 @@ export function SpellingDialog({
   const [suggestions, setSuggestions] = useState<string[]>([])
   const [picked, setPicked] = useState<string | null>(null)
   // Grammar… on a finding walks the findings whatever the box was left at
-  const [withGrammar, setWithGrammar] = useState(() => !!opening.current || checkGrammarEnabled())
+  const [withGrammar] = useState(() => !!opening.current || checkGrammarEnabled())
   const [grammar, setGrammar] = useState<'off' | 'checking' | 'ready'>(() =>
     opening.current ? 'ready' : withGrammar ? 'checking' : 'off',
   )
@@ -209,13 +209,6 @@ export function SpellingDialog({
   const target = word?.editor ?? editor
   const resume = (pos: number) =>
     setAt((cur) => ({ story: word?.story ?? cur.story, pos, wrapped: cur.wrapped }))
-  const toggleGrammar = (on: boolean) => {
-    setCheckGrammarPref(on)
-    setWithGrammar(on)
-    setNote({})
-    setGrammar(on ? 'checking' : 'off')
-    if (found === 'done') setAt({ story: 0, pos: stop.current, wrapped: false })
-  }
   const ignoreOnce = () => {
     if (!word) return
     if (finding) ignoreGrammarFinding(target, finding.id)

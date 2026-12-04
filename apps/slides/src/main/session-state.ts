@@ -6,8 +6,6 @@
  */
 import { BrowserWindow, webContents } from '../browser/electron'
 import type { WebContents } from '../browser/electron'
-import { join } from 'node:path'
-import { randomUUID } from 'node:crypto'
 import {
   materializeSlide,
   syncDiagramFrames,

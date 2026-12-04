@@ -9,7 +9,6 @@
  * Initialization is async (wasm compilation); when not ready or fonts are missing this returns
  * null and callers fall back to the existing path.
  */
-import { existsSync, readFileSync } from 'node:fs'
 
 type Script = 'arabic' | 'hebrew' | 'thai' | 'devanagari'
 
@@ -25,55 +24,6 @@ export function complexScriptOf(text: string): Script | null {
     if (re.test(text)) return script
   }
   return null
-}
-
-/** Per-platform script -> (font file, CSS family name, coverage-check sample char). The family name must be resolvable by Chromium by name. */
-const FONT_TABLE: Record<
-  string,
-  Array<{ script: Script; file: string; family: string; sample: string }>
-> = {
-  darwin: [
-    {
-      script: 'arabic',
-      file: '/System/Library/Fonts/GeezaPro.ttc',
-      family: 'Geeza Pro',
-      sample: 'ا',
-    },
-    {
-      script: 'hebrew',
-      file: '/System/Library/Fonts/Supplemental/Tahoma.ttf',
-      family: 'Tahoma',
-      sample: 'א',
-    },
-    {
-      script: 'thai',
-      file: '/System/Library/Fonts/Supplemental/Thonburi.ttc',
-      family: 'Thonburi',
-      sample: 'ก',
-    },
-    {
-      script: 'devanagari',
-      file: '/System/Library/Fonts/Supplemental/DevanagariMT.ttc',
-      family: 'Devanagari MT',
-      sample: 'क',
-    },
-  ],
-  win32: [
-    { script: 'arabic', file: 'C:\\Windows\\Fonts\\tahoma.ttf', family: 'Tahoma', sample: 'ا' },
-    { script: 'hebrew', file: 'C:\\Windows\\Fonts\\tahoma.ttf', family: 'Tahoma', sample: 'א' },
-    {
-      script: 'thai',
-      file: 'C:\\Windows\\Fonts\\leelawui.ttf',
-      family: 'Leelawadee UI',
-      sample: 'ก',
-    },
-    {
-      script: 'devanagari',
-      file: 'C:\\Windows\\Fonts\\Nirmala.ttf',
-      family: 'Nirmala UI',
-      sample: 'क',
-    },
-  ],
 }
 
 interface HbModule {

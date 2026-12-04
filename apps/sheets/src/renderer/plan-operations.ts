@@ -44,7 +44,7 @@ import { MAX_PATCH_ENTRY_BYTES } from '../shared/desktop-api'
 import { isSheetRemoved } from './edit-journal'
 import { cellKey, parseFormulaReferences } from './formula-closure'
 import { fillFormulaCostError, quadraticFormulaError, type FormulaCostSheet } from './formula-cost'
-import { t, type StringKey } from './i18n/locale'
+import { type StringKey } from './i18n/locale'
 import { buildLazyChangePlan } from './lazy-plan'
 import {
   lazyCellEditable,

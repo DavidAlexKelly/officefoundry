@@ -83,7 +83,9 @@ function toBytes(data: unknown, encoding?: string): Uint8Array {
 }
 
 function encodingOf(options: unknown): string | undefined {
-  return typeof options === 'string' ? options : (options as { encoding?: string } | undefined)?.encoding
+  return typeof options === 'string'
+    ? options
+    : (options as { encoding?: string } | undefined)?.encoding
 }
 
 // ---- direct access for the worker ----
@@ -168,7 +170,13 @@ export function writeFileSync(path: string | number, data: unknown, options?: un
   const p = normalize(path)
   if (!nodes.has(parentOf(p))) throw fsError('ENOENT', 'open', path)
   const bytes = toBytes(data, encodingOf(options))
-  nodes.set(p, { kind: 'file', data: bytes.slice(), size: bytes.length, mtime: Date.now(), ino: inoSeq++ })
+  nodes.set(p, {
+    kind: 'file',
+    data: bytes.slice(),
+    size: bytes.length,
+    mtime: Date.now(),
+    ino: inoSeq++,
+  })
   written(p)
 }
 
@@ -319,7 +327,13 @@ export const constants = {
   COPYFILE_EXCL: 1,
 }
 
-function flagsOf(flags: string | number | undefined): { create: boolean; exclusive: boolean; truncate: boolean; append: boolean; write: boolean } {
+function flagsOf(flags: string | number | undefined): {
+  create: boolean
+  exclusive: boolean
+  truncate: boolean
+  append: boolean
+  write: boolean
+} {
   if (typeof flags === 'number') {
     return {
       create: !!(flags & constants.O_CREAT),
@@ -365,11 +379,17 @@ export function closeSync(fd: number): void {
 
 export function fsyncSync(_fd: number): void {}
 
-export function writeSync(fd: number, data: unknown, offsetOrPosition?: unknown, length?: unknown, position?: unknown): number {
+export function writeSync(
+  fd: number,
+  data: unknown,
+  offsetOrPosition?: unknown,
+  length?: unknown,
+  position?: unknown,
+): number {
   const d = descriptors.get(fd)
   if (!d) throw fsError('EBADF', 'write', String(fd))
   let bytes: Uint8Array
-  let at: number | null = null
+  let at: number | null
   if (typeof data === 'string') {
     bytes = toBytes(data, typeof length === 'string' ? length : 'utf8')
     at = typeof offsetOrPosition === 'number' ? offsetOrPosition : null
@@ -387,7 +407,13 @@ export function writeSync(fd: number, data: unknown, offsetOrPosition?: unknown,
   return bytes.length
 }
 
-export function readSync(fd: number, buffer: Uint8Array, offset = 0, length = buffer.length - offset, position: number | null = null): number {
+export function readSync(
+  fd: number,
+  buffer: Uint8Array,
+  offset = 0,
+  length = buffer.length - offset,
+  position: number | null = null,
+): number {
   const d = descriptors.get(fd)
   if (!d) throw fsError('EBADF', 'read', String(fd))
   const from = position ?? d.position
@@ -433,10 +459,15 @@ const later = <T>(fn: () => T): Promise<T> => {
 class FileHandle {
   constructor(readonly fd: number) {}
   write(data: unknown, offsetOrPosition?: unknown, length?: unknown, position?: unknown) {
-    return later(() => ({ bytesWritten: writeSync(this.fd, data, offsetOrPosition, length, position) }))
+    return later(() => ({
+      bytesWritten: writeSync(this.fd, data, offsetOrPosition, length, position),
+    }))
   }
   read(buffer: Uint8Array, offset?: number, length?: number, position?: number | null) {
-    return later(() => ({ bytesRead: readSync(this.fd, buffer, offset, length, position ?? null), buffer }))
+    return later(() => ({
+      bytesRead: readSync(this.fd, buffer, offset, length, position ?? null),
+      buffer,
+    }))
   }
   readFile(options?: unknown) {
     return later(() => readFileSync(this.fd, options))
@@ -463,27 +494,32 @@ class FileHandle {
 
 export const promises = {
   readFile: (path: string, options?: unknown) => later(() => readFileSync(path, options)),
-  writeFile: (path: string, data: unknown, options?: unknown) => later(() => writeFileSync(path, data, options)),
+  writeFile: (path: string, data: unknown, options?: unknown) =>
+    later(() => writeFileSync(path, data, options)),
   appendFile: (path: string, data: unknown) => later(() => appendFileSync(path, data)),
   mkdir: (path: string, options?: { recursive?: boolean }) => later(() => mkdirSync(path, options)),
   mkdtemp: (prefix: string) => later(() => mkdtempSync(prefix)),
   copyFile: (from: string, to: string) => later(() => copyFileSync(from, to)),
   rename: (from: string, to: string) => later(() => renameSync(from, to)),
-  rm: (path: string, options?: { recursive?: boolean; force?: boolean }) => later(() => rmSync(path, options)),
+  rm: (path: string, options?: { recursive?: boolean; force?: boolean }) =>
+    later(() => rmSync(path, options)),
   rmdir: (path: string) => later(() => rmdirSync(path)),
   unlink: (path: string) => later(() => unlinkSync(path)),
   stat: (path: string) => later(() => statSync(path) as Stats),
   lstat: (path: string) => later(() => statSync(path) as Stats),
   readdir: (path: string) => later(() => readdirSync(path)),
-  access: (path: string) => later(() => {
-    if (!existsSync(path)) throw fsError('ENOENT', 'access', path)
-  }),
-  open: (path: string, flags?: string | number) => later(() => new FileHandle(openSync(path, flags))),
-  truncate: (path: string, len = 0) => later(() => {
-    const fd = openSync(path, 'r+')
-    ftruncateSync(fd, len)
-    closeSync(fd)
-  }),
+  access: (path: string) =>
+    later(() => {
+      if (!existsSync(path)) throw fsError('ENOENT', 'access', path)
+    }),
+  open: (path: string, flags?: string | number) =>
+    later(() => new FileHandle(openSync(path, flags))),
+  truncate: (path: string, len = 0) =>
+    later(() => {
+      const fd = openSync(path, 'r+')
+      ftruncateSync(fd, len)
+      closeSync(fd)
+    }),
 }
 
 export const {
@@ -534,7 +570,19 @@ export default {
 
 // ---- WASI preview1 over the same tree ----
 
-const E = { SUCCESS: 0, ACCES: 2, BADF: 8, EXIST: 20, INVAL: 28, IO: 29, ISDIR: 31, NOENT: 44, NOSYS: 52, NOTDIR: 54, NOTEMPTY: 55 }
+const E = {
+  SUCCESS: 0,
+  ACCES: 2,
+  BADF: 8,
+  EXIST: 20,
+  INVAL: 28,
+  IO: 29,
+  ISDIR: 31,
+  NOENT: 44,
+  NOSYS: 52,
+  NOTDIR: 54,
+  NOTEMPTY: 55,
+}
 const FILETYPE = { CHAR: 2, DIR: 3, FILE: 4 }
 
 interface WasiFd {
@@ -631,7 +679,11 @@ export function createWasi(env: Record<string, string>, log: (line: string) => v
     args_get: () => E.SUCCESS,
     environ_sizes_get: (count: number, size: number) => {
       view().setUint32(count, envLines.length, true)
-      view().setUint32(size, envLines.reduce((n, l) => n + l.length, 0), true)
+      view().setUint32(
+        size,
+        envLines.reduce((n, l) => n + l.length, 0),
+        true,
+      )
       return E.SUCCESS
     },
     environ_get: (environ: number, buf: number) => {
@@ -656,7 +708,8 @@ export function createWasi(env: Record<string, string>, log: (line: string) => v
       return E.SUCCESS
     },
     random_get: (ptr: number, len: number) => {
-      for (let i = 0; i < len; i += 65536) crypto.getRandomValues(bytesAt(ptr + i, Math.min(65536, len - i)))
+      for (let i = 0; i < len; i += 65536)
+        crypto.getRandomValues(bytesAt(ptr + i, Math.min(65536, len - i)))
       return E.SUCCESS
     },
     sched_yield: () => E.SUCCESS,
@@ -678,7 +731,10 @@ export function createWasi(env: Record<string, string>, log: (line: string) => v
       const f = fds.get(fd)
       if (!f) return E.BADF
       const dv = view()
-      dv.setUint8(ptr, f.kind === 'dir' ? FILETYPE.DIR : f.kind === 'file' ? FILETYPE.FILE : FILETYPE.CHAR)
+      dv.setUint8(
+        ptr,
+        f.kind === 'dir' ? FILETYPE.DIR : f.kind === 'file' ? FILETYPE.FILE : FILETYPE.CHAR,
+      )
       dv.setUint16(ptr + 2, f.append ? 1 : 0, true)
       dv.setBigUint64(ptr + 8, 0xffffffffffffffffn, true)
       dv.setBigUint64(ptr + 16, 0xffffffffffffffffn, true)
@@ -878,7 +934,14 @@ export function createWasi(env: Record<string, string>, log: (line: string) => v
       nodes.delete(p)
       return E.SUCCESS
     },
-    path_rename: (fromFd: number, fromPtr: number, fromLen: number, toFd: number, toPtr: number, toLen: number) => {
+    path_rename: (
+      fromFd: number,
+      fromPtr: number,
+      fromLen: number,
+      toFd: number,
+      toPtr: number,
+      toLen: number,
+    ) => {
       const a = pathAt(fromFd, fromPtr, fromLen)
       const b = pathAt(toFd, toPtr, toLen)
       if (!a || !b) return E.BADF

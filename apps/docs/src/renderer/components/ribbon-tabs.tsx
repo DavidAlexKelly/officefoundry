@@ -1,15 +1,9 @@
-import { useRef, useState } from 'react'
 import { imageSizeOf } from '../editor/picture-bytes'
 import type { Editor, JSONContent } from '@tiptap/core'
 import type { Node as PmNode } from '@tiptap/pm/model'
 import { TextSelection, type Transaction } from '@tiptap/pm/state'
 import { closeHistory } from '@tiptap/pm/history'
-import {
-  SHAPE_GALLERY_GROUPS,
-  useDismissablePopover,
-  wordArtSolidColor,
-  type WordArtPreset,
-} from '@genoffice/ui'
+import { SHAPE_GALLERY_GROUPS, wordArtSolidColor, type WordArtPreset } from '@genoffice/ui'
 import {
   buildLineParagraphXml,
   buildShapeParagraphXml,
@@ -32,14 +26,11 @@ import { HIGHLIGHTER_ALPHA, isPenKind, type InkPenKind, type InkTool } from '../
 import { colorsFor, newInkPreset, widthsFor, type InkPreset } from '../editor/ink-presets'
 import { autoCaptionInserted } from '../editor/auto-caption'
 import { t, useI18n, type StringKey } from '../i18n/locale'
-import iconEditor from '../assets/icon-editor.png'
-import iconTranslate from '../assets/icon-translate.png'
 import type { BalloonMode, RevisionDisplayMode } from '../editor/revision-view'
 import type { RevisionFilter, RevisionScope } from '../editor/revision-filters'
 import type { ActionCommandId } from '../../shared/commands'
 import { RbCommand, useCommandGreyed, useRunCommand } from './ribbon-command'
 import { RbGroupMenu } from './ribbon-group-menu'
-import { TRANSLATE_LANGS, ribbonLangKey } from './translate-langs'
 import {
   IconAccept,
   IconCaret,
@@ -61,14 +52,12 @@ import {
   IconStoryView,
   IconPageWidth,
   IconGridlines,
-  IconNewWindow,
   IconPrintLayout,
   IconEye,
   IconReadMode,
   IconRuler,
   IconSpellcheck,
   IconSplit,
-  IconSwitchWindows,
   IconRedo,
   IconReject,
   IconTrackChanges,
@@ -81,15 +70,12 @@ import {
   IconZoom100,
   IconZoomIn,
   IconZoomOut,
-  IconBook,
   IconWordCount,
   IconGlobe,
   IconResolveComment,
   IconReadOnlyDoc,
   IconDraftView,
   IconFocusView,
-  IconArrangeAll,
-  IconMergeWindows,
 } from './icons'
 
 export { ChartInsertModal, InsertTab, LinkInsertModal, TableInsertModal } from './ribbon-insert-tab'
@@ -799,9 +785,6 @@ export interface InsertTabProps extends TabProps {
   commentsAllowed: boolean
 }
 
-/** One-time "AI rewrites the whole document" acknowledgement */
-export const AI_REWRITE_ACK_KEY = 'docs-ai-rewrite-ack'
-
 export type { BalloonMode, RevisionDisplayMode }
 
 interface ReviewTabProps extends TabProps {
@@ -901,17 +884,6 @@ export function ReviewTab({
       </div>
     )
   }
-  // One-time acknowledgement before whole-document AI rewrites:
-  // Editor / Translate send the full document to the agent, consume credits and
-  // may rewrite everything — say so once before the first run.
-  const confirmAiRewrite = () => {
-    if (localStorage.getItem(AI_REWRITE_ACK_KEY) === '1') return true
-    if (!window.confirm(t('ribbonAiRewriteConfirm'))) return false
-    localStorage.setItem(AI_REWRITE_ACK_KEY, '1')
-    return true
-  }
-  // With a range selection the rewrite scopes to the selection (no whole-document ack needed)
-  const hasRangeSelection = () => !editor.state.selection.empty
   return (
     <>
       {/* Word: Proofing (Editor) sits leftmost */}

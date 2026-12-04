@@ -181,7 +181,6 @@ export const COMMANDS = {
 
   spelling: { menuKey: 'menuSpelling' },
   thesaurus: { menuKey: 'menuThesaurus', accelerator: { mac: 'Ctrl+Alt+Cmd+R' } },
-  translate: { menuKey: 'menuTranslate' },
   'proofing-language': { menuKey: 'menuSetProofingLanguage' },
   'autocorrect-options': { menuKey: 'menuAutoCorrectOptions' },
 
