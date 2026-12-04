@@ -41,6 +41,7 @@ import {
   type WorkbookSlicerState,
 } from '../shared/desktop-api'
 import { putFile, takeFile, rmSync, mkdirSync } from '@genoffice/host/memfs'
+import { assertZipInflatesWithinLimits } from '@genoffice/zip-gate'
 import type { XlsxSidecarClient } from './sidecar-client'
 import { manifestNamesSchema, readWorkbookRedactionPart } from './workbook-redactions'
 
@@ -116,6 +117,26 @@ export interface PreparedSave {
   touchedEntries: string[]
 }
 
+/**
+ * The engine reads zip parts without size limits, so a workbook passes the
+ * same part-count and inflated-size gate as the docx and pptx engines before
+ * it gets there (the xlsx gateway's limits): a zip bomb is refused instead of
+ * growing the engine's memory until it traps.
+ */
+const WORKBOOK_ZIP_LIMITS = {
+  maxParts: 10_000,
+  maxPartBytes: 256 * 1024 * 1024,
+  maxTotalBytes: 256 * 1024 * 1024,
+} as const
+
+async function assertWorkbookZip(bytes: Uint8Array): Promise<void> {
+  try {
+    await assertZipInflatesWithinLimits(bytes, WORKBOOK_ZIP_LIMITS)
+  } catch {
+    throw new Error('This file is too large or damaged to open.')
+  }
+}
+
 export class SheetsBackend {
   private readonly sessions = new Map<string, SessionInfo>()
   private readonly pending = new Map<string, { dir: string; path: string }>()
@@ -156,6 +177,7 @@ export class SheetsBackend {
         openName = `${stemOf(request.name)}.xlsx`
       } else if (ext === 'xls' || ext === 'ods' || ext === 'ots') {
         if (bytes.byteLength > MAX_LEGACY_IMPORT_BYTES) throw new Error('This file is too large to open.')
+        if (ext !== 'xls') await assertWorkbookZip(bytes)
         const source = `${dir}/source.${ext}`
         const target = `${dir}/converted.xlsx`
         putFile(source, bytes)
@@ -168,6 +190,7 @@ export class SheetsBackend {
       } else if (isCfb(bytes)) {
         throw new Error('Password-protected workbooks cannot be opened here.')
       }
+      await assertWorkbookZip(bytes)
       const snapshotPath = `${dir}/${openName.replace(/[\\/]/g, '_')}`
       putFile(snapshotPath, bytes)
       const opened = sidecarOpenResultSchema.parse(await this.client.open(snapshotPath, 'en'))

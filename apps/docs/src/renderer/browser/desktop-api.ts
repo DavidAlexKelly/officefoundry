@@ -1,4 +1,5 @@
 import JSZip from 'jszip'
+import { assertZipInflatesWithinLimits } from '@genoffice/zip-gate'
 import {
   base64ToBytes,
   basename,
@@ -478,7 +479,9 @@ export function installBrowserDesktop(): void {
       const name = file.name.replace(/\.(thmx|xml)$/i, '')
       try {
         if (/\.xml$/i.test(file.name)) return { name, xml: await file.text() }
-        const zip = await JSZip.loadAsync(await file.arrayBuffer())
+        const bytes = new Uint8Array(await file.arrayBuffer())
+        await assertZipInflatesWithinLimits(bytes)
+        const zip = await JSZip.loadAsync(bytes)
         const part = zip.file('theme/theme/theme1.xml') ?? zip.file(/theme\d*\.xml$/)[0]
         return { name, xml: part ? await part.async('string') : null }
       } catch {

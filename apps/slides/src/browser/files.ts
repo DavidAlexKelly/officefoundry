@@ -58,14 +58,30 @@ const draftKey = (recoveryPath: string): string => `slides:${recoveryPath}`
  * The path is stable for one host id, so a recovery copy written before a
  * reload is found again.
  */
+/**
+ * A file name as one path segment: a document name comes from the host (a
+ * Foundry object property anyone with edit rights can set), so separators and
+ * dot segments must not move the file elsewhere in the in-memory file system
+ * (an `/exports/` path would leave as a download).
+ */
+export function safeFileName(name: string): string {
+  const cleaned = String(name)
+    // eslint-disable-next-line no-control-regex -- control characters are what is being removed
+    .replace(/[\\/\u0000-\u001f]/g, '_')
+    .replace(/^\.+/, '_')
+    .slice(0, 255)
+  return cleaned || 'Untitled'
+}
+
 export async function adoptHostDocument(doc: {
   id: string
   name: string
   bytes: Uint8Array
 }): Promise<string> {
-  const path = `/open/${encodeURIComponent(doc.id)}/${doc.name}`
+  const name = safeFileName(doc.name)
+  const path = `/open/${encodeURIComponent(doc.id)}/${name}`
   putFile(path, doc.bytes.slice())
-  tracked.set(path, { id: doc.id, name: doc.name })
+  tracked.set(path, { id: doc.id, name })
   try {
     const recovery = recoveryPathFor(path)
     const draft = await getHost().drafts.get(draftKey(recovery))
@@ -78,7 +94,7 @@ export async function adoptHostDocument(doc: {
 
 /** a file the user picked that is not a host document (picture, font, outline) */
 export function adoptLocalFile(name: string, bytes: Uint8Array): string {
-  const path = `/picked/${++seq}/${name}`
+  const path = `/picked/${++seq}/${safeFileName(name)}`
   putFile(path, bytes)
   return path
 }
@@ -87,8 +103,9 @@ export function adoptLocalFile(name: string, bytes: Uint8Array): string {
 export function newDocumentPath(name: string): string {
   const dir = `/docs/${++seq}`
   mkdirSync(dir, { recursive: true })
-  const path = `${dir}/${name}`
-  tracked.set(path, { id: null, name })
+  const file = safeFileName(name)
+  const path = `${dir}/${file}`
+  tracked.set(path, { id: null, name: file })
   return path
 }
 
@@ -96,7 +113,7 @@ export function newDocumentPath(name: string): string {
 export function newExportPath(name: string): string {
   const dir = `/exports/${++seq}`
   mkdirSync(dir, { recursive: true })
-  return `${dir}/${name}`
+  return `${dir}/${safeFileName(name)}`
 }
 
 /** a folder an export of several files (slide pictures) writes into */

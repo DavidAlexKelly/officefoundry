@@ -68,6 +68,11 @@ const rel = (p) => relative(ROOT, p).split('\\').join('/')
 const REQUIRED_CSP = {
   'default-src': ["'self'"],
   'connect-src': ["'self'", 'blob:', 'data:'],
+  'script-src': ["'self'", "'wasm-unsafe-eval'"],
+  // not covered by default-src: an injected <base>, <form> or plugin
+  'base-uri': ["'none'"],
+  'form-action': ["'none'"],
+  'object-src': ["'none'"],
 }
 for (const app of APPS) {
   const page = join(ROOT, 'apps', app, 'src/renderer/index.html')

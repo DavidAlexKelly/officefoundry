@@ -302,6 +302,9 @@ function printHtml(request: WorkbookExportPdfRequest): Promise<void> {
   return new Promise((resolve) => {
     const frame = document.createElement('iframe')
     frame.setAttribute('aria-hidden', 'true')
+    // the printed document is built from file content: no scripts or forms run
+    // in it and it cannot navigate; same-origin so this page can wait on it and print
+    frame.setAttribute('sandbox', 'allow-same-origin allow-modals')
     frame.style.position = 'fixed'
     frame.style.width = '0'
     frame.style.height = '0'

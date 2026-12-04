@@ -1,4 +1,25 @@
-import { inflateSync } from 'fflate'
+import { Inflate } from 'fflate'
+
+/** a metroBlob part is a few KB of shape XML; anything past this is a decompression bomb */
+const MAX_METRO_PART_BYTES = 16 * 1024 * 1024
+
+function inflateWithinCap(data: Uint8Array, max: number): Uint8Array {
+  const chunks: Uint8Array[] = []
+  let total = 0
+  const stream = new Inflate((chunk) => {
+    total += chunk.length
+    if (total > max) throw new RangeError('metroBlob part is too large')
+    chunks.push(chunk)
+  })
+  stream.push(data, true)
+  const out = new Uint8Array(total)
+  let at = 0
+  for (const chunk of chunks) {
+    out.set(chunk, at)
+    at += chunk.length
+  }
+  return out
+}
 
 const utf8 = new TextDecoder()
 
@@ -37,7 +58,7 @@ function zipEntry(bytes: Uint8Array, name: string): Uint8Array | null {
       if (method === 0) return data
       if (method !== 8) return null
       try {
-        return inflateSync(data)
+        return inflateWithinCap(data, MAX_METRO_PART_BYTES)
       } catch {
         return null
       }

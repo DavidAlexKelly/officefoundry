@@ -25,15 +25,23 @@ export function buildPdfLinkOverlays(links: ExportPdfLink[] | undefined): string
     .map((l) => {
       const [x, y, w, h] = [pct(l.x), pct(l.y), pct(l.w), pct(l.h)]
       if (x == null || y == null || w == null || h == null || !l.href) return ''
+      if (!PDF_LINK_HREF.test(l.href.trim())) return ''
       return `<a href="${escapeAttr(l.href)}" style="left:${x};top:${y};width:${w};height:${h}"></a>`
     })
     .join('')
 }
 
-/** A `</style>` inside the font CSS would end the block early; it cannot occur in valid rules. */
+/**
+ * The font CSS goes inside a <style> block, so it must not contain `<` (a
+ * `</style>` would end the block and start markup). Valid rules only have it
+ * inside strings, where the CSS escape `\3c ` means the same character.
+ */
 function safeCss(css: string | undefined): string {
-  return css ? css.replace(/<\/style/gi, '') : ''
+  return css ? css.replace(/</g, '\\3c ') : ''
 }
+
+/** link targets the exported PDF may carry: web, mail, and jumps within the deck */
+const PDF_LINK_HREF = /^(?:https?:|mailto:|#)/i
 
 function pageMarkup(page: ExportPdfPage): string {
   return 'svg' in page ? page.svg : `<img src="data:image/png;base64,${page.png}">`

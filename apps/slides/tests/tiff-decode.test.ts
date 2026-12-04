@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import UTIF from 'utif2'
 import { PNG } from 'pngjs'
-import { tiffToPng } from '../src/main/tiff-decode'
+import { tiffIfdChainOk, tiffToPng } from '../src/main/tiff-decode'
 
 function makeTiff(width: number, height: number): Uint8Array {
   const rgba = new Uint8Array(width * height * 4)
@@ -101,3 +101,30 @@ describe('tiffToPng', () => {
 function tiffHeaderOnly(width: number, height: number): Uint8Array {
   return new Uint8Array(UTIF.encode([{ t256: [width], t257: [height] }] as unknown as UTIF.IFD[]))
 }
+
+describe('tiffIfdChainOk', () => {
+  /** a little-endian TIFF header and one empty IFD whose next pointer is `next` */
+  const oneIfd = (next: number) => {
+    const b = new Uint8Array(8 + 2 + 4)
+    const v = new DataView(b.buffer)
+    b.set([0x49, 0x49])
+    v.setUint16(2, 42, true)
+    v.setUint32(4, 8, true)
+    v.setUint16(8, 0, true)
+    v.setUint32(10, next, true)
+    return b
+  }
+
+  it('accepts a chain that ends', () => {
+    expect(tiffIfdChainOk(oneIfd(0))).toBe(true)
+  })
+
+  it('refuses a chain that points back on itself, without hanging', () => {
+    expect(tiffIfdChainOk(oneIfd(8))).toBe(false)
+    expect(tiffToPng(oneIfd(8))).toBeNull()
+  })
+
+  it('refuses an offset past the end of the file', () => {
+    expect(tiffIfdChainOk(oneIfd(10_000))).toBe(false)
+  })
+})

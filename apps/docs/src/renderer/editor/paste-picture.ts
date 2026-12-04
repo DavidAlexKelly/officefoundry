@@ -34,8 +34,29 @@ export function pictureContent(html: string, text: string): HTMLElement {
     const parsed = new DOMParser().parseFromString(html, 'text/html')
     for (const style of parsed.querySelectorAll('style')) frame.append(style.cloneNode(true))
     const body = parsed.body
-    for (const el of body.querySelectorAll('script, link, meta, iframe, object, embed, base')) {
+    for (const el of body.querySelectorAll(
+      'script, link, meta, iframe, frame, object, embed, base, form, input, button, textarea, select, ' +
+        'audio, video, source, track, animate, set, animateMotion, animateTransform, foreignObject',
+    )) {
       el.remove()
+    }
+    // the clipboard is someone else's markup: no handlers, no URLs that load
+    // or navigate (the page CSP blocks most of this too; this keeps it inert)
+    for (const el of body.querySelectorAll('*')) {
+      for (const attr of [...el.attributes]) {
+        const name = attr.name.toLowerCase()
+        if (
+          name.startsWith('on') ||
+          name === 'srcdoc' ||
+          name === 'srcset' ||
+          name === 'formaction' ||
+          name === 'action' ||
+          name === 'ping' ||
+          ((name === 'href' || name === 'xlink:href' || name === 'src') &&
+            !attr.value.trim().toLowerCase().startsWith('data:'))
+        )
+          el.removeAttribute(attr.name)
+      }
     }
     for (const img of body.querySelectorAll('img')) {
       if (!(img.getAttribute('src') ?? '').startsWith('data:')) img.remove()

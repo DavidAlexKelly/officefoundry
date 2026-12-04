@@ -1,7 +1,7 @@
 import '@genoffice/host/buffer-global'
 import { SheetsBackend } from './backend'
-import { loadEngine } from './engine'
-import { XlsxSidecarClient } from './sidecar-client'
+import { isEngineStopped, loadEngine } from './engine'
+import { XlsxSidecarClient, type EngineCall } from './sidecar-client'
 
 /**
  * The Excel worker: the xlsx engine (WebAssembly) and the workbook backend run
@@ -12,12 +12,15 @@ import { XlsxSidecarClient } from './sidecar-client'
 type Method = Exclude<keyof SheetsBackend, 'constructor'>
 
 let backend: Promise<SheetsBackend> | null = null
+let engine: EngineCall | null = null
+let engineUrl = ''
 
 function start(wasmUrl: string): Promise<SheetsBackend> {
+  engineUrl = wasmUrl
   backend ??= (async () => {
     const response = await fetch(wasmUrl)
     if (!response.ok) throw new Error(`The spreadsheet engine did not load (${response.status}).`)
-    const engine = await loadEngine(await response.arrayBuffer())
+    engine = await loadEngine(await response.arrayBuffer())
     return new SheetsBackend(new XlsxSidecarClient(engine))
   })()
   return backend
@@ -45,12 +48,18 @@ self.onmessage = async (event: MessageEvent) => {
       self.postMessage({ id, ok: true, value: null })
       return
     }
+    if (!backend && engineUrl) await start(engineUrl) // after a stopped engine
     if (!backend) throw new Error('The spreadsheet engine is not started.')
     const target = await backend
     const fn = target[method] as (...a: unknown[]) => unknown
     const value = await fn.apply(target, args)
     self.postMessage({ id, ok: true, value }, { transfer: transferablesOf(value) })
   } catch (error) {
+    // a hostile workbook trapped the engine: drop it so the next call starts a fresh one
+    if (engine && isEngineStopped(engine)) {
+      engine = null
+      backend = null
+    }
     self.postMessage({ id, ok: false, error: error instanceof Error ? error.message : String(error) })
   }
 }

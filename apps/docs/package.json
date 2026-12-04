@@ -14,8 +14,8 @@
   },
   "devDependencies": {
     "@fluentui/svg-icons": "1.1.346",
-    "@genoffice/i18n": "*",
     "@genoffice/docx-engine": "*",
+    "@genoffice/i18n": "*",
     "@genoffice/ui": "*",
     "@tiptap/core": "3.31.0",
     "@tiptap/extensions": "3.31.0",
@@ -38,11 +38,12 @@
   "author": "GenOffice",
   "dependencies": {
     "@genoffice/font-metrics": "*",
-    "pdf-lib": "^1.17.1",
-    "pdfjs-dist": "^6.2.108",
+    "@genoffice/host": "*",
     "@genoffice/pptx-render": "*",
-    "@genoffice/xlsx-gateway": "*",
     "@genoffice/redact": "*",
-    "@genoffice/host": "*"
+    "@genoffice/xlsx-gateway": "*",
+    "@genoffice/zip-gate": "*",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^6.2.108"
   }
 }

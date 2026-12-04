@@ -82,6 +82,25 @@ The editor posts `{ type: 'genoffice:token-request', id }` to
 token is reused until 30 s before `expiresAt` (milliseconds since the epoch);
 without `expiresAt` it is reused for the session.
 
+The embedding page answers with a token, so it must check who is asking.
+Reply only when `event.origin` is the exact origin the widget is served from
+and `event.source` is the widget's own frame, and post the reply to that
+origin (never `'*'`):
+
+```js
+window.addEventListener('message', (event) => {
+  if (event.origin !== WIDGET_ORIGIN || event.source !== widgetFrame.contentWindow) return
+  if (event.data?.type !== 'genoffice:token-request') return
+  event.source.postMessage(
+    { type: 'genoffice:token', id: event.data.id, token, expiresAt },
+    WIDGET_ORIGIN,
+  )
+})
+```
+
+Give the token the narrowest scope that can read the document object type and
+run the two actions.
+
 ## 3. Choose the document
 
 The widget opens the object whose primary key is in the page URL
@@ -110,6 +129,26 @@ npm run check:no-network
 Upload `apps/<app>/dist` as the widget's files (the entry is `index.html`; all
 paths are relative). Each app is its own widget; Excel's includes the
 `xlsx-engine.wasm` worker engine.
+
+## Deployment security
+
+Set these on the server or proxy that serves the widget's files; a page
+cannot set them for itself:
+
+- `Content-Security-Policy: frame-ancestors <your Workshop origin>`, so only
+  your Workshop pages can embed the editor (the pages carry the rest of their
+  CSP in a meta tag, where `frame-ancestors` is ignored). Use it instead of
+  `X-Frame-Options`, which cannot name a cross-origin parent.
+- `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`.
+- Serve `.wasm` as `application/wasm`.
+
+Drafts (IndexedDB) and preferences (localStorage) belong to the origin that
+serves the widget. If several widgets or apps share that origin, they can
+read each other's drafts: give the editors an origin of their own.
+
+The editors never navigate their own frame: document links open only
+http(s)/mailto addresses, in a new tab without an opener, and print/PDF
+output is rendered in a sandboxed frame with scripts off.
 
 ## What stays in the browser
 

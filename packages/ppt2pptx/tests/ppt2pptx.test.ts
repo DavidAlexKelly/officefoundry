@@ -20,9 +20,7 @@ const pptBytesOf = (streams: { document: Uint8Array; currentUser: Uint8Array }):
   buildPptContainer(streams.document, streams.currentUser)
 
 /** The in-repo deck saved by a real PowerPoint-compatible producer. */
-const LEGACY_SAMPLE = fileURLToPath(
-  new URL('../../file-parse/tests/fixtures/legacy-sample.ppt', import.meta.url),
-)
+const LEGACY_SAMPLE = fileURLToPath(new URL('fixtures/legacy-sample.ppt', import.meta.url))
 
 /** the presentation streams of a container, for the model-level assertions */
 function streamsOf(bytes: Uint8Array): { document: Uint8Array; currentUser: Uint8Array } {

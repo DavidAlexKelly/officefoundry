@@ -1,4 +1,5 @@
 import JSZip from 'jszip'
+import { assertZipInflatesWithinLimits } from '@genoffice/zip-gate'
 import { mergeDataFromRows } from '@genoffice/docx-engine'
 import { decodeCsvBuffer, parseCsv } from '@genoffice/xlsx-gateway/gateway/csv-import'
 import type { MergeDataSource } from '../../shared/ipc'
@@ -50,8 +51,18 @@ function textOf(el: Element): string {
     .join('')
 }
 
+const MERGE_ZIP_LIMITS = {
+  maxParts: 10_000,
+  maxPartBytes: 128 * 1024 * 1024,
+  maxTotalBytes: 256 * 1024 * 1024,
+} as const
+const MAX_ROWS = 1_048_576
+const MAX_COLUMNS = 16_384
+
 /** the cell text of the workbook's first worksheet, as displayed values (formulas' cached results) */
 async function readFirstSheetRows(bytes: Uint8Array): Promise<string[][]> {
+  // an untrusted workbook: refuse a zip bomb before inflating anything
+  await assertZipInflatesWithinLimits(bytes, MERGE_ZIP_LIMITS)
   const zip = await JSZip.loadAsync(bytes)
   const parse = async (path: string) => {
     const text = await zip.file(path)?.async('string')
@@ -73,10 +84,13 @@ async function readFirstSheetRows(bytes: Uint8Array): Promise<string[][]> {
   const rows: string[][] = []
   for (const row of Array.from(worksheet.getElementsByTagNameNS(MAIN_NS, 'row'))) {
     const rowIndex = Number(row.getAttribute('r') ?? rows.length + 1) - 1
+    // Excel's grid bounds: a huge r= would make a sparse array that Array.from walks for minutes
+    if (!Number.isInteger(rowIndex) || rowIndex < 0 || rowIndex >= MAX_ROWS) continue
     const values: string[] = []
     for (const cell of Array.from(row.getElementsByTagNameNS(MAIN_NS, 'c'))) {
       const ref = cell.getAttribute('r')
       const col = ref ? columnIndex(ref) : values.length
+      if (!Number.isInteger(col) || col < 0 || col >= MAX_COLUMNS) continue
       const type = cell.getAttribute('t')
       const v = cell.getElementsByTagNameNS(MAIN_NS, 'v')[0]?.textContent ?? ''
       values[col] =

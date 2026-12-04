@@ -4,6 +4,7 @@
  * it; Save as Template adds one to a deck that has none.
  */
 import JSZip from 'jszip'
+import { assertZipInflatesWithinLimits } from '@genoffice/zip-gate'
 import { resolveTarget } from './zip'
 
 const REL_TYPE = 'http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail'
@@ -28,6 +29,8 @@ function thumbnailTarget(rootRels: string): string | null {
 export async function readPackageThumbnail(
   bytes: Uint8Array,
 ): Promise<{ mime: string; data: Uint8Array } | null> {
+  // a template file the user picked: no part may inflate past the gate's limits
+  await assertZipInflatesWithinLimits(bytes)
   const zip = await JSZip.loadAsync(bytes)
   const rels = await zip.file(ROOT_RELS)?.async('string')
   const target = rels ? thumbnailTarget(rels) : null

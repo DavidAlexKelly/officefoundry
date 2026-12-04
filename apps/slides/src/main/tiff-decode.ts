@@ -44,7 +44,8 @@ function encodePng(rgba: Uint8Array, width: number, height: number): Uint8Array 
   header[9] = 6 // RGBA
   const stride = width * 4
   const raw = new Uint8Array((stride + 1) * height)
-  for (let y = 0; y < height; y++) raw.set(rgba.subarray(y * stride, (y + 1) * stride), y * (stride + 1) + 1)
+  for (let y = 0; y < height; y++)
+    raw.set(rgba.subarray(y * stride, (y + 1) * stride), y * (stride + 1) + 1)
   const parts = [
     new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk('IHDR', header),
@@ -66,10 +67,40 @@ export interface DecodedTiff {
   height: number
 }
 
-/** Pixel budget: a crafted ppt/media/*.tif with giant IFD dims would OOM
- *  the main process in toRGBA8 (w*h*4 bytes). Fail closed (blank placeholder)
- *  past 256MP or 32767px per side (a 600 dpi A3 scan is ~69MP). */
-const MAX_TIFF_PIXELS = 256 * 1024 * 1024
+/** Pixel budget: a crafted ppt/media/*.tif with giant IFD dims would exhaust
+ *  the tab's memory (UTIF's buffer, toRGBA8's w*h*4 bytes and the PNG rows are
+ *  all alive at once). Fail closed (blank placeholder) past 80MP or 32767px
+ *  per side (a 600 dpi A3 scan is ~69MP). */
+const MAX_TIFF_PIXELS = 80 * 1024 * 1024
+/** more pages than any real TIFF in a deck carries */
+const MAX_TIFF_IFDS = 256
+
+/**
+ * Walk the top-level IFD chain before UTIF does: UTIF follows "next IFD"
+ * offsets with no visited set, so a chain that points back on itself loops
+ * forever. False for a cycle, an offset outside the file, or too many pages.
+ */
+export function tiffIfdChainOk(bytes: Uint8Array): boolean {
+  if (bytes.length < 8) return false
+  const little = bytes[0] === 0x49 && bytes[1] === 0x49
+  const big = bytes[0] === 0x4d && bytes[1] === 0x4d
+  if (!little && !big) return false
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  const u16 = (at: number) => view.getUint16(at, little)
+  const u32 = (at: number) => view.getUint32(at, little)
+  if (u16(2) !== 42) return false // BigTIFF (43) is not decoded either
+  const seen = new Set<number>()
+  let ifd = u32(4)
+  while (ifd !== 0) {
+    if (seen.has(ifd) || seen.size >= MAX_TIFF_IFDS) return false
+    seen.add(ifd)
+    if (ifd + 2 > bytes.length) return false
+    const next = ifd + 2 + u16(ifd) * 12
+    if (next + 4 > bytes.length) return false
+    ifd = u32(next)
+  }
+  return seen.size > 0
+}
 const MAX_TIFF_DIM = 32767
 
 function tiffDimsOk(width: unknown, height: unknown): width is number {
@@ -88,6 +119,7 @@ function tiffDimsOk(width: unknown, height: unknown): width is number {
 
 export function tiffToPng(bytes: Uint8Array): DecodedTiff | null {
   try {
+    if (!tiffIfdChainOk(bytes)) return null
     const buf = Buffer.from(bytes)
     const ifds = UTIF.decode(buf)
     if (!ifds.length) return null
