@@ -21,6 +21,7 @@ import { BUNDLED_FONT_DIR } from './font-paths'
 import { adoptHostDocument, installFileBridge, setSaveErrorHandler } from './files'
 import { installMenuKeys } from './menu-keys'
 import { showMessageBox } from '@genoffice/ui/message-box'
+import { registerShowChannels } from './show-windows'
 
 const BUNDLED_FONTS: Record<string, string> = {
   'Carlito-Regular.ttf': carlitoRegular,
@@ -66,15 +67,6 @@ function registerShellChannels(): void {
   ipcMain.handle(MEASUREMENT_UNIT_CHANNELS.get, () => null)
   // the commands' checked and enabled state, for the page's menu bar
   ipcMain.on('slides:command-state', (_event: unknown, value: unknown) => reportCommandState(value))
-  // Presenter view on a second screen needs windows the page cannot open:
-  // the show runs in this page, with no audience window
-  ipcMain.handle('slides:presenter-start', () => ({ audience: false }))
-  ipcMain.on('slides:presenter-sync', () => undefined)
-  ipcMain.on('slides:presenter-ink', () => undefined)
-  ipcMain.handle('slides:presenter-swap', () => false)
-  ipcMain.handle('slides:presenter-end', () => undefined)
-  ipcMain.handle('slides:audience-ready', () => null)
-  ipcMain.on('slides:audience-nav', () => undefined)
 }
 
 // under the e2e suite: what the desktop main process sent the window
@@ -82,7 +74,13 @@ exposeSendForTests((channel, ...args) => webContents.fromId(1)?.send(channel, ..
 
 let started: Promise<void> | null = null
 
-export function startSlidesBackend(): Promise<void> {
+/**
+ * `audience`: the page is Presenter View's audience window. It opens no
+ * document of its own (the presenter sends the deck), saves nothing and takes
+ * no menu keys.
+ */
+export function startSlidesBackend(options: { audience?: boolean } = {}): Promise<void> {
+  const audience = options.audience === true
   started ??= (async () => {
     setSaveErrorHandler((message) => {
       void showMessageBox({
@@ -91,16 +89,20 @@ export function startSlidesBackend(): Promise<void> {
         detail: message,
       })
     })
-    installFileBridge()
+    if (!audience) installFileBridge()
     await Promise.all([loadBundledFonts(), loadAuthorName()])
     registerShellChannels()
+    // Presenter View's two windows: this page opens the audience window, or is it
+    registerShowChannels(audience ? 'audience' : 'presenter')
     registerSlidesIpc()
-    const initial = await getHost()
-      .initialDocument('slides')
-      .catch(() => null)
-    if (initial) queueSlidesOpen(await adoptHostDocument(initial))
+    if (!audience) {
+      const initial = await getHost()
+        .initialDocument('slides')
+        .catch(() => null)
+      if (initial) queueSlidesOpen(await adoptHostDocument(initial))
+    }
     await import('../preload/index')
-    installMenuKeys()
+    if (!audience) installMenuKeys()
   })()
   return started
 }

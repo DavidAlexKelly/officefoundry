@@ -2808,8 +2808,8 @@ export interface SlidesApi {
     op: MasterAddElementOp,
   ) => Promise<{ slide: RenderSlide; sourceId: string } | null>
   // ── Presenter-view multi-screen show ────────────────────────────────
-  /** Enter presenter view: detects multiple displays and opens a fullscreen audience show window on the external screen (sharing this session's document) */
-  presenterStart: () => Promise<{ audience: boolean }>
+  /** Enter presenter view: opens the audience show window (a second browser window with this session's document); `blocked` when the browser refused the popup, `swap: false` when the windows cannot trade screens */
+  presenterStart: () => Promise<{ audience: boolean; blocked?: boolean; swap?: boolean }>
   /** Broadcast show state to the audience window (fire-and-forget) */
   presenterSync: (state: ShowSyncState) => void
   /** Broadcast ink/laser events to the audience window */

@@ -169,6 +169,9 @@
   --slides-show-line-25: rgb(255 255 255 / 25%);
   --slides-show-counter-bg: rgb(0 0 0 / 35%);
   --slides-show-pill-bg: rgb(0 0 0 / 55%);
+  --slides-show-warn: #ffd27a;
+  --slides-show-scrim: rgb(0 0 0 / 60%);
+  --slides-show-card-bg: rgb(24 24 24 / 94%);
   --slides-reading-bg: #2b2b2b;
   --slides-reading-ink: #eee;
   --slides-reading-ink-dim: #ddd;
@@ -8015,6 +8018,64 @@ body.show-curtain::after {
 .presenter .pv-top-hint {
   font-size: 12px;
   color: var(--slides-show-ink-40);
+}
+
+.presenter .pv-top-hint.pv-top-warn {
+  color: var(--slides-show-warn);
+}
+
+/* Audience window (Presenter View's second browser window): waiting/ended notes and the full-screen prompt */
+.audience-note {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+  font-size: 18px;
+  color: var(--slides-show-ink-75);
+  background: var(--slides-show-black);
+}
+
+.audience-fs {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--slides-show-scrim);
+  cursor: pointer;
+}
+
+.audience-fs-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 24px 32px;
+  border: 1px solid var(--slides-show-line-25);
+  border-radius: 12px;
+  font: inherit;
+  color: var(--slides-show-ink);
+  background: var(--slides-show-card-bg);
+  cursor: pointer;
+}
+
+.audience-fs-card:hover,
+.audience-fs-card:focus-visible {
+  border-color: var(--slides-show-ink-75);
+}
+
+.audience-fs-title {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.audience-fs-sub {
+  font-size: 13px;
+  color: var(--slides-show-ink-75);
 }
 
 .presenter .pv-body {

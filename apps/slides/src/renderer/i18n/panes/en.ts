@@ -271,10 +271,20 @@ export const en = {
   panePresenterSwap: 'Swap Displays',
   panePresenterSwapTip: 'Swap the displays showing Presenter View and the slide show',
   panePresenterNoSecond: 'No second display detected',
+  panePresenterSwapDrag: 'Drag the windows to swap displays',
   panePresenterUseShow: 'Use Slide Show',
   panePresenterUseShowTip: 'Switch to a normal slide show on this display',
   panePresenterSingleHint:
     'Single display mode (connect a second display to show full screen automatically)',
+  panePresenterPopupBlocked:
+    'The browser blocked the slide show window, so the show runs in this window only. Allow pop-ups for this site to show the slides in a second window.',
+  panePresenterAudienceHint:
+    'The slide show is in its own window: move it to the projector and click it to go full screen',
+  paneAudienceTitle: 'Slide Show',
+  paneAudienceWaiting: 'Waiting for Presenter View…',
+  paneAudienceFullscreen: 'Click to start full screen',
+  paneAudienceFullscreenSub: 'or press F5. Move this window to the projector first.',
+  paneAudienceClosed: 'The slide show has ended. You can close this window.',
   panePresenterElapsed: 'Elapsed time',
   panePresenterPause: 'Pause timer',
   panePresenterResume: 'Resume timer',
