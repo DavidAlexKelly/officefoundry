@@ -1,4 +1,4 @@
-import { createWasi, mkdirSync, ProcExit } from './memfs'
+import { createWasi, mkdirSync, ProcExit } from '@genoffice/host/memfs'
 import type { EngineCall } from './sidecar-client'
 
 /**

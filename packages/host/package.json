@@ -10,7 +10,8 @@
     "./foundry": "./src/foundry.ts",
     "./local": "./src/local.ts",
     "./buffer-global": "./src/node-shims/buffer-global.ts",
-    "./vite-browser": "./vite-browser.ts"
+    "./vite-browser": "./vite-browser.ts",
+    "./memfs": "./src/node-shims/memfs.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

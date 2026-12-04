@@ -40,7 +40,7 @@ import {
   type WorkbookSaveRequest,
   type WorkbookSlicerState,
 } from '../shared/desktop-api'
-import { putFile, takeFile, rmSync, mkdirSync } from './memfs'
+import { putFile, takeFile, rmSync, mkdirSync } from '@genoffice/host/memfs'
 import type { XlsxSidecarClient } from './sidecar-client'
 import { manifestNamesSchema, readWorkbookRedactionPart } from './workbook-redactions'
 

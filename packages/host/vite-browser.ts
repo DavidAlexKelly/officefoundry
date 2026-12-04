@@ -16,3 +16,14 @@ export const nodeShimAliases: Alias[] = [
   { find: /^(node:)?(fs|fs\/promises|os|stream|stream\/promises)$/, replacement: shim('unavailable') },
   { find: /^(node:)?buffer$/, replacement: fileURLToPath(new URL('../../node_modules/buffer/index.js', import.meta.url)) },
 ]
+
+/**
+ * The same shims, with node:fs served by the in-memory file system
+ * (src/node-shims/memfs.ts) instead of failing: for code that shares the
+ * desktop build's file-based pipelines (the Excel worker, the PowerPoint
+ * document model). Files live in memory only; the host stores documents.
+ */
+export const nodeShimAliasesWithMemfs: Alias[] = [
+  { find: /^(node:)?fs(\/promises)?$/, replacement: shim('memfs') },
+  ...nodeShimAliases,
+]
