@@ -4,7 +4,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 const handlers = new Map<string, (...args: never[]) => unknown>()
 const broadcasts: Array<{ id: number; channel: string; payload: unknown }> = []
 
-vi.mock('electron', () => ({
+vi.mock('../src/browser/electron', () => ({
   app: {
     getPath: () => tmpdir(),
     getName: () => 'slides-test',
@@ -129,7 +129,7 @@ describe('slide media IPC payload', () => {
     expect(payloadBytes).toBeLessThan(32 * 1024)
     expect(r.slides).toHaveLength(1)
     const url = (r.slides[0].nodes[0] as PictureRenderNode).dataUrl!
-    expect(url.startsWith('genoffice-slide-media://')).toBe(true)
+    expect(url.startsWith('blob:')).toBe(true)
     expect(readSlideMedia(url)?.body.byteLength).toBe(size)
   })
 

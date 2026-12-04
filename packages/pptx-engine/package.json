@@ -29,9 +29,9 @@
   },
   "dependencies": {
     "@genoffice/zip-gate": "*",
-    "fast-xml-parser": "^5.12.0",
+    "fast-xml-parser": "^5.12.1",
     "jszip": "^3.10.1",
-    "@genoffice/agent-core": "*"
+    "@genoffice/redact": "*"
   },
   "devDependencies": {
     "@types/node": "^24.10.1",

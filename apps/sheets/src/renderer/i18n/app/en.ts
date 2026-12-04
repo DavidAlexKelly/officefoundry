@@ -1,5 +1,3 @@
-import type { zh } from './zh'
-
 export const en = {
   // ── Withholding cells from the model ──
   redactMenuLabel: 'Hide the selection from AI',
@@ -1597,4 +1595,4 @@ export const en = {
   appSpellUnavailable: 'Spell checking is unavailable in this window.',
   appSpellReplaceAll: 'Replace All with "{suggestion}"',
   appSpellChangedAll: 'Corrected {count} cells of "{word}".',
-} satisfies Record<keyof typeof zh, string>
+}

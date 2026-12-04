@@ -128,12 +128,12 @@ export function decodeTextBytes(payload: Uint8Array): string {
 
 /** the text as PowerPoint stores it: '\r' ends a paragraph, '\u000b' breaks a line */
 export function rawTextChars(payload: Uint8Array): string {
-  const text = Buffer.from(payload.buffer, payload.byteOffset, payload.length).toString('utf16le')
+  const text = new TextDecoder('utf-16le').decode(payload)
   return nameSpecials(text)
 }
 
 export function rawTextBytes(payload: Uint8Array): string {
-  const text = Buffer.from(payload.buffer, payload.byteOffset, payload.length).toString('latin1')
+  const text = Array.from(payload, (b) => String.fromCharCode(b)).join('')
   return nameSpecials(text)
 }
 

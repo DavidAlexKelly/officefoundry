@@ -1,4 +1,27 @@
-import { inflateRawSync } from 'node:zlib'
+import { Inflate } from 'fflate'
+
+/** a metroBlob part is a few KB of shape XML; anything past this is a decompression bomb */
+const MAX_METRO_PART_BYTES = 16 * 1024 * 1024
+
+function inflateWithinCap(data: Uint8Array, max: number): Uint8Array {
+  const chunks: Uint8Array[] = []
+  let total = 0
+  const stream = new Inflate((chunk) => {
+    total += chunk.length
+    if (total > max) throw new RangeError('metroBlob part is too large')
+    chunks.push(chunk)
+  })
+  stream.push(data, true)
+  const out = new Uint8Array(total)
+  let at = 0
+  for (const chunk of chunks) {
+    out.set(chunk, at)
+    at += chunk.length
+  }
+  return out
+}
+
+const utf8 = new TextDecoder()
 
 /**
  * PowerPoint 2007+ saves a shape's DrawingML as a metroBlob (OPT 0x03a9), an
@@ -27,7 +50,7 @@ function zipEntry(bytes: Uint8Array, name: string): Uint8Array | null {
     const extraLength = v.getUint16(at + 30, true)
     const commentLength = v.getUint16(at + 32, true)
     const local = v.getUint32(at + 42, true)
-    const entryName = Buffer.from(bytes.subarray(at + 46, at + 46 + nameLength)).toString('utf8')
+    const entryName = utf8.decode(bytes.subarray(at + 46, at + 46 + nameLength))
     if (entryName === name) {
       if (local + 30 > bytes.length) return null
       const dataAt = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true)
@@ -35,7 +58,7 @@ function zipEntry(bytes: Uint8Array, name: string): Uint8Array | null {
       if (method === 0) return data
       if (method !== 8) return null
       try {
-        return new Uint8Array(inflateRawSync(data))
+        return inflateWithinCap(data, MAX_METRO_PART_BYTES)
       } catch {
         return null
       }
@@ -51,7 +74,7 @@ export function metroParagraphIndents(
 ): Array<{ marL?: number; indent?: number }> | null {
   const xml = zipEntry(blob, 'drs/shapexml.xml')
   if (!xml) return null
-  const text = Buffer.from(xml).toString('utf8')
+  const text = utf8.decode(xml)
   const body = /<p:txBody>([\s\S]*?)<\/p:txBody>/.exec(text)?.[1]
   if (!body) return null
   const out: Array<{ marL?: number; indent?: number }> = []
@@ -71,7 +94,7 @@ export function metroParagraphIndents(
 export function metroLineHidden(blob: Uint8Array): true | undefined {
   const xml = zipEntry(blob, 'drs/shapexml.xml')
   if (!xml) return undefined
-  const spPr = /<p:spPr\b[^>]*>([\s\S]*?)<\/p:spPr>/.exec(Buffer.from(xml).toString('utf8'))?.[1]
+  const spPr = /<p:spPr\b[^>]*>([\s\S]*?)<\/p:spPr>/.exec(utf8.decode(xml))?.[1]
   const ln = spPr && /<a:ln\b[^>]*>([\s\S]*?)<\/a:ln>/.exec(spPr)?.[1]
   return ln && /^\s*<a:noFill\b/.test(ln) ? true : undefined
 }

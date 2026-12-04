@@ -8,7 +8,7 @@ import {
 } from '../../../packages/docx-engine/tests/helpers/build-docx'
 import { blocksToPmDoc, pmDocToSavePlan, type PmNode } from '../src/renderer/editor/convert'
 import { editorExtensions } from '../src/renderer/editor/extensions'
-import { modelTextOf, redactionCount } from '../src/renderer/ai/redact-view'
+import { modelTextOf, redactionCount } from '../src/renderer/doc-ops/redact-view'
 
 /**
  * What the withhold mark does to a picture.

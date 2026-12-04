@@ -53,16 +53,18 @@ export interface CsvWorksheet {
   }
 }
 
-/** The CSV export's formula-neutralization preference: off by default —
-    accounting text ("-"), social handles ("@handle") and negative currency
-    keep their bytes, and the plain CSV save never rewrites a cell. Only the
-    explicit Export ▸ CSV command consults it. */
+/** The CSV export's formula-neutralization preference: on unless set to '0'.
+    The guard only touches cells the next app would evaluate (a leading =,
+    @/+/- before a function call, DDE), so accounting text ("-"), handles
+    ("@handle") and negative numbers keep their bytes; a workbook from someone
+    else exported for a colleague must not carry a live formula payload. The
+    plain CSV save never rewrites a cell. Only Export ▸ CSV consults it. */
 export const CSV_NEUTRALIZE_KEY = 'aisheets.csv-neutralize-formulas'
 
 export function csvNeutralizeFormulasEnabled(
   storage: Pick<Storage, 'getItem'> = globalThis.localStorage,
 ): boolean {
-  return storage.getItem(CSV_NEUTRALIZE_KEY) === '1'
+  return storage.getItem(CSV_NEUTRALIZE_KEY) !== '0'
 }
 
 export function csvField(text: string, neutralizeFormulas = false): string {

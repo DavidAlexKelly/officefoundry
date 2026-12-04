@@ -11,11 +11,9 @@ import type {
 import { animGalleryKind } from './animation-play'
 import { handleSlidesControl, type ControlRequest } from './control'
 import type {
-  AiSettings,
   AnimEffectKind,
   AnimationItem,
   EditGroupMemberOp,
-  AttachmentMeta,
   EditChartOp,
   EditParagraph,
   EditStrokeOp,
@@ -69,7 +67,6 @@ import {
   ReadOnlyPrompt,
   RenameDialog,
   TemplateGalleryDialog,
-  TranslateDialog,
 } from './components/FileToolsDialogs'
 import {
   autocorrectExceptions,
@@ -102,7 +99,6 @@ import {
 } from './TextEditOverlay'
 import { CropOverlay } from './CropOverlay'
 import { createImageLoader } from './image-loader'
-import { runHeadlessPdfExport } from './headless-export'
 import { syncPrivateFonts } from './doc-fonts'
 import { toPickerHex } from './color-input'
 import { InkOverlay } from './InkOverlay'
@@ -114,7 +110,7 @@ import { inkNodesOf, isInkNode, type InkPoint, type InkStroke, type InkTool } fr
 import type { EraserKind } from './ink-erase'
 import { loadInkPresets, saveInkPresets, type InkPreset } from './ink-presets'
 import type { SlideThemePreset } from './themes'
-import { Ribbon, TRANSLATE_TARGETS, type FormatCmd, type SlidesViewMode } from './components/Ribbon'
+import { Ribbon, type FormatCmd, type SlidesViewMode } from './components/Ribbon'
 import {
   contextElementTypeForNode,
   isDiagramNode,
@@ -136,20 +132,6 @@ import { formatClock, fromStoredShows, type CustomShow } from './slideshow-utils
 import { ContextMenu } from './components/ContextMenu'
 import { ShapeGalleryPopover } from './components/ShapeGalleryPopover'
 import { PasteOptionsFloater } from './components/PasteOptionsFloater'
-import {
-  AiAskPopover,
-  AiAskTrigger,
-  type AnchorRect,
-  type AskTarget,
-} from './components/AiAskPopover'
-import {
-  anchorId,
-  buildSelectionInstruction,
-  describeNode,
-  EDIT_QUEUE_MAX,
-  resolveQueueItem,
-  type EditQueueItem,
-} from './ai/edit-queue'
 import { FormatBackgroundPane, type BgPaneOp } from './components/FormatBackgroundPane'
 import { FormatPane } from './components/FormatPane'
 import { CommentsPane } from './components/CommentsPane'
@@ -162,7 +144,6 @@ import {
   LinkDialog,
   TableInsertDialog,
 } from './components/InsertDialogs'
-import { confirmAiRewrite } from './ai-rewrite-ack'
 import {
   canPaintAnimation,
   checkedMenuCommands,
@@ -225,21 +206,15 @@ import {
   createWheelPager,
   createZoomWheelClassifier,
   useAutoSavePref,
-  type AiScopeQuoteData,
   type WordArtPreset,
-  aiPanelInitiallyOpen,
-  rememberAiPanelOpen,
-  useAiSidebarEnabled,
 } from '@genoffice/ui'
 import type { ChartPresetDef, IconDef, SmartArtDef } from './insert-presets'
-import { GensparkMark, IconAiBeautify, IconAiFactCheck, IconAiImage } from './components/icons'
 import { ToastHost } from './components/toast'
 import { showToast } from './components/toast-bus'
 import { t, useI18n } from './i18n/locale'
 import { transitionPlay, type TransitionPlay } from './transition-options'
 import { TransitionCanvas, type StageShot } from './components/TransitionCanvas'
 import { WHOLE_PAGE } from './video-export/transitions'
-import { AiPanel } from './ai/AiPanel'
 import { ChartDataDialog } from './components/ChartDataDialog'
 import { readsColumnsByPosition } from './components/ChartTypeDialog'
 import type { BrushFormat } from './format-brush'
@@ -501,7 +476,6 @@ export function App() {
     }
   }, [missingFonts, refreshMissingFonts])
   /** AiPanel reset key: incremented only on applyOpen (open/new file), not on draft path updates */
-  const [aiPanelKey, setAiPanelKey] = useState(0)
   /** Theme body default font (fallback for the font box when the selection has no text element) */
   const [defaultFont, setDefaultFont] = useState<string | null>(null)
   const [current, setCurrent] = useState(0)
@@ -526,8 +500,6 @@ export function App() {
   >(null)
   // asked once, of the pane of one diagram: that pane puts the caret there and clears it
   const [smartArtFocus, setSmartArtFocus] = useState<{ key: string; path: number[] } | null>(null)
-  /** Element-scoped AI edits waiting to be submitted (session-only, see the queue helpers below) */
-  const [editQueue, setEditQueue] = useState<EditQueueItem[]>([])
   // Armed shape draw mode (ribbon gallery pick); null = normal selection behavior
   const [drawKind, setDrawKind] = useState<InsertKind | null>(null)
   /** Latest-state bundle for the extracted action modules; refreshed every render (see action-context.ts). */
@@ -592,23 +564,8 @@ export function App() {
   useEffect(() => {
     window.slidesApi.setAutoSavePref?.(autoSave)
   }, [autoSave])
-  const [showAi, setShowAi] = useState(() => aiPanelInitiallyOpen('ai-slides-show-ai'))
-  // Settings › "show the AI sidebar" off hides the panel and its rail (Word's
-  // Copilot-pane model): an explicit Ask-AI action still opens the panel for
-  // this deck, and closing it returns to hidden. The dock stays mounted; the
-  // hook closes it when the switch itself goes off.
-  const aiSidebarEnabled = useAiSidebarEnabled(setShowAi)
   const [showFormat, setShowFormat] = useState(false)
   const [showBgFormat, setShowBgFormat] = useState(false)
-  const [aiSettings, setAiSettings] = useState<AiSettings | null>(null)
-  const [aiPreset, setAiPreset] = useState<{
-    text: string
-    nonce: number
-    autoRun?: boolean
-    displayText?: string
-    attachments?: AttachmentMeta[]
-    slideShot?: boolean
-  } | null>(null)
   const [_recent, setRecent] = useState<string[]>([])
   const consumePendingRef = useRef<ReturnType<typeof window.slidesApi.consumePendingOpen> | null>(
     null,
@@ -806,7 +763,6 @@ export function App() {
     typeof readProofingScopes
   > | null>(null)
   const [autoCorrectOpen, setAutoCorrectOpen] = useState(false)
-  const [translateDlgOpen, setTranslateDlgOpen] = useState(false)
   const [thesaurus, setThesaurus] = useState<{ word: string; seq: number } | null>(null)
   // what the file says about opening read-only, and what this session answered
   const loadReadOnly = useCallback(() => {
@@ -927,16 +883,14 @@ export function App() {
       const el = stageWrapRef.current
       const box = el ? fitViewport(el) : null
       const viewportW =
-        box?.w ||
-        stageViewportSize.w ||
-        window.innerWidth - (showThumbs ? thumbsW : 0) - (showAi ? 360 : 34)
+        box?.w || stageViewportSize.w || window.innerWidth - (showThumbs ? thumbsW : 0) - 0
       const viewportH = box?.h || stageViewportSize.h || window.innerHeight - 150
       const availW = viewportW - 56
       // -72: vertical padding is 48 (AI-bar headroom) + 32, minus the same 8px slack as width
       const availH = viewportH - 72
       return Math.min(availW / s.widthPx, availH / s.heightPx)
     },
-    [showThumbs, showAi, stageViewportSize.h, stageViewportSize.w, thumbsW],
+    [showThumbs, stageViewportSize.h, stageViewportSize.w, thumbsW],
   )
   /** Fit zoom for display: rawFit clamped to the 0.1–1.5 auto-fit range */
   const fitZoom = useCallback(
@@ -1106,10 +1060,6 @@ export function App() {
       setDirty(false)
       setInkTool('select')
       setUngroupedSets([])
-      setAiPanelKey((k) => k + 1)
-      // Queue anchors belong to the deck that was open; another file invalidates them all
-      setEditQueue([])
-      setAskState(null)
       // nothing of the previous deck's show setup survives; a show started before this arrives waits for it
       setShowSetup(null)
       setHandoutPerPage(null)
@@ -1268,43 +1218,12 @@ export function App() {
   }, [autoSave, path, editing, editingCell, smartArtInline, save])
 
   const saveAs = useCallback(() => fileActions.saveAs(() => ctxRef.current), [])
-  const nameWithAi = useCallback(() => fileActions.nameWithAi(() => ctxRef.current), [])
   const exportImages = useCallback(
     (format: 'png' | 'jpg' = 'png') => fileActions.exportImages(ctxRef.current, format),
     [],
   )
   const exportPdf = useCallback(() => void fileActions.exportPdf(ctxRef.current), [])
   const [videoDlgOpen, setVideoDlgOpen] = useState(false)
-
-  // Headless export mode (--headless-export): this renderer lives in a hidden
-  // window whose only job is to run the File menu's PDF export against a path
-  // the CLI chose, then report back so the main process can quit.
-  const headlessExportStartedRef = useRef(false)
-  useEffect(() => {
-    if (headlessExportStartedRef.current) return
-    headlessExportStartedRef.current = true
-    void (async () => {
-      const outPath = await window.slidesApi.consumeHeadlessExport()
-      if (!outPath) return
-      const report = await runHeadlessPdfExport(
-        outPath,
-        () => {
-          // A failed open falls back to an untitled blank deck (path ''), and
-          // exporting that would hand the CLI a blank PDF and call it success.
-          const deck = ctxRef.current
-          const fromFile = typeof deck?.path === 'string' && deck.path !== ''
-          return {
-            slideCount: fromFile ? deck.slides.length : 0,
-            // no loader yet = the deck's image effect has not run; -1 keeps waiting
-            pendingImages: imageLoaderRef.current?.pending() ?? -1,
-            failed: deck?.path === '',
-          }
-        },
-        (target) => fileActions.exportPdf(ctxRef.current, target),
-      )
-      window.slidesApi.headlessExportDone(report)
-    })()
-  }, [])
 
   const [printDlgOpen, setPrintDlgOpen] = useState(false)
 
@@ -1550,193 +1469,10 @@ export function App() {
     [],
   )
 
-  useEffect(() => {
-    const loadSettings = () => void window.slidesApi.getAiSettings().then(setAiSettings)
-    loadSettings()
-    return window.slidesApi.onAiSettingsChanged?.(loadSettings)
-  }, [])
-
   // Recent files for the start screen
   useEffect(() => {
     if (slides.length === 0) void window.slidesApi.getRecentFiles().then(setRecent)
   }, [slides.length])
-
-  const toggleAi = useCallback(() => {
-    setShowAi((v) => {
-      rememberAiPanelOpen('ai-slides-show-ai', !v)
-      return !v
-    })
-  }, [])
-
-  const pushAiPreset = useCallback(
-    (
-      text: string,
-      autoRun = true,
-      displayText?: string,
-      attachments?: AttachmentMeta[],
-      slideShot?: boolean,
-      scope?: AiScopeQuoteData,
-    ) => {
-      setShowAi(() => {
-        rememberAiPanelOpen('ai-slides-show-ai', true)
-        return true
-      })
-      setAiPreset({
-        text,
-        nonce: Date.now(),
-        autoRun,
-        displayText,
-        ...(attachments && attachments.length > 0 ? { attachments } : {}),
-        ...(slideShot ? { slideShot } : {}),
-        ...(scope ? { scope } : {}),
-      })
-    },
-    [],
-  )
-
-  // ── AI element edit queue ──────────────────────────────────────────────
-  // Session-only: annotations are a scratchpad for the next AI submission, not
-  // document content, so nothing here is persisted with the file.
-
-  /** Open annotation popover; ids are the canvas selection it was opened on */
-  const [askState, setAskState] = useState<{ ids: string[]; itemKey?: string } | null>(null)
-  askOpenRef.current = askState !== null
-  /** When the popover last dismissed itself — see the guard in openAskPopover */
-  const askClosedAtRef = useRef(0)
-
-  // A deliberate page change (thumbnail, outline, queue row) leaves the popover
-  // anchored to elements that are no longer rendered, which would unmount it
-  // without committing; drop it rather than strand askState
-  useEffect(() => {
-    setAskState(null)
-  }, [current])
-
-  const askTargets = useMemo((): AskTarget[] => {
-    if (!askState) return []
-    return askState.ids.flatMap((id) => {
-      const node = findNodeCtx(id)?.node
-      return node ? [{ id: anchorId(node), sourceId: node.sourceId, desc: describeNode(node) }] : []
-    })
-  }, [askState, findNodeCtx])
-  /** what a Send-now bubble quotes: the page, the element count and their leading text */
-  const askScopeQuote = (): AiScopeQuoteData => {
-    const text = askTargets
-      .map((target) => target.desc.text?.trim() ?? '')
-      .filter(Boolean)
-      .join(' / ')
-    return {
-      label: `${t('aiScopeSlide', { n: current + 1 })} · ${t('aiScopeSelection', { count: askTargets.length })}`,
-      ...(text ? { text } : {}),
-    }
-  }
-
-  /** Viewport rect of a set of element ids; re-measured while the canvas scrolls or zooms */
-  const selectionRect = useCallback(
-    (ids: string[]): AnchorRect | null => {
-      const rel = stageRelRef.current
-      const slide = slides[current]
-      if (!rel || !slide) return null
-      const r = rel.getBoundingClientRect()
-      const scale = slide.widthPx > 0 ? r.width / slide.widthPx : 1
-      let minX = Infinity
-      let minY = Infinity
-      let maxX = -Infinity
-      let maxY = -Infinity
-      for (const id of ids) {
-        const ctx = findNodeCtx(id)
-        if (!ctx) continue
-        // Children of an entered group carry group-local coordinates
-        const parent = ctx.groupId ? findNodeCtx(ctx.groupId)?.node : null
-        const ox = parent?.box.x ?? 0
-        const oy = parent?.box.y ?? 0
-        const b = ctx.node.box
-        minX = Math.min(minX, ox + b.x)
-        minY = Math.min(minY, oy + b.y)
-        maxX = Math.max(maxX, ox + b.x + b.w)
-        maxY = Math.max(maxY, oy + b.y + b.h)
-      }
-      if (!Number.isFinite(minX)) return null
-      // Anchor to the visible part of the element and hand the canvas band along:
-      // a full-bleed picture would otherwise push the popover over the ribbon
-      const view = stageRelRef.current?.closest('.stage-wrap')?.getBoundingClientRect()
-      const rect = {
-        left: Math.max(r.left + minX * scale, view?.left ?? -Infinity),
-        top: Math.max(r.top + minY * scale, view?.top ?? -Infinity),
-        right: Math.min(r.left + maxX * scale, view?.right ?? Infinity),
-        bottom: Math.min(r.top + maxY * scale, view?.bottom ?? Infinity),
-        viewTop: view?.top ?? 0,
-        viewBottom: view?.bottom ?? window.innerHeight,
-      }
-      return rect.right <= rect.left || rect.bottom <= rect.top ? null : rect
-    },
-    [findNodeCtx, slides, current],
-  )
-
-  const getAskAnchorRect = useCallback(
-    (): AnchorRect | null => (askState ? selectionRect(askState.ids) : null),
-    [askState, selectionRect],
-  )
-
-  /** Anchor for the floating Ask AI chip that follows the live selection */
-  const getAskTriggerRect = useCallback(
-    (): AnchorRect | null => (selectedIds.length > 0 ? selectionRect(selectedIds) : null),
-    [selectedIds, selectionRect],
-  )
-
-  const openAskPopover = useCallback(() => {
-    if (editing || editingCell || selectedIds.length === 0) return
-    // Clicking the trigger while the popover is open dismisses it through
-    // the capture-phase outside-click handler before onClick runs.
-    if (Date.now() - askClosedAtRef.current < 250) return
-    // A full queue only disables "Add to queue" inside the popover; "Send now"
-    // never touches the queue, so the popover still opens
-    setAskState({ ids: selectedIds })
-  }, [editing, editingCell, selectedIds])
-
-  const commitAsk = useCallback(
-    (instruction: string) => {
-      const state = askState
-      setAskState(null)
-      if (!state) return
-      setEditQueue((prev) => {
-        if (state.itemKey) {
-          return prev.map((it) => (it.key === state.itemKey ? { ...it, instruction } : it))
-        }
-        if (prev.length >= EDIT_QUEUE_MAX || askTargets.length === 0) return prev
-        const item: EditQueueItem = {
-          key: globalThis.crypto.randomUUID(),
-          slideIndex: current,
-          targets: askTargets.map((tg) => ({
-            id: tg.id,
-            sourceId: tg.sourceId,
-            type: tg.desc.type,
-          })),
-          instruction,
-          status: 'pending',
-        }
-        return [...prev, item]
-      })
-      // The queue lives in the panel; annotating with it collapsed would look like nothing happened
-      setShowAi(() => {
-        rememberAiPanelOpen('ai-slides-show-ai', true)
-        return true
-      })
-    },
-    [askState, askTargets, current],
-  )
-
-  const focusQueueItem = useCallback(
-    (key: string) => {
-      const item = editQueue.find((it) => it.key === key)
-      if (!item) return
-      const resolved = resolveQueueItem(slides, item)
-      if (!resolved.ok) return
-      if (resolved.slideIndex !== current) setCurrent(resolved.slideIndex)
-      setEditing(null)
-      setSelectedIds(resolved.nodes.map((n) => n.sourceId))
-    },
-    [editQueue, slides, current],
-  )
 
   const applySlide = useCallback((slideIndex: number, updated: RenderSlide) => {
     setSlides((s) => s.map((sl, i) => (i === slideIndex ? updated : sl)))
@@ -4087,7 +3823,6 @@ export function App() {
     setChartDataDialogOpen,
     setFindOpen,
     setPrintDlgOpen,
-    openAskPopover,
     zoom,
     setZoom,
     masterItems,
@@ -4148,7 +3883,6 @@ export function App() {
     open: () => void openDialog(),
     save: () => void save(),
     saveAs: () => void saveAs(),
-    nameWithAi: () => void nameWithAi(),
     exportPdf: () => void exportPdf(),
     exportImages: (format) => void exportImages(format),
     openVideoExport: () => setVideoDlgOpen(true),
@@ -4197,10 +3931,8 @@ export function App() {
     openTableDialog: () => setTableDialogOpen(true),
     openInsertZoom: setZoomDialog,
     alignText: onAlign,
-    spelling: () => {
-      if (confirmAiRewrite(t('ribbonAiRewriteConfirm')))
-        pushAiPreset(t('ribbonSpellCheckPrompt'), true)
-    },
+    // the AI spelling pass is gone; the browser underlines misspellings as you type
+    spelling: () => undefined,
     toggleSelectionPane: toggleSelPane,
     openViewZoom: () => setViewZoomOpen(true),
     openGridOptions: () => setGridDlgOpen(true),
@@ -4274,7 +4006,6 @@ export function App() {
       if (reuseOpenRef.current) closeReusePane()
       setThesaurus((open) => ({ word, seq: (open?.seq ?? 0) + 1 }))
     },
-    openTranslate: () => setTranslateDlgOpen(true),
     openProofingLanguage: () => {
       saveEditSelection()
       setLanguageDialog(readProofingScopes(ctxRef.current))
@@ -4462,7 +4193,6 @@ export function App() {
         onUndo={() => void undo()}
         onRedo={() => void redo()}
         onSaveAs={() => void saveAs()}
-        onNameWithAi={() => void nameWithAi()}
         onExportPdf={() => void exportPdf()}
         onPrint={() => setPrintDlgOpen(true)}
         onExportImages={() => void exportImages('png')}
@@ -4473,9 +4203,6 @@ export function App() {
         onZoom={previewZoom}
         showThumbs={showThumbs}
         onToggleThumbs={() => setShowThumbs((v) => !v)}
-        aiOpen={showAi}
-        onToggleAi={toggleAi}
-        onAiPreset={(text, opts) => pushAiPreset(text, true, undefined, undefined, opts?.slideShot)}
         onPickShape={pickShape}
         onInsertImage={() => void insertImage()}
         onFormatBackground={openBgFormat}
@@ -4924,62 +4651,6 @@ export function App() {
       )}
 
       <div className="app-main">
-        {slide && viewMode !== 'reading' && viewMode !== 'sorter' && (
-          <div
-            className={`ai-dock${showAi && aiSettings ? '' : ' collapsed'}${
-              !aiSidebarEnabled && !showAi ? ' ai-dock-off' : ''
-            }`}
-          >
-            {/* always mounted once settings load: collapse must not drop state or in-flight runs */}
-            {aiSettings ? (
-              <AiPanel
-                key={aiPanelKey}
-                slides={slides}
-                current={current}
-                selectedIds={selectedIds}
-                deckEmpty={deckEmpty}
-                images={images}
-                applySlide={applySlide}
-                applyDeck={applyDeck}
-                fitWidthPx={FIT_WIDTH}
-                settings={aiSettings}
-                preset={aiPreset}
-                open={showAi}
-                hideRail={!aiSidebarEnabled}
-                onExpand={toggleAi}
-                onCollapse={toggleAi}
-                onUndo={() => void undo()}
-                onPathChange={(p) => {
-                  setPath(p)
-                  setDirty(false)
-                }}
-                onBeforeRun={flushNotes}
-                currentFilePath={path}
-                editQueue={editQueue}
-                onQueueEditInstruction={(key, instruction) =>
-                  setEditQueue((prev) =>
-                    prev.map((it) => (it.key === key ? { ...it, instruction } : it)),
-                  )
-                }
-                onQueueRemove={(key) => setEditQueue((prev) => prev.filter((it) => it.key !== key))}
-                onQueueClear={() => setEditQueue([])}
-                onQueueFocus={focusQueueItem}
-                onQueueConsume={(keys) =>
-                  setEditQueue((prev) => prev.filter((it) => !keys.includes(it.key)))
-                }
-              />
-            ) : aiSidebarEnabled ? (
-              <button
-                className="ai-rail"
-                onClick={toggleAi}
-                data-tip={t('appAiRailExpand')}
-                aria-label={t('appAiRailExpand')}
-              >
-                <GensparkMark size={22} />
-              </button>
-            ) : null}
-          </div>
-        )}
         <div className="app-content">
           {missingFonts.length > 0 && (
             <div className="font-missing-banner">
@@ -5324,57 +4995,6 @@ export function App() {
                             : undefined
                         }
                       >
-                        <div className="stage-ai-bar">
-                          <div className="stage-ai-group">
-                            <button
-                              className={`stage-ai-btn${showAi ? ' active' : ''}`}
-                              data-tip={t('aiOpenAssistant')}
-                              onClick={toggleAi}
-                            >
-                              <GensparkMark size={14} />
-                              <span>Genspark AI</span>
-                            </button>
-                            {/* Same one-click presets as the Home tab; hidden instead of
-                        disabled while the deck has no real content */}
-                            {!deckEmpty && (
-                              <>
-                                <span className="stage-ai-divider" aria-hidden="true" />
-                                <button
-                                  className="stage-ai-btn"
-                                  data-tip={t('aiBeautifyBtn')}
-                                  onClick={() =>
-                                    pushAiPreset(
-                                      t('aiBeautifyPrompt'),
-                                      true,
-                                      undefined,
-                                      undefined,
-                                      true,
-                                    )
-                                  }
-                                >
-                                  <IconAiBeautify size={14} />
-                                  <span>{t('aiBeautifyBtn')}</span>
-                                </button>
-                                <button
-                                  className="stage-ai-btn"
-                                  data-tip={t('aiFactCheckBtn')}
-                                  onClick={() => pushAiPreset(t('aiFactCheckPrompt'))}
-                                >
-                                  <IconAiFactCheck size={14} />
-                                  <span>{t('aiFactCheckBtn')}</span>
-                                </button>
-                                <button
-                                  className="stage-ai-btn"
-                                  data-tip={t('aiImageBtn')}
-                                  onClick={() => pushAiPreset(t('aiImagePrompt'))}
-                                >
-                                  <IconAiImage size={14} />
-                                  <span>{t('aiImageBtn')}</span>
-                                </button>
-                              </>
-                            )}
-                          </div>
-                        </div>
                         <div
                           ref={stageScaleRef}
                           className="stage-scale"
@@ -6340,17 +5960,6 @@ export function App() {
           }}
         />
       )}
-      {translateDlgOpen && (
-        <TranslateDialog
-          targets={TRANSLATE_TARGETS}
-          onClose={() => setTranslateDlgOpen(false)}
-          onTranslate={(target) => {
-            setTranslateDlgOpen(false)
-            if (confirmAiRewrite(t('ribbonAiRewriteConfirm')))
-              pushAiPreset(t('ribbonTranslatePrompt', { lang: t(target) }), true)
-          }}
-        />
-      )}
       {fontDialog && (
         <FontDialog
           initial={fontDialog}
@@ -6565,51 +6174,6 @@ export function App() {
             </div>
           </div>
         </div>
-      )}
-
-      {!askState &&
-        !editing &&
-        !editingCell &&
-        !cropTarget &&
-        !cutoutTarget &&
-        inkTool === 'select' &&
-        selectedIds.length > 0 && (
-          <AiAskTrigger getAnchorRect={getAskTriggerRect} onOpen={openAskPopover} />
-        )}
-
-      {askState && askTargets.length > 0 && (
-        <AiAskPopover
-          targets={askTargets}
-          getAnchorRect={getAskAnchorRect}
-          queueFull={editQueue.length >= EDIT_QUEUE_MAX}
-          onSubmit={(instruction) => {
-            askClosedAtRef.current = Date.now()
-            commitAsk(instruction)
-          }}
-          onCancel={() => {
-            askClosedAtRef.current = Date.now()
-            setAskState(null)
-          }}
-          onSendNow={
-            askState.itemKey
-              ? undefined
-              : (instruction) => {
-                  askClosedAtRef.current = Date.now()
-                  setAskState(null)
-                  // Carry the popover's frozen durable targets into the run.
-                  // The canvas keeps parse-time source ids for rendering, while
-                  // the AI inventory and edit tools speak durable ids.
-                  pushAiPreset(
-                    buildSelectionInstruction(current, askTargets, instruction),
-                    true,
-                    instruction,
-                    undefined,
-                    undefined,
-                    askScopeQuote(),
-                  )
-                }
-          }
-        />
       )}
 
       {ctxMenu && (

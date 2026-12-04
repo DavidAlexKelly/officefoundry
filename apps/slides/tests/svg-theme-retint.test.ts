@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { OpenedPptx } from '@genoffice/pptx-engine'
 import { retintThemedSvg } from '../src/main/session-state'
 
-vi.mock('electron', () => ({
+vi.mock('../src/browser/electron', () => ({
   BrowserWindow: { getFocusedWindow: () => null },
   webContents: { getAllWebContents: () => [] },
 }))

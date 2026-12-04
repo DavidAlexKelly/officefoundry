@@ -1,5 +1,3 @@
-import type { zh } from './zh'
-
 export const en = {
   redactMenuLabel: 'Hide the selection from AI',
   redactDialogDesc:
@@ -322,7 +320,6 @@ export const en = {
   appCtxParagraphDlg: 'Paragraph…',
   appCtxFormatTextEffects: 'Format Text Effects…',
   appCtxThesaurus: 'Thesaurus…',
-  appCtxTranslate: 'Translate…',
   appCtxGridAndGuides: 'Grid and Guides',
   appCtxAddVGuide: 'Add Vertical Guide',
   appCtxAddHGuide: 'Add Horizontal Guide',
@@ -443,4 +440,4 @@ export const en = {
   appStatusSummaryZoomInserted: 'Summary Zoom slide inserted with {count} tiles',
   appSectionSummary: 'Summary Section',
   appSectionN: 'Section {n}',
-} satisfies Record<keyof typeof zh, string>
+}

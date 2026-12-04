@@ -1,19 +1,16 @@
+// Buffer for the shared engines: first, before any of them evaluates
+import '@genoffice/host/buffer-global'
+import '@genoffice/host/page-host'
 import ReactDOM from 'react-dom/client'
 import { htmlDir, htmlLang, type Lang } from '@genoffice/i18n'
-import { applyAiPanelPrefs, installScreenTips } from '@genoffice/ui'
+import { installScreenTips } from '@genoffice/ui'
 
 import '@genoffice/ui/tokens.css'
 import '@genoffice/ui/screentip.css'
-import '@genoffice/ui/ai-model-picker.css'
-import '@genoffice/ui/ai-queue-strip.css'
-import '@genoffice/ui/ai-usage.css'
-import '@genoffice/ui/ai-skills.css'
 import '@genoffice/ui/color-picker.css'
 import '@genoffice/ui/dropdown.css'
 import '@genoffice/ui/ribbon-collapse.css'
 import '@genoffice/ui/markdown.css'
-import '@genoffice/ui/ai-panel-prefs.css'
-import '@genoffice/ui/ai-scope-quote.css'
 import '@genoffice/ui/image-viewer.css'
 import '@univerjs/preset-sheets-core/lib/index.css'
 
@@ -28,6 +25,9 @@ import { LocaleProvider, setModuleLang } from './i18n/locale'
 import { separatorsForLocale, setNumberSeparators } from './number-separators'
 import type { DocTheme, UiTheme } from '../shared/desktop-api'
 import './styles.css'
+import './browser/menu-bar.css'
+import { installBrowserDesktopApi } from './browser/desktop-api'
+import { FileMenu, installFileKeys } from './browser/FileMenu'
 
 if (import.meta.hot) {
   import.meta.hot.on('vite:beforeUpdate', ({ updates }) => {
@@ -41,6 +41,9 @@ if (import.meta.hot) {
 const root = document.getElementById('root')
 if (!root) throw new Error('Missing application root.')
 
+// the browser stands in for the desktop bridge before anything reads it
+installBrowserDesktopApi()
+installFileKeys()
 installScreenTips()
 installCanvasFontFallback()
 
@@ -70,7 +73,7 @@ async function loadCellFonts(): Promise<void> {
 }
 
 async function bootstrap(): Promise<void> {
-  let lang: Lang = 'zh'
+  let lang: Lang = 'en'
   let theme: UiTheme = 'system'
   let docTheme: DocTheme = 'follow'
   try {
@@ -78,7 +81,7 @@ async function bootstrap(): Promise<void> {
     // that rejection must not drop a resolved language
     let numberLocale: string | undefined
     ;[lang, theme, docTheme, numberLocale] = await Promise.all([
-      window.desktopApi.getLanguage().catch(() => 'zh' as const),
+      window.desktopApi.getLanguage().catch(() => 'en' as const),
       window.desktopApi.getTheme().catch(() => 'system' as const),
       window.desktopApi.getDocumentTheme?.().catch(() => 'follow' as const),
       window.desktopApi.getNumberLocale?.().catch(() => undefined),
@@ -104,13 +107,9 @@ async function bootstrap(): Promise<void> {
       get: () => api.getMeasurementUnit!(),
       onChanged: (handler) => api.onMeasurementUnitChanged!(handler),
     })
-  await window.desktopApi
-    ?.getAiPanelPrefs?.()
-    .then(applyAiPanelPrefs)
-    .catch(() => {})
-  window.desktopApi?.onAiPanelPrefsChanged?.(applyAiPanelPrefs)
   ReactDOM.createRoot(root!).render(
     <LocaleProvider initial={lang}>
+      <FileMenu />
       <App queuedWorkbookAtBoot={queuedWorkbookAtBoot === true} />
     </LocaleProvider>,
   )

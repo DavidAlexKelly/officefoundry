@@ -7,9 +7,6 @@
  * rhwp read.
  */
 
-import { readFile } from 'node:fs/promises'
-import { createRequire } from 'node:module'
-import { join } from 'node:path'
 import { convertHwpxToDocx, type HwpxToDocxResult } from './hwpx-docx'
 import { HwpConvertError, isHwpBinary } from './package'
 
@@ -17,27 +14,29 @@ type Rhwp = typeof import('@rhwp/core')
 
 let loading: Promise<Rhwp> | null = null
 
-/**
- * node_modules in dev, tests and the CLI; the packaged app ships no
- * node_modules (everything is bundled), so electron-builder copies the module
- * to Resources/wasm (apps/shell/electron-builder.cjs, like pdfium.wasm).
- */
-function rhwpWasmPath(): string {
-  try {
-    return createRequire(import.meta.url).resolve('@rhwp/core/rhwp_bg.wasm')
-  } catch {
-    const resources = (process as { resourcesPath?: string }).resourcesPath
-    if (resources) return join(resources, 'wasm', 'rhwp_bg.wasm')
-    throw new HwpConvertError('unreadable')
-  }
-}
+const isNode =
+  typeof process !== 'undefined' && typeof (process as { versions?: { node?: string } }).versions?.node === 'string' &&
+  typeof window === 'undefined'
 
-/** rhwp's WebAssembly module, compiled once per process */
+/**
+ * rhwp's WebAssembly module, compiled once per page. In the browser the
+ * bundler serves rhwp_bg.wasm next to the module (wasm-bindgen's default
+ * init resolves it from import.meta.url); under Node (tests) it is read from
+ * node_modules.
+ */
 function loadRhwp(): Promise<Rhwp> {
   loading ??= (async () => {
     const mod = await import('@rhwp/core')
-    const wasm = await readFile(rhwpWasmPath())
-    mod.initSync({ module: wasm })
+    if (isNode) {
+      const fsName = 'node:fs/promises'
+      const moduleName = 'node:module'
+      const { readFile } = (await import(/* @vite-ignore */ fsName)) as typeof import('node:fs/promises')
+      const { createRequire } = (await import(/* @vite-ignore */ moduleName)) as typeof import('node:module')
+      const wasm = await readFile(createRequire(import.meta.url).resolve('@rhwp/core/rhwp_bg.wasm'))
+      mod.initSync({ module: wasm })
+    } else {
+      await mod.default()
+    }
     return mod
   })()
   loading.catch(() => {

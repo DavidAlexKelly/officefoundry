@@ -1,3 +1,7 @@
+// Node globals the shared document model expects, before any of it loads
+import '@genoffice/host/buffer-global'
+import '@genoffice/host/page-host'
+import '@genoffice/host/process-global'
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { htmlDir, htmlLang, type Lang } from '@genoffice/i18n'
@@ -8,18 +12,13 @@ import { LocaleProvider, setModuleLang } from './i18n/locale'
 import type { UiTheme } from '../shared/ipc'
 import '@genoffice/ui/tokens.css'
 import '@genoffice/ui/screentip.css'
-import '@genoffice/ui/ai-model-picker.css'
-import '@genoffice/ui/ai-queue-strip.css'
-import '@genoffice/ui/ai-usage.css'
-import '@genoffice/ui/ai-skills.css'
 import '@genoffice/ui/color-picker.css'
 import '@genoffice/ui/dropdown.css'
 import '@genoffice/ui/ribbon-collapse.css'
 import '@genoffice/ui/markdown.css'
-import '@genoffice/ui/ai-panel-prefs.css'
-import '@genoffice/ui/ai-scope-quote.css'
 import './styles.css'
-import { applyAiPanelPrefs, installScreenTips } from '@genoffice/ui'
+import { installScreenTips } from '@genoffice/ui'
+import { startSlidesBackend } from '../browser/backend'
 import { connectMeasurementUnit } from './measurement-unit'
 
 installCanvasKerning()
@@ -33,13 +32,8 @@ for (const variant of ['', 'bold ', 'italic ', 'italic bold ']) {
   document.fonts?.load?.(`${variant}16px 'Carlito GO'`).catch(() => {})
 }
 
-// ?mode=audience: the presenter view's external-screen audience show window (created by the main process)
-const mode = new URLSearchParams(window.location.search).get('mode')
-
-// macOS windows are created with vibrancy; let the thumbnail pane show it
-// (the audience show window stays fully opaque)
-if (mode !== 'audience' && navigator.platform.toLowerCase().includes('mac'))
-  document.body.classList.add('vib')
+// the page never opens an audience window: presenter view runs in this page
+const mode: string | null = null
 
 function applyTheme(theme: UiTheme): void {
   if (theme === 'system') document.documentElement.removeAttribute('data-theme')
@@ -47,13 +41,15 @@ function applyTheme(theme: UiTheme): void {
 }
 
 async function bootstrap(): Promise<void> {
-  let lang: Lang = 'zh'
+  // the document model and window.slidesApi, in this page (src/browser)
+  await startSlidesBackend()
+  let lang: Lang = 'en'
   let theme: UiTheme = 'system'
   try {
     // per-promise catch: standalone runs have no app:get-theme handler, and
     // that rejection must not drop a resolved language
     ;[lang, theme] = await Promise.all([
-      window.slidesApi.getLanguage().catch(() => 'zh' as const),
+      window.slidesApi.getLanguage().catch(() => 'en' as const),
       window.slidesApi.getTheme().catch(() => 'system' as const),
     ])
   } catch {
@@ -72,11 +68,6 @@ async function bootstrap(): Promise<void> {
         get: api.getMeasurementUnit,
         onChanged: api.onMeasurementUnitChanged,
       })
-    await window.slidesApi
-      ?.getAiPanelPrefs?.()
-      .then(applyAiPanelPrefs)
-      .catch(() => {})
-    window.slidesApi?.onAiPanelPrefsChanged?.(applyAiPanelPrefs)
   }
   createRoot(document.getElementById('root')!).render(
     <React.StrictMode>

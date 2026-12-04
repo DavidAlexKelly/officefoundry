@@ -176,9 +176,9 @@ export function format(template: string, params?: Params): string {
   )
 }
 
-/** per-language dictionaries; zh defines the key set, all others must match it */
-export type LangDicts<D extends Record<string, string>> = { zh: D } & {
-  [L in Exclude<Lang, 'zh'>]: Record<keyof D, string>
+/** per-language dictionaries: en defines the key set (the suite ships English only) */
+export type LangDicts<D extends Record<string, string>> = { en: D } & {
+  [L in Exclude<Lang, 'en'>]?: Record<keyof D, string>
 }
 
 /**
@@ -193,7 +193,7 @@ export function defineStrings<D extends Record<string, string>>(dicts: LangDicts
 // Used by Electron main-process code (shell + editor main modules share one
 // bundle, so one holder). Renderers get the language over IPC instead.
 
-let uiLang: Lang = 'zh'
+let uiLang: Lang = 'en'
 const langListeners = new Set<(lang: Lang) => void>()
 
 export function getUiLang(): Lang {
@@ -221,7 +221,7 @@ export function createI18n<D extends Record<string, string>>(dicts: LangDicts<D>
   return (lang: Lang, key: keyof D, params?: Params): string => {
     // A shard that predates a key must degrade (en, then zh, then the key)
     // instead of throwing inside format()
-    const text = dicts[lang]?.[key] ?? dicts.en[key] ?? dicts.zh[key] ?? String(key)
+    const text = dicts[lang]?.[key] ?? dicts.en[key] ?? String(key)
     return format(platformShortcuts(text), params)
   }
 }

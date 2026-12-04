@@ -6,7 +6,7 @@ import { buildDocx } from '../../../packages/docx-engine/tests/helpers/build-doc
 import { blocksToPmDoc } from '../src/renderer/editor/convert'
 import { editorExtensions } from '../src/renderer/editor/extensions'
 import { DocRedaction } from '../src/renderer/editor/redaction'
-import { liveText } from '../src/renderer/ai/doc-utils'
+import { liveText } from '../src/renderer/doc-ops/doc-utils'
 
 /**
  * liveText is the one place the document's text is read on its way to a model,

@@ -5,8 +5,8 @@ import { mergeStyleXml, parseDocx, saveDocx } from '@genoffice/docx-engine'
 import { buildDocx } from '../../../packages/docx-engine/tests/helpers/build-docx'
 import { editorExtensions } from '../src/renderer/editor/extensions'
 import { blocksToPmDoc, pmDocToSavePlan, type PmNode } from '../src/renderer/editor/convert'
-import { executeOps } from '../src/renderer/ai/ops'
-import { resolveStyleDefinition } from '../src/renderer/ai/style-ops'
+import { executeOps } from '../src/renderer/doc-ops/ops'
+import { resolveStyleDefinition } from '../src/renderer/doc-ops/style-ops'
 import { withStyleUpsert } from '../src/renderer/editor/design-history'
 
 const editors = new Set<Editor>()

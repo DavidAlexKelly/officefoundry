@@ -16,6 +16,7 @@
   "dependencies": {
     "@genoffice/compound-file": "*",
     "cfb": "^1.2.2",
+    "fflate": "^0.8.2",
     "jszip": "^3.10.1"
   },
   "devDependencies": {

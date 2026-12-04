@@ -16,7 +16,6 @@ const VIEW = {
   mergePreview: false,
   hasComments: false,
   hasMergeSource: false,
-  windowsDetached: false,
 }
 const open = {
   hasDoc: true,
@@ -38,7 +37,6 @@ const open = {
   hasTableOfAuthorities: false,
   hasLinks: false,
   hasMergeSource: false,
-  windowsDetached: false,
 }
 
 describe('ribbon command state', () => {
@@ -46,13 +44,12 @@ describe('ribbon command state', () => {
     const readOnly = { ...open, editable: false }
     for (const id of ['bold', 'strikethrough', 'superscript', 'indent-increase'] as const)
       expect(offByDocument(id, readOnly), id).toBe(true)
-    for (const id of ['find', 'replace', 'show-marks', 'styles-pane', 'toggle-ai'] as const)
+    for (const id of ['find', 'replace', 'show-marks', 'styles-pane'] as const)
       expect(offByDocument(id, readOnly), id).toBe(false)
   })
 
-  it('with no document only the AI entry stays on', () => {
+  it('with no document the editing and view commands are off', () => {
     const none = { ...open, hasDoc: false, editable: false }
-    expect(offByDocument('toggle-ai', none)).toBe(false)
     for (const id of ['find', 'show-marks', 'styles-pane', 'bold'] as const)
       expect(offByDocument(id, none), id).toBe(true)
   })
@@ -75,7 +72,6 @@ describe('ribbon command state', () => {
     const cells = { ...open, inTable: true, hasSelection: true, cellsSelected: true }
     for (const id of [
       'insert-date-time',
-      'tools-thesaurus',
       'format-phonetic-guide',
       'format-enclose-characters',
     ] as const) {
@@ -95,7 +91,6 @@ describe('ribbon command state', () => {
       ['toa-update', 'hasTableOfAuthorities'],
       ['edit-links', 'hasLinks'],
       ['show-comments', 'hasComments'],
-      ['view-merge-windows', 'windowsDetached'],
       ['mailings-edit-recipients', 'hasMergeSource'],
       ['mailings-filter-recipients', 'hasMergeSource'],
       ['mailings-find-recipient', 'hasMergeSource'],
@@ -185,8 +180,7 @@ describe('ribbon command state', () => {
   })
 
   it('pressed follows the panes the app shows', () => {
-    const view = { ...VIEW, showAi: true, showMarks: true }
-    expect(ribbonCommandPressed('toggle-ai', EMPTY_FORMAT_STATE, view)).toBe(true)
+    const view = { ...VIEW, showMarks: true }
     expect(ribbonCommandPressed('show-marks', EMPTY_FORMAT_STATE, view)).toBe(true)
     expect(ribbonCommandPressed('styles-pane', EMPTY_FORMAT_STATE, view)).toBe(false)
   })

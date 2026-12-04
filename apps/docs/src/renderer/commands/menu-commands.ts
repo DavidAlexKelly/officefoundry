@@ -48,7 +48,7 @@ import {
   type StyleSetId,
 } from '@genoffice/docx-engine'
 import { WORDART_PRESETS } from '@genoffice/ui'
-import { runUiOps } from '../ai/ops'
+import { runUiOps } from '../doc-ops/ops'
 import {
   TEXTBOX_HEIGHT_EMU,
   TEXTBOX_WIDTH_EMU,
@@ -71,7 +71,6 @@ import type { HfAction } from '../components/ribbon-hf-tab'
 import type { ViewMode } from '../components/ribbon-tabs'
 import type { TableDialogKind } from '../components/TableDialogs'
 import { getActiveSubEditor } from '../editor/active-editor'
-import { wordRangeAtCaret } from '../editor/comments'
 import {
   applyGrammarSuggestion,
   grammarEditorOf,
@@ -214,7 +213,6 @@ export interface CommandHost {
   newFromTemplate(): void
   /** a .dotx copy of the document */
   saveAsTemplate(): void
-  nameWithAi(): void
   exportPdf(): void
   exportHtml(): void
   exportMarkdown(): void
@@ -224,7 +222,6 @@ export interface CommandHost {
   /** clamps to the supported zoom range */
   setZoom(pct: number): void
   zoomFit(mode: 'width' | 'page' | 'multi'): void
-  toggleAi(): void
   toggleDark(): void
   toggleMarks(): void
   toggleStylesPane(): void
@@ -259,14 +256,8 @@ export interface CommandHost {
   applyStyle(styleId: string): void
   /** the document's own heading style of that level on the body paragraph; 0 is its default paragraph style */
   applyHeadingLevel(level: 0 | 1 | 2 | 3): void
-  /** opens the AI panel and runs the instruction at once */
-  aiPreset(instruction: string): void
   /** Word's Spelling and Grammar dialog; with a grammar finding's id it opens at that finding and checks nothing anew */
   checkSpelling(grammarAt?: string): void
-  /** asks the AI for synonyms of the selected word or short phrase */
-  thesaurus(): void
-  /** has the AI translate the selection, or the whole document, into the translation language */
-  translate(scope: 'selection' | 'document'): void
   /** opens the file dialog for the mail merge recipient list */
   pickMergeDataSource(): void
   /** the merge fields show the current recipient's values, or their names again */
@@ -462,7 +453,6 @@ export interface CommandHost {
   insertBlankPage(): void
   newComment(): void
   wordCount(): void
-  aiProofread(): void
   toggleTableGridlines(): void
   tableSectionWidthPx: number
   /** tells the user the caret is not in a table */
@@ -545,13 +535,6 @@ export interface ViewHost {
   toggleFocus(): void
   /** collapses the ribbon to its tab row, or brings the band back */
   toggleRibbon(): void
-  /** opens the current document in another window */
-  newWindow(): void
-  arrangeAll(): void
-  /** the detached windows return to the tab strip */
-  mergeWindows(): void
-  /** the next or previous document window, round the end */
-  switchWindow(dir: 1 | -1): void
   /** takes the split off; nothing when the window is not split */
   closePane(): void
 }
@@ -1263,7 +1246,6 @@ export const MENU_COMMAND_HANDLERS: Record<ActionCommandId, Handler> = {
   'file-save-as-template': (host) => {
     if (host.hasDoc) host.saveAsTemplate()
   },
-  'name-with-ai': (host) => host.nameWithAi(),
   undo: (host) => {
     host.editor?.chain().focus().undo().run()
   },
@@ -1318,9 +1300,6 @@ export const MENU_COMMAND_HANDLERS: Record<ActionCommandId, Handler> = {
     if (note) host.editNote(note.kind, note.id)
     else host.noNotes()
   },
-  'new-window': (host) => host.view.newWindow(),
-  'view-arrange-all': viewing((view) => view.arrangeAll()),
-  'view-merge-windows': viewing((view) => view.mergeWindows()),
   'edit-header-footer': headerFooter((hf, payload) => {
     const kind = HF_KINDS.find((k) => k === payload)
     if (kind) hf.edit(kind)
@@ -1365,7 +1344,6 @@ export const MENU_COMMAND_HANDLERS: Record<ActionCommandId, Handler> = {
   'design-set-default': (host) => {
     if (host.hasDoc) host.setDesignAsDefault()
   },
-  'toggle-ai': (host) => host.toggleAi(),
   'toggle-dark': (host) => host.toggleDark(),
   // Word semantics: the menu opens the Insert Table dialog (custom rows/cols)
   'insert-table': (host) => {
@@ -1717,9 +1695,6 @@ export const MENU_COMMAND_HANDLERS: Record<ActionCommandId, Handler> = {
     const pos = goToPosition(editor.view, host.pageLayout(), 'section', payload === 'next' ? 1 : -1)
     if (pos !== null) jumpTo(editor.view, pos)
   },
-  'window-go': viewing((view, payload) => {
-    if (payload === 'next' || payload === 'prev') view.switchWindow(payload === 'next' ? 1 : -1)
-  }),
   'close-pane': viewing((view) => view.closePane()),
   'style-normal': (host) => {
     if (bodyTarget(host)) host.applyHeadingLevel(0)
@@ -1992,26 +1967,7 @@ export const MENU_COMMAND_HANDLERS: Record<ActionCommandId, Handler> = {
   'apply-style': (host, payload) => {
     if (payload && formatTarget(host)) host.applyStyle(payload)
   },
-  'ai-preset': (host, payload) => {
-    if (payload && host.hasDoc) host.aiPreset(payload)
-  },
-  'synonym-replace': (host, payload) => {
-    const target = formatTarget(host)
-    // a bare caret stands for the word it is in, as on Word's right-click menu
-    const range =
-      target && (target.state.selection.empty ? wordRangeAtCaret(target) : target.state.selection)
-    if (!payload || !target || !range) return
-    const { from, to } = range
-    // insertText carries the marks of the replaced range, so the word keeps its formatting
-    target
-      .chain()
-      .focus()
-      .command(({ tr }) => {
-        tr.insertText(payload, from, to)
-        return true
-      })
-      .run()
-  },
+
   // payload: the JSON of { id, text }
   'grammar-replace': (host, payload) => {
     if (!payload || !host.hasDoc || !host.editor) return
@@ -2205,18 +2161,6 @@ export const MENU_COMMAND_HANDLERS: Record<ActionCommandId, Handler> = {
     const at = Number(payload)
     if (payload && Number.isFinite(at)) host.editor?.commands.setTextSelection(at)
     host.checkSpelling()
-  },
-  'tools-thesaurus': (host) => {
-    if (host.hasDoc) host.thesaurus()
-  },
-  'tools-translate-selection': (host) => {
-    if (host.hasDoc) host.translate('selection')
-  },
-  'tools-translate-document': (host) => {
-    if (host.hasDoc) host.translate('document')
-  },
-  'tools-translation-language': (host) => {
-    if (host.hasDoc) host.openDialog('translationLanguage')
   },
   // the shortcuts are listed there; they cannot be reassigned yet
   'tools-customize-keyboard': (host) => host.openDialog('customizeKeyboard'),
@@ -2636,9 +2580,6 @@ export const MENU_COMMAND_HANDLERS: Record<ActionCommandId, Handler> = {
   },
   'table-gridlines': (host) => host.toggleTableGridlines(),
   'table-properties': tableDialog('properties'),
-  'ai-proofread': (host) => {
-    if (host.hasDoc) host.aiProofread()
-  },
   shortcuts: (host) => host.openDialog('shortcuts'),
 }
 

@@ -47,7 +47,6 @@ export const MENU_LAYOUT = [
       'save',
       'save-as',
       'save-as-template',
-      'name-with-ai',
       {
         submenu: 'menuExport',
         items: ['export-pdf', 'export-images', 'export-images-jpg', 'export-video'],
@@ -366,7 +365,7 @@ export const MENU_LAYOUT = [
   },
   {
     label: 'menuTools',
-    items: ['spelling', 'thesaurus', 'translate', 'proofing-language', 'autocorrect-options'],
+    items: ['spelling', 'thesaurus', 'proofing-language', 'autocorrect-options'],
   },
   {
     label: 'menuSlideShow',

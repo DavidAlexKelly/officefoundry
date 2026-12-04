@@ -31,6 +31,8 @@ mod shared_formulas;
 mod shared_strings;
 pub mod spreadsheetml;
 pub mod stream_patch;
+#[cfg(target_family = "wasm")]
+pub mod wasm_api;
 mod visuals;
 
 mod cell_images;

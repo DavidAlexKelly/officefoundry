@@ -13,7 +13,6 @@ import {
 import { menuCommandState, type MenuStateInput } from '../src/renderer/commands/menu-state'
 
 const BODY: MenuStateInput = {
-  aiSidebar: true,
   darkPage: false,
   hasDoc: true,
   editable: true,
@@ -50,7 +49,6 @@ const BODY: MenuStateInput = {
   hasTableOfAuthorities: true,
   hasLinks: true,
   hasMergeSource: true,
-  windowsDetached: true,
   labelSheet: true,
   canUndo: true,
   canRedo: true,
@@ -68,12 +66,11 @@ const disabled = (over: Partial<MenuStateInput>) =>
   new Set(state(over).disabled.filter((id) => !PLANNED.has(id)))
 
 describe('menu command state', () => {
-  it('checks the AI sidebar and dark page toggles from app state', () => {
+  it('checks the dark page toggle from app state', () => {
     const toggles = (over: Partial<MenuStateInput>) =>
-      state(over).checked.filter((id) => id.startsWith('toggle-a') || id === 'toggle-dark')
-    expect(toggles({})).toEqual(['toggle-ai'])
-    expect(toggles({ aiSidebar: false, darkPage: true })).toEqual(['toggle-dark'])
-    expect(toggles({ aiSidebar: false })).toEqual([])
+      state(over).checked.filter((id) => id === 'toggle-dark')
+    expect(toggles({ darkPage: true })).toEqual(['toggle-dark'])
+    expect(toggles({})).toEqual([])
   })
 
   it('checks the current layout and the panes that are showing in the View menu', () => {
@@ -174,8 +171,6 @@ describe('menu command state', () => {
       'insert-advanced-symbol',
       'insert-date-time',
       'insert-field-dialog',
-      'tools-thesaurus',
-      'tools-translate-selection',
     ])
     // what is selected can still be kept as AutoText
     expect(off.has('insert-autotext-new')).toBe(false)
@@ -215,8 +210,6 @@ describe('menu command state', () => {
       'insert-field-dialog',
       'insert-link',
       'insert-table',
-      'tools-thesaurus',
-      'tools-translate-selection',
     ])
     // Fit Text and a new AutoText entry take the cells' text, as in Word
     const cells = disabled({ inTable: true, cellsSelected: true })
@@ -246,13 +239,11 @@ describe('menu command state', () => {
         'file-new-from-template',
         'ink-tool',
         'new',
-        'new-window',
         'open',
         'open-path',
         'preferences',
         'shortcuts',
         'table-gridlines',
-        'toggle-ai',
         'toggle-dark',
         'tools-customize-keyboard',
         'view-ribbon',
@@ -271,14 +262,12 @@ describe('menu command state', () => {
       'format-equation-options',
       'view-header-footer',
       'insert-comment',
-      'ai-proofread',
       'align-center',
       'insert-image',
       'insert-page-break',
       'table-delete-rows',
       'table-properties',
       'table-formula',
-      'tools-translate-selection',
     ] as const)
       expect(off.has(id)).toBe(true)
     for (const id of [
@@ -287,8 +276,6 @@ describe('menu command state', () => {
       'find',
       // Replace opens the Find panel, which offers no replacing in a read-only document
       'replace',
-      // Thesaurus only reads the selection; Translate Selection would rewrite it
-      'tools-thesaurus',
       'word-count',
       'zoom-in',
       'table-select-row',
@@ -380,10 +367,10 @@ describe('menu command state', () => {
   it('keeps only real command ids from an IPC payload', () => {
     expect(
       toCommandMenuState({
-        checked: ['toggle-ai', 'no-such-command', 7, null, 'toString'],
+        checked: ['toggle-dark', 'no-such-command', 7, null, 'toString'],
         disabled: ['save', '__proto__'],
       }),
-    ).toEqual({ checked: ['toggle-ai'], disabled: ['save'] })
+    ).toEqual({ checked: ['toggle-dark'], disabled: ['save'] })
   })
 
   it('reads a malformed payload as nothing checked or disabled', () => {
@@ -404,7 +391,7 @@ describe('menu command state', () => {
     expect(disabled({ inEmptyParagraph: true }).has('format-drop-cap')).toBe(true)
   })
 
-  it('the commands of a recipient list, of a table to update and of a window to merge wait for one', () => {
+  it('the commands of a recipient list, and of a table to update wait for one', () => {
     const waits = {
       hasMergeSource: ['mailings-edit-recipients', 'mailings-rules', 'mailings-finish-merge'],
       hasIndex: ['update-index'],
@@ -412,7 +399,6 @@ describe('menu command state', () => {
       hasTableOfAuthorities: ['toa-update'],
       hasLinks: ['edit-links'],
       hasComments: ['show-comments'],
-      windowsDetached: ['view-merge-windows'],
     } as const
     for (const [input, ids] of Object.entries(waits))
       for (const id of ids) {

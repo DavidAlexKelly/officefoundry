@@ -151,10 +151,8 @@ import {
   setParaAttrs,
   BIG,
 } from './ribbon-tabs'
-import { ZoteroTab } from './ribbon-zotero-tab'
 import type { CommentsMode } from './comments-mode'
 import {
-  GensparkMark,
   IconAlignCenter,
   IconAlignJustify,
   IconAlignLeft,
@@ -241,8 +239,6 @@ interface RibbonProps {
   readOnlyRecommended?: boolean
   /** Mailings > Preview Results is on (its button shows pressed) */
   mergePreview?: boolean
-  /** a Docs window stands outside the tab strip: Merge All Windows has one to bring back */
-  windowsDetached?: boolean
   /** Quick-access area on the tab row's left (save/undo-redo/autosave), matching the WPS/Office QAT */
   quickActions?: React.ReactNode
   /** Right side of the tab row (file name, etc.) */
@@ -271,8 +267,6 @@ interface RibbonProps {
   onSave: () => void
   onSaveAs: () => void
   /** File ▸ Name with AI…: ask the model for a name and offer it in the dialog */
-  onNameWithAi: () => void
-  showAi: boolean
   section: SectionSettings | null
   onSection: (next: SectionSettings) => void
   /** Multi-section documents: index of the cursor's section (0-based); null for single-section */
@@ -308,9 +302,6 @@ interface RibbonProps {
   sources: SourceInfo[]
   /** the document's citation style; null when its sources name one the picker does not offer */
   citationStyle?: CitationStyleId | null
-  /** footnotes/endnotes hold Zotero citation fields the bridge cannot see yet */
-  zoteroNoteFields?: boolean
-  showZotero?: boolean
   onAddSource: (source: SourceInfo) => void
   zoom: number
   darkPage: boolean
@@ -394,8 +385,6 @@ const TABS = (
         'view',
       ]
 ) as readonly string[]
-// Word puts an add-in's tab after View; this one shows only where Zotero is around
-const ZOTERO_TAB = 'zotero'
 const TABLE_TABS = ['tableDesign', 'tableLayout'] as const
 
 /** OOXML ST_Border values the renderer draws distinctly; glyph labels keep the picker language-neutral */
@@ -588,7 +577,6 @@ const TAB_LABEL_KEYS: Record<string, StringKey> = {
   mailings: 'ribbonTabMailings',
   review: 'ribbonTabReview',
   view: 'ribbonTabView',
-  zotero: 'zoteroGroup',
   tableDesign: 'ribbonTabTableDesign',
   tableLayout: 'ribbonTabTableLayout',
   pictureFormat: 'ribbonTabPictureFormat',
@@ -672,7 +660,6 @@ function RibbonInner({
   onOpen,
   onSave,
   onSaveAs,
-  onNameWithAi,
   section,
   onSection,
   activeSection,
@@ -696,8 +683,6 @@ function RibbonInner({
   inkCount,
   sources,
   citationStyle,
-  zoteroNoteFields,
-  showZotero,
   onAddSource,
   zoom,
   darkPage,
@@ -749,7 +734,6 @@ function RibbonInner({
     expandFull: t('ribbonExpand'),
   })
   // The one-click AI actions need text to work on; grey them out on an empty document
-  const docEmpty = !hasDoc || fs.docEmpty
   const [tab, setTab] = useState<RibbonTab>('home')
   const [dropdown, setDropdown] = useState<string | null>(null)
   const [graphicFill, setGraphicFill] = useState<string | null>(null)
@@ -786,12 +770,6 @@ function RibbonInner({
   // Word's Lock aspect ratio is per picture: a newly selected picture starts locked
   const [lockAspect, setLockAspect] = useState(true)
   useEffect(() => setLockAspect(true), [fs.imageKey])
-
-  useEffect(() => {
-    if (showZotero) return
-    if (lastRegularTab.current === ZOTERO_TAB) lastRegularTab.current = 'home'
-    setTab((current) => (current === ZOTERO_TAB ? 'home' : current))
-  }, [showZotero])
 
   // a request for the Draw tab that has not shown yet: a pen turned on with it stays on
   const drawTabPending = useRef(false)
@@ -842,7 +820,6 @@ function RibbonInner({
   // read-only (Restrict Editing / Read Mode): every edit command is fenced here,
   // button disabled states are only the visual layer on top
   const canEdit = hasDoc && fs.editable
-  const aiEntry = useRibbonCommand('toggle-ai')
   const stylesPane = useRibbonCommand('styles-pane')
   const runCommand = useRunCommand()
   const docMode = docModeOf(readMode, trackChanges)
@@ -1946,16 +1923,6 @@ function RibbonInner({
                 >
                   {t('ribbonSaveAs')} <span className="file-menu-key">Ctrl+Shift+S</span>
                 </button>
-                <button
-                  className="qa-name-with-ai"
-                  disabled={!hasDoc}
-                  onClick={() => {
-                    setDropdown(null)
-                    onNameWithAi()
-                  }}
-                >
-                  {t('ribbonNameWithAi')}
-                </button>
                 <RbMenuCommand cmd="print" onRun={() => setDropdown(null)}>
                   {t('appPrintTitle')} <span className="file-menu-key">Ctrl+P</span>
                 </RbMenuCommand>
@@ -1966,23 +1933,21 @@ function RibbonInner({
           </div>
         )}
         {quickActions}
-        {[...TABS, ...(showZotero ? [ZOTERO_TAB] : [])]
-          .filter((tabName) => tabName !== 'file')
-          .map((tabName) => (
-            <button
-              key={tabName}
-              className={`ribbon-tab ${collapse.tabClass(tab === tabName)}`}
-              data-tip={collapse.tabTip(tab === tabName)}
-              onClick={() => {
-                collapse.onTabPress(tab === tabName)
-                lastRegularTab.current = tabName
-                setTab(tabName)
-                setDropdown(null)
-              }}
-            >
-              {t(TAB_LABEL_KEYS[tabName])}
-            </button>
-          ))}
+        {TABS.filter((tabName) => tabName !== 'file').map((tabName) => (
+          <button
+            key={tabName}
+            className={`ribbon-tab ${collapse.tabClass(tab === tabName)}`}
+            data-tip={collapse.tabTip(tab === tabName)}
+            onClick={() => {
+              collapse.onTabPress(tab === tabName)
+              lastRegularTab.current = tabName
+              setTab(tabName)
+              setDropdown(null)
+            }}
+          >
+            {t(TAB_LABEL_KEYS[tabName])}
+          </button>
+        ))}
         {/* contextual tabs render as plain tabs appended to the row, like current Word */}
         {inTable &&
           TABLE_TABS.map((tableTab) => (
@@ -3067,148 +3032,6 @@ function RibbonInner({
           </div>
         ) : tab === 'home' ? (
           <>
-            {/* ---- Genspark AI (first slot: entry + one-click AI actions) ---- */}
-            <div className="ribbon-group" data-tight="1000">
-              <div className="ribbon-group-items">
-                <button
-                  className={`rb-big ai-entry ${aiEntry.pressed ? 'active' : ''}`}
-                  data-tip={t(aiEntry.control.tip)}
-                  onClick={aiEntry.run}
-                >
-                  <span className="rb-big-icon">
-                    <GensparkMark size={26} />
-                  </span>
-                  <span>Genspark AI</span>
-                </button>
-                <button
-                  className="rb-big ai-entry"
-                  disabled={docEmpty}
-                  data-tip={t('aiSummarizeBtn')}
-                  onClick={() => runCommand('ai-preset', t('aiSummarizePrompt'))}
-                >
-                  <span className="rb-big-icon">
-                    <span className="ai-feature-icon" aria-hidden="true">
-                      <svg
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.5"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      >
-                        <path
-                          d="M13.875 21H12H6.5C5.39543 21 4.5 20.1046 4.5 19V5C4.5 3.89543 5.39543 3 6.5 3H17.5C18.6046 3 19.5 3.89543 19.5 5V9V12V13"
-                          strokeLinecap="round"
-                        />
-                        <path d="M8.00001 7H16" strokeLinecap="round" />
-                        <path d="M8.00007 10.2032H14.0001" strokeLinecap="round" />
-                        <path d="M8.00007 13.4062H12.0001" strokeLinecap="round" />
-                        <path
-                          d="M17 14L17.2579 14.697C17.5961 15.611 17.7652 16.068 18.0986 16.4014C18.432 16.7348 18.889 16.9039 19.803 17.2421L20.5 17.5L19.803 17.7579C18.889 18.0961 18.432 18.2652 18.0986 18.5986C17.7652 18.932 17.5961 19.389 17.2579 20.303L17 21L16.7421 20.303C16.4039 19.389 16.2348 18.932 15.9014 18.5986C15.568 18.2652 15.111 18.0961 14.197 17.7579L13.5 17.5L14.197 17.2421C15.111 16.9039 15.568 16.7348 15.9014 16.4014C16.2348 16.068 16.4039 15.611 16.7421 14.697L17 14Z"
-                          strokeLinejoin="round"
-                        />
-                      </svg>
-                    </span>
-                  </span>
-                  <span>{t('aiSummarizeBtn')}</span>
-                </button>
-                <button
-                  className="rb-big ai-entry"
-                  disabled={docEmpty}
-                  data-tip={t('aiPolishBtn')}
-                  onClick={() =>
-                    runCommand(
-                      'ai-preset',
-                      t(
-                        editor.state.selection.empty ? 'aiPolishPrompt' : 'aiPolishSelectionPrompt',
-                      ),
-                    )
-                  }
-                >
-                  <span className="rb-big-icon">
-                    <span className="ai-feature-icon" aria-hidden="true">
-                      <svg
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.5"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      >
-                        <path
-                          d="M5.00012 20.7481L8.80319 20.7482L21.7482 7.80317L17.945 4L5 16.945L5.00012 20.7481Z"
-                          strokeLinejoin="round"
-                        />
-                        <path d="M15.1406 6.80469L18.9438 10.6079" />
-                        <path
-                          d="M8 3L8.22106 3.59745C8.51094 4.38087 8.65589 4.77259 8.94166 5.05833C9.22743 5.34409 9.61914 5.48903 10.4026 5.77893L11 6L10.4026 6.22107C9.61914 6.51097 9.22743 6.65592 8.94166 6.94167C8.65589 7.22741 8.51094 7.61913 8.22106 8.40255L8 9L7.77894 8.40255C7.48906 7.61913 7.34411 7.22741 7.05834 6.94167C6.77257 6.65592 6.38086 6.51097 5.59743 6.22107L5 6L5.59743 5.77893C6.38086 5.48903 6.77257 5.34409 7.05834 5.05833C7.34411 4.77259 7.48906 4.38087 7.77894 3.59745L8 3Z"
-                          strokeLinejoin="round"
-                        />
-                      </svg>
-                    </span>
-                  </span>
-                  <span>{t('aiPolishBtn')}</span>
-                </button>
-                <button
-                  className="rb-big ai-entry"
-                  disabled={docEmpty}
-                  data-tip={t('aiTidyBtn')}
-                  onClick={() => runCommand('ai-preset', t('aiTidyPrompt'))}
-                >
-                  <span className="rb-big-icon">
-                    <span className="ai-feature-icon" aria-hidden="true">
-                      <svg
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.5"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      >
-                        <path d="M4 5H20" strokeLinecap="round" />
-                        <path d="M4 9H16" strokeLinecap="round" />
-                        <path d="M4 13H11" strokeLinecap="round" />
-                        <path d="M4 17H10" strokeLinecap="round" />
-                        <path
-                          d="M17 14L17.2579 14.697C17.5961 15.611 17.7652 16.068 18.0986 16.4014C18.432 16.7348 18.889 16.9039 19.803 17.2421L20.5 17.5L19.803 17.7579C18.889 18.0961 18.432 18.2652 18.0986 18.5986C17.7652 18.932 17.5961 19.389 17.2579 20.303L17 21L16.7421 20.303C16.4039 19.389 16.2348 18.932 15.9014 18.5986C15.568 18.2652 15.111 18.0961 14.197 17.7579L13.5 17.5L14.197 17.2421C15.111 16.9039 15.568 16.7348 15.9014 16.4014C16.2348 16.068 16.4039 15.611 16.7421 14.697L17 14Z"
-                          strokeLinejoin="round"
-                        />
-                      </svg>
-                    </span>
-                  </span>
-                  <span>{t('aiTidyBtn')}</span>
-                </button>
-                <button
-                  className="rb-big ai-entry"
-                  disabled={docEmpty}
-                  data-tip={t('aiMindMapBtn')}
-                  onClick={() => runCommand('ai-preset', t('aiMindMapPrompt'))}
-                >
-                  <span className="rb-big-icon">
-                    <span className="ai-feature-icon" aria-hidden="true">
-                      <svg
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.5"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      >
-                        <rect x="2.5" y="9.5" width="6" height="5" rx="1.5" />
-                        <rect x="15.5" y="4" width="6" height="5" rx="1.5" />
-                        <rect x="15.5" y="15" width="6" height="5" rx="1.5" />
-                        <path d="M8.5 12h3.5M12 12V6.5h3.5M12 12v5.5h3.5" />
-                      </svg>
-                    </span>
-                  </span>
-                  <span>{t('aiMindMapBtn')}</span>
-                </button>
-              </div>
-              <div className="ribbon-group-label">Genspark AI</div>
-            </div>
-
-            <div className="ribbon-sep" />
-
             <div className="ribbon-group" data-tight="1000">
               <div className="ribbon-group-items">
                 <div className="rb-split-wrap">
@@ -4155,12 +3978,6 @@ function RibbonInner({
             citationStyle={citationStyle ?? null}
             onAddSource={onAddSource}
           />
-        ) : tab === ZOTERO_TAB ? (
-          <ZoteroTab
-            hasDoc={canEdit}
-            setDropdown={setDropdown}
-            zoteroNoteFields={zoteroNoteFields}
-          />
         ) : tab === 'mailings' ? (
           <MailingsTab
             hasDoc={canEdit}
@@ -4178,7 +3995,6 @@ function RibbonInner({
             hasDoc={hasDoc}
             dropdown={dropdown}
             setDropdown={setDropdown}
-            onAiPreset={(text) => runCommand('ai-preset', text)}
             commentCount={commentCount}
             openCommentCount={openCommentCount}
             resolvedCommentCount={resolvedCommentCount}
@@ -4223,14 +4039,12 @@ function RibbonWithCommands(props: RibbonProps) {
   const {
     hasDoc,
     formatState,
-    showAi,
     showMarks,
     showStylesPane,
     readOnlyRecommended,
     mergePreview,
     commentCount,
     mergeSource,
-    windowsDetached,
     onCommand,
   } = props
   const hasComments = commentCount > 0
@@ -4240,28 +4054,24 @@ function RibbonWithCommands(props: RibbonProps) {
       hasDoc,
       format: formatState,
       view: {
-        showAi,
         showMarks,
         showStylesPane: !!showStylesPane,
         readOnlyRecommended: !!readOnlyRecommended,
         mergePreview: !!mergePreview,
         hasComments,
         hasMergeSource,
-        windowsDetached: !!windowsDetached,
       },
       run: onCommand,
     }),
     [
       hasDoc,
       formatState,
-      showAi,
       showMarks,
       showStylesPane,
       readOnlyRecommended,
       mergePreview,
       hasComments,
       hasMergeSource,
-      windowsDetached,
       onCommand,
     ],
   )

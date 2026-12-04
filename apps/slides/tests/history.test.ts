@@ -19,7 +19,7 @@ import {
   takeSnapshot,
 } from '../src/main/session-state'
 
-vi.mock('electron', () => ({
+vi.mock('../src/browser/electron', () => ({
   BrowserWindow: { getFocusedWindow: () => null },
 }))
 vi.mock('../src/main/fonts', () => ({

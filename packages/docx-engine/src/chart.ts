@@ -1,4 +1,5 @@
 import JSZip from 'jszip'
+import { assertZipInflatesWithinLimits } from '@genoffice/zip-gate'
 import { chartWorkbookParts, colLetter } from '@genoffice/pptx-engine/chart-workbook'
 import type {
   ChartAxis,
@@ -1154,6 +1155,8 @@ export async function patchChartWorkbookXlsxBase64(
     const bytes = new Uint8Array(binaryStr.length)
     for (let i = 0; i < binaryStr.length; i++) bytes[i] = binaryStr.charCodeAt(i)
 
+    // the embedded workbook comes from the document: bound what it inflates to
+    await assertZipInflatesWithinLimits(bytes)
     const zip = await JSZip.loadAsync(bytes)
     const sheetFile = zip.file('xl/worksheets/sheet1.xml')
     if (!sheetFile) return null

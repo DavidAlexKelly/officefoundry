@@ -9,7 +9,6 @@ export interface RibbonControl {
 }
 
 const RIBBON_CONTROLS = {
-  'toggle-ai': { tip: 'aiOpenAssistant' },
   bold: { tip: 'ribbonBoldTip' },
   italic: { tip: 'ribbonItalicTip' },
   underline: { tip: 'ribbonUnderlineTip' },
@@ -46,13 +45,10 @@ const RIBBON_CONTROLS = {
   'insert-icons': { tip: 'ribbonIcons', caption: 'ribbonIcons' },
   'insert-date-time': { tip: 'ribbonDateTime', caption: 'ribbonDateTime' },
   'insert-number': { tip: 'ribbonNumber', caption: 'ribbonNumber' },
-  'tools-thesaurus': { tip: 'ribbonThesaurus', caption: 'ribbonThesaurus' },
   'word-count': { tip: 'ribbonWordCount', caption: 'ribbonWordCount' },
   'tools-language': { tip: 'ribbonProofingLanguage', caption: 'ribbonProofingLanguage' },
   'file-always-read-only': { tip: 'ribbonAlwaysReadOnly', caption: 'ribbonAlwaysReadOnly' },
   'view-focus': { tip: 'ribbonFocus', caption: 'ribbonFocus' },
-  'view-arrange-all': { tip: 'ribbonArrangeAll', caption: 'ribbonArrangeAll' },
-  'view-merge-windows': { tip: 'ribbonMergeAllWindows', caption: 'ribbonMergeAllWindows' },
   'design-set-default': { tip: 'ribbonSetAsDefault', caption: 'ribbonSetAsDefault' },
   'format-text-direction': { tip: 'ribbonTextDirection', caption: 'ribbonTextDirection' },
   'layout-line-numbers': { tip: 'ribbonLineNumbers', caption: 'ribbonLineNumbers' },
@@ -113,14 +109,12 @@ export const ribbonControl = (id: RibbonCommandId): RibbonControl => RIBBON_CONT
 
 /** the app state, beside the selection's formatting, that a ribbon control shows as pressed or greyed */
 export interface RibbonViewState {
-  showAi: boolean
   showMarks: boolean
   showStylesPane: boolean
   readOnlyRecommended: boolean
   mergePreview: boolean
   hasComments: boolean
   hasMergeSource: boolean
-  windowsDetached: boolean
 }
 
 export function ribbonCommandPressed(
@@ -129,8 +123,6 @@ export function ribbonCommandPressed(
   view: RibbonViewState,
 ): boolean {
   switch (id) {
-    case 'toggle-ai':
-      return view.showAi
     case 'show-marks':
       return view.showMarks
     case 'styles-pane':

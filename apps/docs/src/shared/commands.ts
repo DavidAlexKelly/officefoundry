@@ -22,7 +22,6 @@ export const COMMANDS = {
   'open-path': {},
   save: { menuKey: 'menuSave', accelerator: 'CmdOrCtrl+S' },
   'save-as': { menuKey: 'menuSaveAs', accelerator: 'Shift+CmdOrCtrl+S' },
-  'name-with-ai': {},
   undo: { menuKey: 'menuUndo', accelerator: 'CmdOrCtrl+Z' },
   redo: { menuKey: 'menuRedo', accelerator: 'Shift+CmdOrCtrl+Z' },
   // the menu shows it as Redo, Repeat or Can't Repeat, by what it would do
@@ -71,8 +70,6 @@ export const COMMANDS = {
   'toggle-grid': { menuKey: 'menuGridlines', toggle: true },
   'toggle-navigation': { menuKey: 'menuNavigation', toggle: true },
   'split-view': { menuKey: 'menuSplit', toggle: true },
-  'new-window': {},
-  'toggle-ai': { menuKey: 'menuAiSidebar', toggle: true },
   'toggle-dark': { menuKey: 'menuDarkMode', toggle: true },
   'insert-table': { menuKey: 'menuInsertTable' },
   'insert-image': { menuKey: 'menuInsertImage' },
@@ -161,11 +158,7 @@ export const COMMANDS = {
   'compare-documents': { menuKey: 'menuCompareDocuments' },
   'protect-document': { menuKey: 'menuProtectDocument' },
   'tools-reset-ignored': { menuKey: 'menuResetIgnoredWords' },
-  'tools-thesaurus': { menuKey: 'menuThesaurus', accelerator: { mac: 'Ctrl+Alt+Cmd+R' } },
   'tools-hyphenation': { menuKey: 'menuHyphenation' },
-  'tools-translate-selection': { menuKey: 'menuTranslateSelection' },
-  'tools-translate-document': { menuKey: 'menuTranslateDocument' },
-  'tools-translation-language': { menuKey: 'menuSetTranslationLanguage' },
   'tools-language': { menuKey: 'menuLanguage' },
   'tools-combine-documents': { menuKey: 'menuCombineDocuments' },
   'tools-envelopes': { menuKey: 'menuEnvelopes' },
@@ -216,9 +209,7 @@ export const COMMANDS = {
   'paragraph-borders': {},
   // on Word's other ribbon tabs and not built yet
   'insert-number': {},
-  'view-arrange-all': { menuKey: 'menuArrangeAll' },
   // no Word counterpart: Word has no tab strip to return windows to
-  'view-merge-windows': { menuKey: 'menuMergeAllWindows' },
   'design-paragraph-spacing': {},
   'design-custom-paragraph-spacing': {},
   'design-set-default': {},
@@ -271,8 +262,6 @@ export const COMMANDS = {
   'list-style-delete': {},
   'list-dialog': {},
   'apply-style': {},
-  'ai-preset': {},
-  'synonym-replace': {},
   'grammar-replace': {},
   'grammar-ignore': {},
   'grammar-dialog': {},
@@ -350,7 +339,6 @@ export const COMMANDS = {
   // keys only, as in Word: Browse Next / Previous, sections, windows, the split pane, Outline levels, field braces
   browse: {},
   'section-go': {},
-  'window-go': {},
   'close-pane': {},
   'outline-show': {},
   'field-insert-chars': {},
@@ -417,7 +405,6 @@ export const COMMANDS = {
   'table-style': {},
   'table-look': {},
   'table-preset': {},
-  'ai-proofread': { menuKey: 'menuAiProofread' },
   shortcuts: { menuKey: 'menuShortcuts', accelerator: 'CmdOrCtrl+/' },
 } as const satisfies Record<string, CommandDef>
 

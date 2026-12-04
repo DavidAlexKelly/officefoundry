@@ -14,7 +14,7 @@ import { closeHistory } from '@tiptap/pm/history'
 import type { Mark, Node as PmNode, Schema } from '@tiptap/pm/model'
 import type { Transaction } from '@tiptap/pm/state'
 import { TableMap } from '@tiptap/pm/tables'
-import { columnWidthsPx, pctOf, reflowColumns } from '../ai/table-ops'
+import { columnWidthsPx, pctOf, reflowColumns } from '../doc-ops/table-ops'
 import {
   alignTexts,
   diffText,

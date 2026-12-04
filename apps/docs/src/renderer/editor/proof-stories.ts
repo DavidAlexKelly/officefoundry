@@ -1,6 +1,6 @@
 import type { Editor } from '@tiptap/core'
 import type { Node as PmNode } from '@tiptap/pm/model'
-import type { GrammarFinding } from '../ai/grammar'
+import type { GrammarFinding } from '../doc-ops/grammar'
 import { nextMisspelling, spellWords, type SpellWord } from './spell-walk'
 
 /** a part of the document with text of its own: the body, a header or footer, a text box */

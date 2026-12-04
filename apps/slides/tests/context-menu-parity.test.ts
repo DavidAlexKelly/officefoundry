@@ -325,8 +325,6 @@ describe('shape context menu (PowerPoint order)', () => {
       '|',
       t('appCtxSaveAsPicture'),
       '|',
-      t('appCtxTranslate'),
-      '|',
       t('appCtxViewAltText'),
       t('appCtxSetDefaultShape'),
       t('appCtxSizePosition'),
@@ -673,7 +671,7 @@ describe('shape context menu (PowerPoint order)', () => {
     expect(run).toHaveBeenLastCalledWith('font-dialog')
   })
 
-  it("a selected table has PowerPoint's rows in its order: save and translate ahead of the arrange block", () => {
+  it("a selected table has PowerPoint's rows in its order: save ahead of the arrange block", () => {
     const run = vi.fn()
     const ctx = makeCtx({
       ctxMenu: { kind: 'element', x: 0, y: 0, targetId: 't1' },
@@ -690,8 +688,6 @@ describe('shape context menu (PowerPoint order)', () => {
       '|',
       t('appCtxSaveAsPicture'),
       '|',
-      t('appCtxTranslate'),
-      '|',
       t('appCtxBringToFront'),
       t('appCtxSendToBack'),
       t('appCtxLock'),
@@ -703,8 +699,6 @@ describe('shape context menu (PowerPoint order)', () => {
     ])
     for (const absent of ['appCtxSizePosition', 'appCtxHyperlink', 'appCtxGroup'] as const)
       expect(find(items, t(absent))).toBeUndefined()
-    find(items, t('appCtxTranslate'))!.onClick!()
-    expect(run).toHaveBeenLastCalledWith('translate')
     expect(find(items, t('appCtxBringToFront'))!.sub!.map((i) => i?.label)).toEqual([
       t('appCtxBringToFront'),
       t('appCtxBringForward'),

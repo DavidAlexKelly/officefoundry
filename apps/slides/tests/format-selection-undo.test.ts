@@ -3,7 +3,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const handlers = new Map<string, (...args: never[]) => unknown>()
 
-vi.mock('electron', () => ({
+vi.mock('../src/browser/electron', () => ({
   app: {
     getPath: () => tmpdir(),
     getName: () => 'slides-test',

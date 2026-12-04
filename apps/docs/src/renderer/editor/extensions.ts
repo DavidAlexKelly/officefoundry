@@ -39,6 +39,7 @@ import { Gapcursor, UndoRedo } from '@tiptap/extensions'
 import { DOMSerializer } from '@tiptap/pm/model'
 import { underlineDecls } from './run-typography'
 import type { DOMOutputSpec, Mark as PmMark, Node as PmNode } from '@tiptap/pm/model'
+import { listItemRefsOf } from './list-item-refs'
 import {
   AllSelection,
   NodeSelection,
@@ -2775,39 +2776,7 @@ export const RuleOverlayExtension = Extension.create({
   },
 })
 
-/** the numbered paragraphs of the document in order, as the list counters take them */
-export function listItemRefsOf(doc: PmNode): {
-  refs: ListItemRef[]
-  nodes: Array<{ pos: number; node: PmNode }>
-} {
-  const refs: ListItemRef[] = []
-  const nodes: Array<{ pos: number; node: PmNode }> = []
-  doc.descendants((node, pos) => {
-    if (node.type.name === 'docListItem') {
-      const deleted =
-        !!node.attrs.paraMarkDel ||
-        (node.attrs.blockRevision as { kind?: string } | null)?.kind === 'del'
-      refs.push({
-        numId: (node.attrs.numId as string | null) ?? null,
-        ilvl: Number(node.attrs.ilvl) || 0,
-        ...(deleted ? { deleted: true } : {}),
-      })
-      nodes.push({ pos, node })
-      return false
-    }
-    // numbered anchor paragraph of a textbox block: Word keeps it in the
-    // sequence, and its stray line shows the marker
-    const strayList =
-      node.type.name === 'docProtected' ? (node.attrs.strayList as ListItemRef | null) : null
-    if (strayList) {
-      refs.push({ numId: strayList.numId, ilvl: strayList.ilvl })
-      nodes.push({ pos, node })
-      return false
-    }
-    return true
-  })
-  return { refs, nodes }
-}
+export { listItemRefsOf } from './list-item-refs'
 
 export const ListNumberingExtension = Extension.create<object, ListNumberingStorage>({
   name: 'listNumbering',

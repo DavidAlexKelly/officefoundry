@@ -4,7 +4,6 @@ import { scriptFontHtml } from './editor/script-fonts'
 import { storyEscLeavesView } from './editor/story-view'
 import { loadStoryFace, saveStoryFace, storyFaceRule } from './story-font'
 import { StoryFontPicker } from './components/StoryFontPicker'
-import { carryDocSeen } from './ai/tools'
 import {
   DOC_CSS_COMMITTED_EVENT,
   WRAP_WIDTHS_COMMITTED_EVENT,
@@ -46,7 +45,6 @@ import {
 import type { CSSProperties, MouseEvent as ReactMouseEvent, SetStateAction } from 'react'
 import { EditorContent, useEditor } from '@tiptap/react'
 import type { Editor } from '@tiptap/core'
-import { handleDocsControl, type ControlRequest } from './control'
 import {
   DOMParser as PmDOMParser,
   type Mark as PmMark,
@@ -55,16 +53,8 @@ import {
 } from '@tiptap/pm/model'
 import { NodeSelection, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { CellSelection } from '@tiptap/pm/tables'
-import {
-  Dropdown,
-  ImageViewer,
-  aiPanelInitiallyOpen,
-  rememberAiPanelOpen,
-  createZoomWheelClassifier,
-  useAutoSavePref,
-  useAiSidebarEnabled,
-} from '@genoffice/ui'
-import { commentAnchors, commentIdsAt, wordRangeAtCaret } from './editor/comments'
+import { Dropdown, ImageViewer, createZoomWheelClassifier, useAutoSavePref } from '@genoffice/ui'
+import { commentAnchors, commentIdsAt } from './editor/comments'
 import { isCommandLetter } from './command-letter'
 import {
   PAGE_FIELD_INSTR,
@@ -110,8 +100,6 @@ import {
 } from './editor/paste-options'
 import { PasteOptionsChip } from './components/PasteOptionsChip'
 import {
-  BLANK_BULLET_NUM_ID,
-  BLANK_ORDERED_NUM_ID,
   DEFAULT_SECTION,
   applyPageNumType,
   customLevelFromNumberingLevel,
@@ -130,7 +118,6 @@ import {
   type PropertyChanges,
   type WriteProtection,
   mergeFieldName,
-  nextNoteId,
   placeholderText,
   type HeaderFooter,
   type HfPictureEdit,
@@ -144,7 +131,6 @@ import {
   type SectionSettings,
   type CitationStyleId,
   type SourceInfo,
-  pendingHeadingLevel,
   pictureWatermarkPreviewImage,
   textWatermarkPreviewImage,
   previewFontSettings,
@@ -174,29 +160,18 @@ import {
   type KinsokuCustom,
   type DrawingGrid,
 } from '@genoffice/docx-engine'
-import type {
-  AiDocContent,
-  AiSettings,
-  MergeDataSource,
-  MergeOutputMode,
-  OpenDocxResult,
-} from '../shared/ipc'
-import { AI_PROVIDERS } from '../shared/ipc'
+import type { MergeDataSource, MergeOutputMode, OpenDocxResult } from '../shared/ipc'
 import {
   buildMailMergeFiles,
   type MailMergeRequest,
   type MailMergeResponse,
 } from './mail-merge/output'
-import { ZoteroDocumentController } from './zotero/controller'
-import { AiPanel, aiRevisionAuthor } from './ai/AiPanel'
-import type { AiCommentsAccess, AiDocExtras, AiHeaderFooterAccess } from './ai/tools'
-import type { AiStyleInfo } from './ai/style-ops'
 import {
   applyResolvedPageSetup,
   describeSection,
   mergePendingPgNum,
-  type AiPageSetupAccess,
-} from './ai/page-setup'
+  type AiPageSetupAccess as PageSetupAccess,
+} from './doc-ops/page-setup'
 import {
   breakStandsBetweenFileBlocks,
   dropRemovedPendingSections,
@@ -204,14 +179,9 @@ import {
   pendingSectionAt,
   rewritePendingSectPrs,
   sectionIndexAtBlock,
-} from './ai/pending-sections'
-import {
-  noteBlockSections,
-  protectedNoteMarkBlock,
-  renumber,
-  type AiNotesAccess,
-} from './ai/note-ops'
-import { applyHfText, hfBlankPara, hfEditText } from './editor/hf-text'
+} from './doc-ops/pending-sections'
+import { noteBlockSections, renumber } from './doc-ops/note-ops'
+import { hfBlankPara } from './editor/hf-text'
 import {
   insertHfField,
   liveHfFieldOf,
@@ -244,9 +214,6 @@ import { hfVariantHeightsPx, sectionHfHeights } from './hf-heights'
 import { makeGapNotesEl, measureNoteHeightDom, noteRowMetrics } from './editor/note-dom'
 import { noteAreaPx, noteColumnLayout, noteColumnWidth, noteLines } from './note-columns'
 import type { NoteColumnsStats } from './pagination-note-columns'
-import { AiAskPopover } from './components/AiAskPopover'
-import { EDIT_QUEUE_MAX, selectionForAnchor, type DocsEditQueueItem } from './ai/edit-queue'
-import { addQueueAnchor, clearQueueAnchors, removeQueueAnchors } from './editor/ai-queue-anchors'
 import {
   asianCharCount,
   countWords,
@@ -564,7 +531,6 @@ import { LanguageDialog } from './components/LanguageDialog'
 import { mergePreviewPrompts, setMergePreview } from './editor/merge-preview'
 import { DEFAULT_CITATION_STYLE, nextFieldId } from './editor/source-citations'
 import { closeFieldCodes, isFieldCodeOpen } from './editor/field-chars'
-import { neighbourWindow } from './window-order'
 import { StyleArea } from './components/StyleArea'
 import { useStyleAreaTwips } from './use-measurement'
 import type { MergePrompt } from './mail-merge/template'
@@ -703,9 +669,7 @@ import {
   findRecipient,
   type RecipientQuery,
 } from './mail-merge/recipients'
-import { ribbonLangKey } from './components/translate-langs'
 import { setTranslationLanguage, translationLanguage } from './translate-lang'
-import { redactTextBetween, type RedactableNode } from './ai/redact-view'
 import { parseTabStops, tabStopsAttr } from './components/tab-stops'
 import { MailMergePanel } from './components/MailMergePanel'
 import { MERGE_RANGE_ALL, type MergeRange } from './mail-merge/range'
@@ -774,7 +738,6 @@ import {
 import { ToastHost } from './components/toast'
 import {
   imageSizeOf,
-  AI_REWRITE_ACK_KEY,
   ChartInsertModal,
   LinkInsertModal,
   TableInsertModal,
@@ -799,7 +762,6 @@ import {
   ParagraphDialog,
   type ContextMenuState,
 } from './components/ContextMenu'
-import { RedactDialog } from './editor/RedactDialog'
 import {
   CellMarginsDialog,
   DeleteCellsDialog,
@@ -1006,7 +968,6 @@ import {
   type PendingNumbering,
 } from './doc-state'
 import {
-  applyAiDocContent as applyAiDocContentImpl,
   buildDocBytes as buildDocBytesImpl,
   currentDocGeneration,
   exportPdf as exportPdfImpl,
@@ -1018,7 +979,6 @@ import {
   newFile as newFileImpl,
   printDoc as printDocImpl,
   save as saveImpl,
-  suggestedSaveAsName,
   writeRecoveryCopy as writeRecoveryCopyImpl,
   type FileActionContext,
   type PendingPdfExport,
@@ -1059,8 +1019,6 @@ const WORD_COUNT_THROTTLE_MS = 400
 const WORD_COUNT_SLOW_WALK_MS = 25
 const WORD_COUNT_SLOW_INTERVAL_MS = 2000
 /** consecutive follow-up passes a pass may schedule for itself */
-import { runHeadlessDocumentExport } from './headless-export'
-import { installMcpBridge } from './mcp-bridge'
 import {
   clampDocsZoom,
   DOCS_ZOOM_MAX,
@@ -1091,7 +1049,6 @@ import {
 } from './numbering-actions'
 import {
   addInk as addInkImpl,
-  addCommentAt as addCommentAtImpl,
   cancelNewComment as cancelNewCommentImpl,
   clearInks as clearInksImpl,
   commentThreadAtCaret as commentThreadAtCaretImpl,
@@ -1275,16 +1232,6 @@ function blockNoteScanRuns(b: Block): NonNullable<Block['runs']> {
   return out
 }
 
-const DEFAULT_SETTINGS: AiSettings = {
-  provider: 'anthropic',
-  providers: Object.fromEntries(
-    AI_PROVIDERS.map((p) => [
-      p.id,
-      { apiKey: '', model: p.defaultModel, baseUrl: p.needsBaseUrl ? '' : undefined },
-    ]),
-  ) as AiSettings['providers'],
-}
-
 /** heading level after a define_style patch: null outlineLevel drops heading status, a number sets it, absent keeps the current */
 /** An encrypted file is not a document yet: the replace guard waits until the
  *  password prompt has decrypted one (submitDocPwd), so a cancelled or wrong
@@ -1358,9 +1305,7 @@ export function App() {
   /** a phased open is still streaming the document tail: editor stays read-only */
   const [docLoading, setDocLoading] = useState(false)
   /** true until the pending-open / new-blank boot checks settle; the start screen stays hidden meanwhile */
-  const bootPendingRef = useRef<Promise<[OpenDocxResult, boolean, AiDocContent | null]> | null>(
-    null,
-  )
+  const bootPendingRef = useRef<Promise<[OpenDocxResult, boolean]> | null>(null)
   const bootHandledRef = useRef(false)
   /** password prompt for an ECMA-376 encrypted docx; submit retries via openDocxDecrypt */
   const [docPwdPrompt, setDocPwdPrompt] = useState<{
@@ -1380,19 +1325,11 @@ export function App() {
     errorKey: '' | 'appDocPwdWrong'
   } | null>(null)
   const [_recent, setRecent] = useState<string[]>([])
-  const [settings, setSettings] = useState<AiSettings>(DEFAULT_SETTINGS)
-  const [showAi, setShowAi] = useState(() => aiPanelInitiallyOpen('aidocs.showAi'))
-  // Settings › "show the AI sidebar" off hides the panel and its rail the way Word
-  // treats the Copilot pane: an explicit Ask-AI action (ribbon, context menu,
-  // shortcut, preset) still opens the panel for this document, and closing it
-  // returns to hidden. The dock stays mounted either way, so panel state and
-  // in-flight runs survive; the hook closes it when the switch itself goes off.
-  const aiSidebarEnabled = useAiSidebarEnabled(setShowAi)
   const [spellcheck, setSpellcheck] = useState(spellcheckEnabled)
   const [largeDocSpellOff, setLargeDocSpellOff] = useState(false)
   const spellcheckActive = spellcheck && !largeDocSpellOff
-  /** Increments on every open/new document: AiPanel remounts by key to reset the conversation and history (save path changes don't bump it, so the session continues) */
-  const [aiPanelKey, setAiPanelKey] = useState(0)
+  /** Increments on every open/new document: per-document state (ignored grammar) resets by it */
+  const [docSessionKey, setDocSessionKey] = useState(0)
   const [ribbonTabRequest, setRibbonTabRequest] = useState<{
     tab: string
     nonce: number
@@ -1630,15 +1567,6 @@ export function App() {
   const headerAreaView = areaView('header')
   const footerAreaView = areaView('footer')
 
-  /** the AI header/footer tool edits the strip the matching edge area shows */
-  const commitHf = (kind: 'header' | 'footer', next: HeaderFooter, viewOverride?: HfView) => {
-    commitHfAt(
-      kind === 'header' ? 0 : lastSectionIdx,
-      kind,
-      viewOverride ?? (kind === 'header' ? headerAreaView : footerAreaView),
-      next,
-    )
-  }
   /** "Different first page" toggle (ribbon checkbox); page 1's header/footer become the first-page variant, as in Word */
   const toggleTitlePg = (on: boolean) => {
     hfEditorRef.current?.exit()
@@ -1837,21 +1765,6 @@ export function App() {
     zoteroDocumentDataRef.current = value
     setZoteroDocumentDataState(value)
   }, [])
-  const zoteroNoteFields =
-    footnotes.some((note) => note.zoteroField) || endnotes.some((note) => note.zoteroField)
-  const [zoteroInstalled, setZoteroInstalled] = useState(false)
-  useEffect(() => {
-    let live = true
-    const check = () =>
-      void window.desktop.zoteroAvailable?.().then((found) => live && setZoteroInstalled(found))
-    check()
-    // Zotero installed or started while the document is open
-    window.addEventListener('focus', check)
-    return () => {
-      live = false
-      window.removeEventListener('focus', check)
-    }
-  }, [])
   const [themeFonts, setThemeFonts] = useState<ThemeFonts | null>(null)
   const [themeFontsDirty, setThemeFontsDirty] = useState(false)
   const [themeColors, setThemeColors] = useState<ThemeColors | null>(null)
@@ -1956,23 +1869,8 @@ export function App() {
   const [modifyUnlocked, setModifyUnlocked] = useState(true)
   const [compareDialog, setCompareDialog] = useState<'compare' | 'combine' | null>(null)
   const [autoSave, setAutoSave] = useAutoSavePref('aidocs.autoSave', window.desktop)
-  // tab closed but this renderer kept alive (shell freeze workaround): go inert
-  const [tornDown, setTornDown] = useState(false)
-  const [aiPreset, setAiPreset] = useState<{
-    text: string
-    nonce: number
-    autoRun?: boolean
-  } | null>(null)
-  // selection-scoped AI edit queue (anchors live as editor decorations)
-  const [editQueue, setEditQueue] = useState<DocsEditQueueItem[]>([])
-  const editQueueRef = useRef(editQueue)
-  editQueueRef.current = editQueue
-  const queueSeqRef = useRef(0)
-  // opening/creating a document drops every anchor with setContent; the queue
-  // must not leak the previous file's items (they would sit orphaned at the cap)
-  useEffect(() => {
-    setEditQueue([])
-  }, [aiPanelKey])
+  // the desktop shell could keep a closed tab's renderer alive; a browser tab never is
+  const tornDown = false
   const [docCss, setDocCss] = useState('')
   // Live CJK-ness of the body while editing; overrides docCss's --doc-line-factor
   const [liveDocCjk, setLiveDocCjk] = useState<boolean | null>(null)
@@ -2109,32 +2007,10 @@ export function App() {
   const [eqEditTarget, setEqEditTarget] = useState<MathEditTarget | null>(null)
   const [ctxMenu, setCtxMenu] = useState<ContextMenuState | null>(null)
   const ctxSeq = useRef(0)
-  useEffect(() => {
-    window.desktop.armContextMenu?.()
-    return window.desktop.onContextMenuRequest?.((req) => {
-      setCtxMenu((prev) =>
-        prev && prev.seq === req.seq
-          ? {
-              ...prev,
-              spell: req.misspelledWord
-                ? { word: req.misspelledWord, suggestions: req.suggestions }
-                : null,
-            }
-          : prev,
-      )
-    })
-  }, [])
   const [viewImage, setViewImage] = useState<string | null>(null)
-  useEffect(() => window.desktop.onViewImage?.((src) => setViewImage(src)), [])
   const saveImageAs = useCallback((src: string) => void window.desktop.saveImageAs(src), [])
   const [showFontDialog, setShowFontDialog] = useState(false)
   const [showParaDialog, setShowParaDialog] = useState(false)
-  /** label the reader gives a span they are withholding from the model */
-  const [redactTarget, setRedactTarget] = useState<{
-    from: number
-    to: number
-    seed: string
-  } | null>(null)
   /** Word's table dialogs, shared by the ribbon, the right-click menu and the Table menu */
   const [tableDialog, setTableDialog] = useState<TableDialogKind | null>(null)
   const [tableGridlines, setTableGridlines] = useState(
@@ -2188,7 +2064,6 @@ export function App() {
   const saveIncompleteRef = useRef(false)
 
   const editorRef = useRef<Editor | null>(null)
-  const zoteroControllerRef = useRef<ZoteroDocumentController | null>(null)
   const editor = useEditor({
     extensions: editorExtensions,
     content: { type: 'doc', content: [{ type: 'docParagraph' }] },
@@ -2381,25 +2256,8 @@ export function App() {
           reader.readAsDataURL(imageFile)
           return true
         }
-        // bitmap-less web image copy: fetch the referenced image(s) through the
-        // hardened main-process fetcher (SSRF-guarded, CDN headers) and insert
-        if (!imageFile && imageOnlyHtml) {
-          void (async () => {
-            for (const src of htmlImgSrcs.slice(0, 10)) {
-              const ed = editorRef.current
-              if (!ed) return
-              const fetched = await window.desktop.fetchImage(src)
-              if (fetched) {
-                await insertImageFromDataUrl(
-                  ed,
-                  `data:${fetched.mime};base64,${fetched.base64}`,
-                  'Image (pasted)',
-                )
-              }
-            }
-          })()
-          return true
-        }
+        // a web image copied without its bitmap is not fetched: the editor makes no
+        // network requests, so the paste falls through to the HTML path
         // text/plain-only Markdown (code blocks, terminals, .md files, LLM
         // output): convert and insert as formatted content instead of literal
         // "## Heading" / "**bold**" characters
@@ -2788,14 +2646,7 @@ export function App() {
 
   useEffect(() => {
     void window.desktop.getRecentFiles().then(setRecent)
-    const loadSettings = () => void window.desktop.getAiSettings().then(setSettings)
-    loadSettings()
-    return window.desktop.onAiSettingsChanged?.(loadSettings)
   }, [])
-
-  useEffect(() => {
-    rememberAiPanelOpen('aidocs.showAi', showAi)
-  }, [showAi])
 
   useEffect(() => {
     saveLeftPane(leftPane)
@@ -2805,7 +2656,7 @@ export function App() {
   useEffect(() => {
     if (editor) resetIgnoredGrammar(editor)
     forgetStoryGrammar()
-  }, [editor, aiPanelKey])
+  }, [editor, docSessionKey])
   useEffect(() => {
     if (editor) setGrammarHiddenEverywhere(hideGrammar)
   }, [editor, hideGrammar])
@@ -3101,10 +2952,8 @@ export function App() {
 
   // window title follows the document, so the OS window list and Switch Window show file names
   useEffect(() => {
-    document.title = doc ? doc.fileName : 'GenOffice Docs'
+    document.title = doc ? doc.fileName : 'Word'
   }, [doc])
-
-  useEffect(() => window.desktop.onTeardown?.(() => setTornDown(true)), [])
 
   // Crash-recovery copy: while the document is dirty, push a serialized
   // copy to the main process every 30s; a normal save (or discarding on close) removes
@@ -3132,13 +2981,6 @@ export function App() {
       cancelWait()
     }
   }, [tornDown])
-
-  // MCP bridge: let an external agent drive this visible editor. Commands arrive
-  // from the shell main process and run against the live ctx (refs refresh per render).
-  useEffect(() => {
-    if (tornDown || !editor) return
-    return installMcpBridge({ getCtx: () => fileCtxRef.current })
-  }, [tornDown, editor])
 
   // Recompute the document-level line-height factor while editing:
   // docStyleCss decides it once at parse time, so typing CJK into a blank document
@@ -3245,9 +3087,8 @@ export function App() {
     setShowPrintDialog,
     setStatus,
     setRecent,
-    setShowAi,
     setDoc,
-    setAiPanelKey,
+    setDocSessionKey,
     setDocCss,
     setDocLoading,
     setReadMode,
@@ -3484,17 +3325,16 @@ export function App() {
       void commitOpenedFile(result)
     })
     // With no pending file the window lands directly in the editor on a blank document
-    // (the AI panel carries the generate-from-prompt flow). StrictMode runs the mount
+    // StrictMode runs the mount
     // effect twice but the pending queues can only be consumed once, so the consume
     // Promise lives in a ref and its result is processed only once.
     bootPendingRef.current ??= Promise.all([
       window.desktop.consumePendingOpenDocx(),
       // Still consume the one-shot new-blank flag so it doesn't leak into the next open
       window.desktop.consumeNewBlankDoc(),
-      window.desktop.consumeAiDocContent(),
     ])
     void bootPendingRef.current
-      .then(async ([pending, , aiContent]) => {
+      .then(async ([pending]) => {
         if (bootHandledRef.current) return
         bootHandledRef.current = true
         // A failed open (corrupt file etc.) falls back to a blank document —
@@ -3503,13 +3343,6 @@ export function App() {
         // 'password': the prompt is up; its cancel path lands on blank instead.
         const outcome = pending ? await loadFile(pending) : 'canceled'
         if (outcome === 'canceled') await resetFile()
-        if (aiContent && !pending) {
-          // fileCtxRef refreshes per render: wait until resetFile's setDoc landed
-          for (let i = 0; i < 100 && !fileCtxRef.current.doc; i++) {
-            await new Promise((resolve) => setTimeout(resolve, 20))
-          }
-          await applyAiDocContentImpl(fileCtxRef.current, aiContent)
-        }
       })
       // Open failures also land on a blank document, or the tab stays at "Opening…" forever
       .catch(() => {
@@ -3693,17 +3526,6 @@ export function App() {
     [mergeSource, mergeExcluded, mergeQuery],
   )
   const mergeRecipientCount = mergeRecipients?.records.length ?? 0
-  // Merge All Windows has a window to bring back only while one stands outside the tab strip
-  const [windowsDetached, setWindowsDetached] = useState(false)
-  useEffect(() => {
-    let live = true
-    void window.desktop.detachedWindowCount?.().then((n) => live && setWindowsDetached(n > 0))
-    const off = window.desktop.onDetachedWindowsChanged?.((n) => setWindowsDetached(n > 0))
-    return () => {
-      live = false
-      off?.()
-    }
-  }, [])
   /** Preview Results: the merge fields show the current recipient instead of their names */
   const [mergePreview, setMergePreviewOn] = useState(false)
   const previewRecords = mergeRecipients?.records
@@ -3815,19 +3637,6 @@ export function App() {
     },
     [],
   )
-
-  /**
-   * The reader asked the model for a name on a document that already has one.
-   *
-   * The stem is a proposal for the Save As dialog, never a rename: the dialog
-   * is where the reader confirms, and moving a file that may be open elsewhere
-   * or synced is not ours to do quietly.
-   */
-  const nameWithAi = useCallback(async () => {
-    const proposed = await suggestedSaveAsName(fileCtxRef.current)
-    if (!proposed) return
-    await saveImpl(fileCtxRef.current, true, false, proposed)
-  }, [])
 
   // inserting a section break needs one save for the new section to take effect; the
   // flag is consumed in the render after state commit, guaranteeing the save closure
@@ -4435,37 +4244,7 @@ export function App() {
   // editorRef: lets the handlePaste closure (the useEditor config exists before the instance) reach the instance
   useEffect(() => {
     editorRef.current = editor
-    zoteroControllerRef.current = null
   }, [editor])
-
-  useEffect(
-    () =>
-      window.desktop.onZoteroRequest(async (request) => {
-        try {
-          const activeEditor = editorRef.current
-          if (!activeEditor) throw new Error('No active GenOffice document')
-          const controller =
-            zoteroControllerRef.current ??
-            new ZoteroDocumentController(activeEditor, {
-              get: () => zoteroDocumentDataRef.current,
-              set: (value) => {
-                setZoteroDocumentData(value)
-                setZoteroDocumentDataDirty(true)
-              },
-            })
-          zoteroControllerRef.current = controller
-          const result = await controller.handle(request)
-          window.desktop.respondToZotero({ requestId: request.requestId, ok: true, result })
-        } catch (error) {
-          window.desktop.respondToZotero({
-            requestId: request.requestId,
-            ok: false,
-            error: error instanceof Error ? error.message : String(error),
-          })
-        }
-      }),
-    [setZoteroDocumentData],
-  )
 
   /** Pasted list items lacking a numId (schema default null; saving would lose list semantics):
    *  reuse the numId of an existing same-kind instance, otherwise fall back to creating a definition */
@@ -4493,9 +4272,7 @@ export function App() {
         if (numId) tr = tr.setNodeMarkup(item.pos, undefined, { ...item.attrs, numId })
       }
       if (tr.docChanged) {
-        const before = editor.state.doc
         editor.view.dispatch(tr)
-        carryDocSeen(editor, before)
       }
     }
     // a numId-less list item can only appear inside a range a step touched,
@@ -4603,27 +4380,6 @@ export function App() {
   // Headless export mode (--headless-export): this renderer lives in a hidden
   // window whose only job is to run the File menu's PDF or HTML export against
   // a path the CLI chose, then report back so the main process can quit.
-  const headlessExportStartedRef = useRef(false)
-  useEffect(() => {
-    if (headlessExportStartedRef.current) return
-    headlessExportStartedRef.current = true
-    void (async () => {
-      const target = await window.desktop.consumeHeadlessExport()
-      if (!target) return
-      const report = await runHeadlessDocumentExport(
-        target.outPath,
-        // A failed open falls back to an untitled blank document (filePath
-        // null); exporting that would hand the CLI a blank PDF and call it
-        // success, so only a document that came from disk counts as ready.
-        () => {
-          const doc = fileCtxRef.current.doc
-          return { opened: typeof doc?.filePath === 'string', failed: doc?.filePath === null }
-        },
-        target.format === 'html' ? exportHtml : target.format === 'md' ? exportMarkdown : exportPdf,
-      )
-      window.desktop.headlessExportDone(report)
-    })()
-  }, [exportPdf, exportHtml, exportMarkdown])
 
   useEffect(() => {
     const pending = pendingMixedExportRef.current
@@ -4892,36 +4648,6 @@ export function App() {
 
   const cancelNewComment = useCallback(() => cancelNewCommentImpl(reviewCtxRef.current), [])
   const startNewComment = useCallback(() => startNewCommentImpl(reviewCtxRef.current), [])
-  /**
-   * Capture the range now, while the menu still knows what was selected: the
-   * dialog takes seconds to answer and a click elsewhere would otherwise move
-   * the span the reader asked to withhold.
-   */
-  const startRedaction = useCallback(() => {
-    if (!editor) return
-    const { from, to } = editor.state.selection
-    if (from === to) return
-    setRedactTarget({
-      from,
-      to,
-      seed: editor.state.doc.textBetween(from, to, ' ').trim().slice(0, 24),
-    })
-  }, [editor])
-
-  /**
-   * Stop withholding whatever the selection carries.
-   *
-   * The command reads the selection itself and clears the mark across it, so
-   * the same selection the menu decided on is the one that gets cleaned: the
-   * menu closes before this runs, but closing a menu does not move a caret.
-   * No dialog, because there is nothing to ask — the words were never replaced,
-   * so there is no label to revise and nothing to confirm.
-   */
-  const clearRedaction = useCallback(() => {
-    if (!editor) return
-    editor.commands.unsetRedaction()
-  }, [editor])
-
   const submitNewComment = useCallback(
     (text: string, image?: CommentImage) => submitNewCommentImpl(reviewCtxRef.current, text, image),
     [],
@@ -5669,7 +5395,6 @@ export function App() {
       const wasDirty = dirtyRef.current
       view.view.dispatch(tr.setMeta('addToHistory', false))
       dirtyRef.current = wasDirty
-      carryDocSeen(view, before)
       settle.carry(view.state.doc)
       setNoteRenumbered((n) => n + 1)
     },
@@ -6451,10 +6176,7 @@ export function App() {
         )
         if (applyTocPageDisplays(editor.state.doc, tr, headings, displays, lockedLines)) {
           tr.setMeta('addToHistory', false)
-          const before = editor.state.doc
           editor.view.dispatch(tr)
-          // a field refresh is not a user edit: keep the AI freshness baseline
-          carryDocSeen(editor, before)
         }
       }
       if (editor && footnotePerPageRef.current) settleFootnotePages(blocks, slices, pageNotes)
@@ -8194,16 +7916,6 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [reviewEntries, selectionHead, activeStoryId],
   )
-  // the AI panel list counts every pending change, untouched by the Show Markup filters
-  const allReviewEntries = useMemo(
-    () => (editor ? buildReviewEntries(editor.state.doc, allRevisions, reviewAuthors) : []),
-    [editor, allRevisions, reviewAuthors],
-  )
-  const activeAllReviewIndex = useMemo(
-    () => allReviewEntries.findIndex(isActiveEntry),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [allReviewEntries, selectionHead, activeStoryId],
-  )
   useEffect(() => {
     if (!editor) return
     const refreshSelection = () => {
@@ -8299,19 +8011,6 @@ export function App() {
     // a note's lines are not laid out where they can be measured: one per paragraph
     setStats({ body, notes: { ...notes, pages: 0, lines: notes.paragraphs } })
   }, [documentStats, footnotes, endnotes])
-
-  // Review > Editor, the Tools menu and Word's F7 all run the same AI proofread
-  // behind the one-time whole-document-rewrite acknowledgement
-  const runAiProofread = useCallback(() => {
-    if (
-      localStorage.getItem(AI_REWRITE_ACK_KEY) !== '1' &&
-      !window.confirm(t('ribbonAiRewriteConfirm'))
-    )
-      return
-    localStorage.setItem(AI_REWRITE_ACK_KEY, '1')
-    setShowAi(true)
-    setAiPreset({ text: t('ribbonEditorPrompt'), nonce: Date.now(), autoRun: true })
-  }, [])
 
   // "has unsaved changes" check shared by the close guard and autosave; refreshed on every
   // render (all edit paths forceRender), so the guard's query reads the latest value
@@ -8680,10 +8379,10 @@ export function App() {
           runCommand('insert-field', instr)
         }
       }
-      // Proofread F7; on the Mac F7 is Spelling and Grammar, as in Word
+      // F7 is Spelling and Grammar, as in Word
       if (!IS_MAC && e.key === 'F7' && !e.shiftKey && doc) {
         e.preventDefault()
-        runCommand('ai-proofread')
+        runCommand('tools-spelling')
       }
     }
     window.addEventListener('keydown', handler)
@@ -8765,17 +8464,6 @@ export function App() {
     setMathLimits(next)
     refreshLimitDefaults(editor)
   }
-  /** the selected text; `orCaretWord` lets a bare caret stand for the word it is in, as Word's Thesaurus reads it */
-  const selectedProjection = (orCaretWord = false): string => {
-    const target = getActiveSubEditor() ?? editor
-    const range = !target?.state.selection.empty
-      ? target?.state.selection
-      : orCaretWord
-        ? wordRangeAtCaret(target)
-        : null
-    if (!target || !range) return ''
-    return redactTextBetween(target.getJSON() as RedactableNode, range.from, range.to, ' ').trim()
-  }
   commandHostRef.current = {
     editor,
     hasDoc: Boolean(doc),
@@ -8788,7 +8476,6 @@ export function App() {
     save: (saveAs) => void save(saveAs),
     newFromTemplate: () => setShowTemplateGallery(true),
     saveAsTemplate: () => void saveAsTemplateImpl(fileCtxRef.current),
-    nameWithAi: () => void nameWithAi(),
     exportPdf: () => void exportPdf(),
     exportHtml: () => void exportHtml(),
     exportMarkdown: () => void exportMarkdown(),
@@ -8797,7 +8484,6 @@ export function App() {
     stepZoom: (dir) => setZoom((z) => stepDocsZoom(z, dir)),
     setZoom: (pct) => setZoom(clampDocsZoom(pct)),
     zoomFit,
-    toggleAi: () => setShowAi((v) => !v),
     toggleDark: () => updateDarkPage(!darkPageRef.current),
     toggleMarks: () => setShowMarks((v) => !v),
     toggleStylesPane: () => setShowStylesPane((v) => !v),
@@ -8884,52 +8570,12 @@ export function App() {
       if (editor && info)
         applyGalleryStyle(editor, getActiveSubEditor(), info, styles, formatState.charStyleId)
     },
-    aiPreset: (text) => {
-      setShowAi(true)
-      setAiPreset({ text, nonce: Date.now(), autoRun: true })
-    },
     applyHeadingLevel: (level) => {
       if (editor) applyParagraphStyle(editor, level ? `h${level}` : 'p', ribbonStylesRef.current)
     },
     checkSpelling: (grammarAt) => {
       setSpellingGrammarAt(grammarAt ?? null)
       setShowSpelling(true)
-    },
-    thesaurus: () => {
-      // a word or a short phrase, as on the right-click menu; the model reads the projection
-      const text = selectedProjection(true)
-      if (!text || text.length > 20) return setStatus(t('appThesaurusSelect'))
-      setShowAi(true)
-      setAiPreset({ text: t('appSynonymsPrompt', { text }), nonce: Date.now(), autoRun: true })
-    },
-    translate: (scope) => {
-      const langName = t(ribbonLangKey(translationLanguage(lang)))
-      if (scope === 'selection') {
-        // the passage goes in the request, as on the right-click menu, so a text box's is found;
-        // a bare caret stands for the word it is in there too
-        const text = selectedProjection(true)
-        if (!text) return setStatus(t('appTranslateSelect'))
-        setShowAi(true)
-        setAiPreset({
-          text: t('appTranslateSelectionPrompt', { lang: langName, text }),
-          nonce: Date.now(),
-          autoRun: true,
-        })
-        return
-      }
-      // a whole-document rewrite asks once, as the ribbon's Translate does
-      if (
-        localStorage.getItem(AI_REWRITE_ACK_KEY) !== '1' &&
-        !window.confirm(t('ribbonAiRewriteConfirm'))
-      )
-        return
-      localStorage.setItem(AI_REWRITE_ACK_KEY, '1')
-      setShowAi(true)
-      setAiPreset({
-        text: t('ribbonTranslatePrompt', { lang: langName }),
-        nonce: Date.now(),
-        autoRun: true,
-      })
     },
     pickMergeDataSource: () => void pickMergeDataSource(),
     toggleMergePreview: () => setMergePreviewOn((on) => !on),
@@ -9090,7 +8736,7 @@ export function App() {
       if (!editor || !doc) return
       const range = indexBlockRanges(editor, doc.parsed.blocks)[nth]
       if (!range) return
-      const access = aiPageSetupAccess
+      const access = pageSetupAccess
       const sectionAt = (block: number) =>
         access.list().find((s) => block >= s.firstBlock && block <= s.lastBlock)
       const blocks = doc.parsed.blocks
@@ -9381,14 +9027,6 @@ export function App() {
         if (!focusMode) setStatus(t('ribbonFocusHint'))
         setFocusMode(!focusMode)
       },
-      newWindow: () => void window.desktop.openNewTab(doc?.filePath ?? null),
-      arrangeAll: () => void window.desktop.arrangeAllWindows(),
-      mergeWindows: () => void window.desktop.gatherWindows(),
-      switchWindow: (dir) =>
-        void window.desktop.listDocsTabs().then((tabs) => {
-          const next = neighbourWindow(tabs, dir)
-          if (next) void window.desktop.focusDocsTab(next)
-        }),
       closePane: () => setSplitView(false),
     },
     headerFooter: {
@@ -9424,7 +9062,6 @@ export function App() {
       startNewComment()
     },
     wordCount: openStats,
-    aiProofread: runAiProofread,
     toggleTableGridlines,
     tableSectionWidthPx,
     notInTable: () => showToast(t('ribbonNotInTable'), 'error'),
@@ -9481,11 +9118,11 @@ export function App() {
     [doc, editor],
   )
 
-  /** ⌘-click / Open Hyperlink: browser or mail program (main-process openExternal), in-document jump for #bookmark */
+  /** ⌘-click / Open Hyperlink: a new browser tab (the user's own navigation), in-document jump for #bookmark */
   const openLink = useCallback(
     (href: string, tocTitle = '') => {
       const target = linkTarget(href)
-      if (target?.kind === 'external') window.open(target.url)
+      if (target?.kind === 'external') window.open(target.url, '_blank', 'noopener,noreferrer')
       else if (target?.kind === 'anchor' || tocTitle) {
         jumpToAnchor(target?.kind === 'anchor' ? target.name : '', tocTitle)
       }
@@ -9553,10 +9190,9 @@ export function App() {
       const hf =
         openHf && !openHf.isDestroyed && openHf.view.dom.contains(e.target as Node) ? openHf : null
       if (!bubble && !noteRow && !hf && !(e.target as HTMLElement).closest('.doc-page')) return
-      // no preventDefault: Blink must still request a context menu so the main
-      // process receives the misspelling data it relays to this menu
+      // the page's own menu replaces the browser's
+      e.preventDefault()
       const seq = ++ctxSeq.current
-      window.desktop.claimContextMenu?.(seq)
       // keyboard-invoked (Shift+F10 / menu key): no pointer, open at the caret
       const fromKeyboard = e.clientX === 0 && e.clientY === 0
       let x = e.clientX
@@ -10106,12 +9742,6 @@ export function App() {
     else hfMarginDblClickRef.current(e)
   }, [])
 
-  // genoffice CLI (`open --block`, `selection`): the shell evaluates this hook
-  useEffect(() => {
-    ;(window as unknown as Record<string, unknown>).__genofficeControl = (req: ControlRequest) =>
-      handleDocsControl(req, editor, doc !== null)
-  })
-
   useEffect(() => (editor ? installSelectionBar(editor) : undefined), [editor])
 
   // e2e/automation hook: lets tests drive open/edit/save without native dialogs
@@ -10305,163 +9935,6 @@ export function App() {
   }, [ribbonStyles, liveDocDefaults, gridBasePt])
 
   /** every function prop of the memoized Ribbon, with stable identities (dispatches into the latest render's closures) */
-  // ---- selection-scoped AI edit queue ----
-  const getQueueItem = useCallback(
-    (qid: string) => editQueueRef.current.find((item) => item.qid === qid),
-    [],
-  )
-  const queueAdd = (instruction: string): void => {
-    const { from, to, empty } = editor.state.selection
-    if (empty || editQueueRef.current.length >= EDIT_QUEUE_MAX) return
-    const qid = `q${++queueSeqRef.current}`
-    addQueueAnchor(editor, qid, from, to)
-    const capturedText = editor.state.doc
-      .textBetween(from, to, ' ', ' ')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, 80)
-    setEditQueue((queue) => [...queue, { qid, instruction, capturedText }])
-  }
-  const queueUpdate = (qid: string, instruction: string): void =>
-    setEditQueue((queue) => queue.map((i) => (i.qid === qid ? { ...i, instruction } : i)))
-  const queueRemove = (qid: string): void => {
-    removeQueueAnchors(editor, [qid])
-    setEditQueue((queue) => queue.filter((i) => i.qid !== qid))
-  }
-  const queueClear = (): void => {
-    clearQueueAnchors(editor)
-    setEditQueue([])
-  }
-  /** a submission hands its items to the run and drops them from the queue */
-  const queueConsume = (qids: string[]): void => {
-    removeQueueAnchors(editor, qids)
-    setEditQueue((queue) => queue.filter((i) => !qids.includes(i.qid)))
-  }
-  const queueFocus = (qid: string): void => {
-    const selection = selectionForAnchor(editor, qid)
-    if (!selection) return
-    editor.view.dispatch(editor.state.tr.setSelection(selection).scrollIntoView())
-    editor.view.focus()
-  }
-  const askSendNow = (text: string): void => {
-    setShowAi(true)
-    setAiPreset({ text, nonce: Date.now(), autoRun: true })
-  }
-
-  // AI comment tools run the same review-actions code paths as the comments pane
-  const aiCommentsAccess = useMemo<AiCommentsAccess>(
-    () => ({
-      list: () => reviewCtxRef.current.comments,
-      reply: (parentId, text) =>
-        replyToCommentImpl(reviewCtxRef.current, parentId, text, aiRevisionAuthor()),
-      resolve: (id) => {
-        const ctx = reviewCtxRef.current
-        if (!ctx.comments.some((c) => c.id === id)) return false
-        resolveCommentImpl(ctx, id, true)
-        return true
-      },
-      add: (range, text, meta) =>
-        addCommentAtImpl(
-          reviewCtxRef.current,
-          range,
-          text,
-          meta.author ?? aiRevisionAuthor(),
-          meta.initials,
-        ),
-      remove: (id) => {
-        const ctx = reviewCtxRef.current
-        if (!ctx.comments.some((c) => c.id === id)) return false
-        deleteCommentImpl(ctx, id)
-        return true
-      },
-    }),
-    [],
-  )
-
-  // AI note tools: the lists mirror this render's writes so two inserts in one
-  // agent batch mint distinct ids before React state catches up
-  const aiNotesMirror = useRef<Record<'footnote' | 'endnote', NoteInfo[] | null>>({
-    footnote: null,
-    endnote: null,
-  })
-  useEffect(() => {
-    aiNotesMirror.current = { footnote: null, endnote: null }
-  }, [footnotes, endnotes])
-  const aiNotesAccess = useMemo<AiNotesAccess>(() => {
-    const list = (kind: 'footnote' | 'endnote') =>
-      aiNotesMirror.current[kind] ??
-      (kind === 'footnote' ? reviewCtxRef.current.footnotes : reviewCtxRef.current.endnotes)
-    const commit = (kind: 'footnote' | 'endnote', next: NoteInfo[]) => {
-      aiNotesMirror.current[kind] = next
-      ;(kind === 'footnote' ? reviewCtxRef.current.setFootnotes : reviewCtxRef.current.setEndnotes)(
-        next,
-      )
-      reviewCtxRef.current.setNotesDirty(true)
-    }
-    return {
-      list,
-      add: (kind, text) => {
-        const id = nextNoteId(list(kind))
-        commit(kind, [...list(kind), { id, text, created: true }])
-        return id
-      },
-      remove: (kind, id) => {
-        const current = list(kind)
-        if (!current.some((n) => n.id === id)) return false
-        commit(
-          kind,
-          current.filter((n) => n.id !== id),
-        )
-        return true
-      },
-      replace: (kind, id, next) => {
-        const current = list(kind)
-        if (!current.some((n) => n.id === id)) return false
-        commit(
-          kind,
-          current.map((n) => (n.id === id ? next : n)),
-        )
-        return true
-      },
-      protectedMarkBlock: (kind, id) => {
-        const { editor, doc } = reviewCtxRef.current
-        if (!editor || !doc) return null
-        return protectedNoteMarkBlock(
-          editor.state.doc,
-          (block) =>
-            typeof block.attrs.genXml === 'string'
-              ? block.attrs.genXml
-              : typeof block.attrs.docxIndex === 'number'
-                ? (doc.parsed.blocks[block.attrs.docxIndex]?.originalXml ?? '')
-                : '',
-          kind,
-          id,
-        )
-      },
-    }
-  }, [])
-
-  // AI header/footer tool: reads the live HF state and writes through the same
-  // commit path as on-canvas editing (variant routing, per-section edits, dirty flags).
-  // The overlay mirrors this render's AI writes: an agent batch runs several tools
-  // between renders, so a read right after a set must not see the pre-write state
-  // (same pitfall as the comments id-minting ref mirror). Recreated per render,
-  // by which time React state has caught up.
-  const aiHfCtx = {
-    overlay: new Map<string, HeaderFooter>(),
-    valueOf(kind: 'header' | 'footer', view: HfView): HeaderFooter | null {
-      const pending = this.overlay.get(`${kind}:${view}`)
-      if (pending) return pending
-      return hfValueAt(kind === 'header' ? 0 : lastSectionIdx, kind, view)
-    },
-    commit: commitHf,
-    titlePg,
-    evenOddHf,
-    multiHf,
-    locked: isProtected || readMode,
-  }
-  const aiHfCtxRef = useRef(aiHfCtx)
-  aiHfCtxRef.current = aiHfCtx
   // AI style / watermark tools read and write the same pending stores the save path drains.
   // The upserts ref mirrors the state synchronously: an agent turn runs several style tools
   // between renders, so a define_style followed by applyStyle must see the pending entry.
@@ -10726,125 +10199,23 @@ export function App() {
         : null,
     [doc, styleUpserts, defaultFonts, themeEdit, customSets],
   )
-  const aiDocExtras = useMemo<AiDocExtras>(
-    () => ({
-      styles: {
-        list: () => {
-          const ctx = fileCtxRef.current
-          const out = new Map<string, AiStyleInfo>()
-          for (const s of ctx.doc?.parsed.styles.values() ?? []) {
-            if (s.linkedCharShell) continue
-            out.set(s.styleId, {
-              styleId: s.styleId,
-              name: s.name,
-              type: s.type,
-              ...(s.basedOn ? { basedOn: s.basedOn } : {}),
-              ...(s.headingLevel ? { headingLevel: s.headingLevel } : {}),
-            })
-          }
-          const upserts = aiStyleUpsertsRef.current
-          const parsed = (id: string) => ctx.doc?.parsed.styles.get(id)
-          for (const up of Object.values(upserts)) {
-            if (up.remove) {
-              out.delete(up.styleId)
-              continue
-            }
-            const cur = out.get(up.styleId)
-            const headingLevel = pendingHeadingLevel(up.styleId, (id) => upserts[id], parsed)
-            out.set(up.styleId, {
-              styleId: up.styleId,
-              name: up.name ?? cur?.name ?? up.styleId,
-              type: cur?.type ?? up.type ?? 'paragraph',
-              ...(up.basedOn === undefined
-                ? cur?.basedOn
-                  ? { basedOn: cur.basedOn }
-                  : {}
-                : up.basedOn
-                  ? { basedOn: up.basedOn }
-                  : {}),
-              ...(headingLevel ? { headingLevel } : {}),
-              pending: true,
-            })
-          }
-          return [...out.values()]
-        },
-        upsert: upsertStyleDef,
-      },
-      watermark: {
-        current: () => fileCtxRef.current.watermark,
-        set: (spec) => {
-          if (!fileCtxRef.current.doc) return 'no document is open'
-          applyWatermark(spec)
-          return null
-        },
-      },
-      revisionsLocked: isProtected || trackChangesForced,
-      storyRevisions: {
-        list: () => storyRevisionsRef.current,
-        apply: (targets, mode, all) => applyStoryRevisionsRef.current(targets, mode, all),
-      },
-    }),
-    [upsertStyleDef, applyWatermark, isProtected, trackChangesForced],
-  )
 
-  const aiHfAccess = useMemo<AiHeaderFooterAccess>(
-    () => ({
-      read: () => {
-        const ctx = aiHfCtxRef.current
-        const textOf = (kind: 'header' | 'footer', view: HfView) => {
-          const value = ctx.valueOf(kind, view)
-          return value ? hfEditText(value) : ''
-        }
-        return {
-          header: textOf('header', 'default'),
-          footer: textOf('footer', 'default'),
-          headerFirst: ctx.titlePg ? textOf('header', 'first') : null,
-          footerFirst: ctx.titlePg ? textOf('footer', 'first') : null,
-          headerEven: ctx.evenOddHf ? textOf('header', 'even') : null,
-          footerEven: ctx.evenOddHf ? textOf('footer', 'even') : null,
-          titlePg: ctx.titlePg,
-          evenOddHf: ctx.evenOddHf,
-          multiSection: ctx.multiHf,
-        }
-      },
-      set: (kind, view, text) => {
-        const ctx = aiHfCtxRef.current
-        if (ctx.locked) return 'the document is read-only; headers/footers cannot be edited'
-        if (view === 'first' && !ctx.titlePg) {
-          setTitlePg(true)
-          setTitlePgDirty(true)
-          ctx.titlePg = true
-        }
-        if (view === 'even' && !ctx.evenOddHf) {
-          setEvenOddHf(true)
-          setEvenOddHfDirty(true)
-          ctx.evenOddHf = true
-        }
-        const next = applyHfText(ctx.valueOf(kind, view), text)
-        ctx.commit(kind, next, view)
-        ctx.overlay.set(`${kind}:${view}`, next)
-        return null
-      },
-    }),
-    [],
-  )
-
-  // AI page-setup tool: reads the live section list (block ranges in PM
+  // Page-setup access (the Index dialog's section edits): reads the live section list (block ranges in PM
   // indexes) and writes through the Layout tab's paths. The mirror lets a
   // batch of tool calls between renders see its own writes: `sections` as they
   // stand after each call and the sectPr each would save to.
-  const aiPageCtx = {
+  const pageCtx = {
     sections: sections.map((s) => ({ ...s })),
     effective: sections.map((_s, i) => effectiveSectPrXml(i) ?? ''),
     locked: isProtected || readMode,
     isBlank: !doc,
   }
-  const aiPageCtxRef = useRef(aiPageCtx)
-  aiPageCtxRef.current = aiPageCtx
-  const aiPageSetupAccess = useMemo<AiPageSetupAccess>(
+  const pageCtxRef = useRef(pageCtx)
+  pageCtxRef.current = pageCtx
+  const pageSetupAccess = useMemo<PageSetupAccess>(
     () => ({
       list: () => {
-        const ctx = aiPageCtxRef.current
+        const ctx = pageCtxRef.current
         if (!editor || ctx.isBlank || ctx.sections.length === 0) return []
         const pmDoc = editor.state.doc
         const ranges = ctx.sections.map(() => ({ first: -1, last: -1 }))
@@ -10857,9 +10228,9 @@ export function App() {
           describeSection(sec, i, Math.max(ranges[i]!.first, 0), Math.max(ranges[i]!.last, 0)),
         )
       },
-      current: (index) => aiPageCtxRef.current.sections[index],
+      current: (index) => pageCtxRef.current.sections[index],
       set: (index, resolved) => {
-        const ctx = aiPageCtxRef.current
+        const ctx = pageCtxRef.current
         if (ctx.locked) return 'the document is read-only; the page setup cannot be changed'
         const sec = ctx.sections[index]
         if (!sec || !editor) return `section ${index} does not exist`
@@ -10898,7 +10269,7 @@ export function App() {
         return null
       },
       insertBreak: (type, afterBlockIndex) => {
-        const ctx = aiPageCtxRef.current
+        const ctx = pageCtxRef.current
         if (ctx.locked) return 'the document is read-only; a section break cannot be inserted'
         if (!editor || ctx.isBlank) return 'no document is open'
         const pmDoc = editor.state.doc
@@ -11147,7 +10518,6 @@ export function App() {
     onOpen: () => void openFile(),
     onSave: () => void save(false),
     onSaveAs: () => void save(true),
-    onNameWithAi: () => void nameWithAi(),
     onSection: (next: SectionSettings) => {
       armPageSetupUndo()
       // layout applies to the cursor's section; the final section's sectPr goes through SaveOptions.section (also drives canvas geometry)
@@ -11553,7 +10923,6 @@ export function App() {
   const menuCanRepeat = canRepeatCommand({ editor })
   useEffect(() => {
     const state = menuCommandState({
-      aiSidebar: showAi,
       darkPage,
       hasDoc: menuHasDoc,
       editable: menuEditable,
@@ -11591,7 +10960,6 @@ export function App() {
       hasTableOfAuthorities: menuHasTableOfAuthorities,
       hasLinks: menuHasLinks,
       hasMergeSource: menuHasMergeSource,
-      windowsDetached,
       canUndo: histState.canUndo,
       canRedo: histState.canRedo,
       undoName,
@@ -11602,7 +10970,6 @@ export function App() {
     menuDisabledRef.current = state.disabled
     window.desktop.reportCommandState?.(state)
   }, [
-    showAi,
     darkPage,
     menuHasDoc,
     menuEditable,
@@ -11638,7 +11005,6 @@ export function App() {
     menuHasTableOfAuthorities,
     menuHasLinks,
     menuHasMergeSource,
-    windowsDetached,
     histState.canUndo,
     histState.canRedo,
     undoName,
@@ -12127,7 +11493,6 @@ export function App() {
         onRibbonCollapsed={setRibbonCollapsed}
         readOnlyRecommended={Boolean(writeProtection?.recommended)}
         mergePreview={mergePreview}
-        windowsDetached={windowsDetached}
         quickActions={quickActions}
         mergeSource={mergeRecipients}
         mergeRecordIndex={mergeRecordIndex}
@@ -12143,7 +11508,6 @@ export function App() {
         docDefaults={liveDocDefaults}
         documentListPresets={documentLists}
         recentListPresets={recentLists}
-        showAi={showAi}
         section={sections[activeSection]?.settings ?? section}
         tableGridlines={tableGridlines}
         activeSection={sections.length > 1 ? activeSection : null}
@@ -12166,8 +11530,6 @@ export function App() {
         inkCount={inkAnnotations.length}
         sources={sources}
         citationStyle={citationStyle}
-        zoteroNoteFields={zoteroNoteFields}
-        showZotero={zoteroInstalled || zoteroDocumentData !== '' || zoteroNoteFields}
         zoom={Math.round(zoom)}
         darkPage={darkPage}
         tabRequest={ribbonTabRequest}
@@ -12207,55 +11569,6 @@ export function App() {
       />
 
       <div className="app-main">
-        {doc && (
-          <div
-            className={`ai-dock${showAi ? '' : ' collapsed'}${
-              !aiSidebarEnabled && !showAi ? ' ai-dock-off' : ''
-            }`}
-          >
-            {/* always mounted: collapse must not drop state or in-flight runs */}
-            <AiPanel
-              key={aiPanelKey}
-              editor={editor}
-              blocks={doc.parsed.blocks}
-              settings={settings}
-              docEmpty={wordCount === 0}
-              numIdFallback={
-                doc.isBlank ? { bullet: BLANK_BULLET_NUM_ID, ordered: BLANK_ORDERED_NUM_ID } : null
-              }
-              preset={aiPreset}
-              open={showAi}
-              hideRail={!aiSidebarEnabled}
-              onExpand={() => setShowAi(true)}
-              onCollapse={() => setShowAi(false)}
-              filePath={doc?.filePath ?? null}
-              editQueue={editQueue}
-              onQueueEditInstruction={queueUpdate}
-              onQueueRemove={queueRemove}
-              onQueueClear={queueClear}
-              onQueueFocus={queueFocus}
-              onQueueConsume={queueConsume}
-              commentsAccess={aiCommentsAccess}
-              hfAccess={aiHfAccess}
-              pageSetupAccess={aiPageSetupAccess}
-              docExtras={aiDocExtras}
-              notesAccess={aiNotesAccess}
-              trackChanges={trackChanges}
-              trackChangesLocked={isProtected || trackChangesForced}
-              onTrackChangesToggle={() => setTrackChanges((v) => !v)}
-              revisionCount={revisionCount}
-              onRevisions={(action) => {
-                if (!isProtected && !trackChangesForced) handleRevision(action, 'all')
-              }}
-              reviewEntries={allReviewEntries}
-              activeReviewIndex={activeAllReviewIndex}
-              onRevisionSelect={showRevision}
-              onRevisionRange={(action, rev) => {
-                if (!isProtected && !trackChangesForced) handleRevisionRange(action, rev)
-              }}
-            />
-          </div>
-        )}
         <div className="app-content">
           <div className={workspaceClass}>
             {doc && showFind && (
@@ -12287,17 +11600,6 @@ export function App() {
                 tabRequest={navTabRequest}
                 onTabRequestDone={clearNavTabRequest}
                 onTabChange={setNavTab}
-              />
-            )}
-            {doc && (
-              <AiAskPopover
-                editor={editor}
-                queueFull={editQueue.length >= EDIT_QUEUE_MAX}
-                getItem={getQueueItem}
-                onSendNow={askSendNow}
-                onQueueAdd={queueAdd}
-                onQueueUpdate={queueUpdate}
-                onQueueRemove={queueRemove}
               />
             )}
             {doc && <PasteOptionsChip editor={editor} />}
@@ -13747,8 +13049,6 @@ export function App() {
           menu={ctxMenu}
           onClose={() => setCtxMenu(null)}
           onCommand={runCommand}
-          onRedact={startRedaction}
-          onUnredact={clearRedaction}
           onViewImage={setViewImage}
           onSaveImageAs={saveImageAs}
           onRestartNumbering={restartNumbering}
@@ -13838,23 +13138,6 @@ export function App() {
               pPr,
             })
             setStatus(t('appParaDefaultDone'))
-          }}
-        />
-      )}
-      {doc && redactTarget && (
-        <RedactDialog
-          seed={redactTarget.seed}
-          onCancel={() => setRedactTarget(null)}
-          onSubmit={(label) => {
-            // re-assert the captured range: the command marks the selection,
-            // and the reader may have clicked somewhere while deciding
-            if (editor)
-              editor
-                .chain()
-                .setTextSelection({ from: redactTarget.from, to: redactTarget.to })
-                .setRedaction(label)
-                .run()
-            setRedactTarget(null)
           }}
         />
       )}

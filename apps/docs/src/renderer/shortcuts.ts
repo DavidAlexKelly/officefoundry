@@ -623,7 +623,6 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
     keys: NO_CHORD,
     win: 'Ctrl+Shift+G',
   },
-  mac('thesaurus', 'tools-thesaurus', 'review', 'ribbonThesaurus', '⌃⌥⌘R / ⇧F7'),
   {
     id: 'tools-spelling',
     cmd: 'tools-spelling',
@@ -634,16 +633,6 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
     docKeys: 'F7',
   },
   word('next-misspelling', 'spell-next', 'review', 'appScNextMisspelling', '⌥F7'),
-  // F7 is Word for Mac's Spelling and Grammar
-  {
-    id: 'proofread',
-    cmd: 'ai-proofread',
-    group: 'review',
-    labelKey: 'appScProofread',
-    keys: NO_CHORD,
-    win: 'F7',
-  },
-  word('translate-selection', 'tools-translate-selection', 'review', 'ribbonTranslate', '⌃⌥⌘T'),
   {
     id: 'update-fields',
     group: 'review',
@@ -685,8 +674,6 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
   word('draft', 'view-draft', 'view', 'ribbonDraft', '⌥⌘N'),
   word('split', 'split-view', 'view', 'ribbonSplit', '⌥⌘S'),
   word('close-pane', 'close-pane', 'view', 'appScClosePane', '⌃⇧C'),
-  word('window-next', 'window-go', 'view', 'appScNextWindow', '⌘F6 / ⌥F6', 'next'),
-  word('window-prev', 'window-go', 'view', 'appScPrevWindow', '⇧⌘F6 / ⌥⇧F6', 'prev'),
   word('styles-pane', 'styles-pane', 'view', 'ribbonStylesPane', '⌥⇧⌘S'),
   mac('focus', 'view-focus', 'view', 'ribbonFocus', '⌃⇧⌘F'),
   mac('ribbon', 'view-ribbon', 'view', 'appScRibbon', '⌥⌘R'),

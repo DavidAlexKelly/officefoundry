@@ -1,4 +1,4 @@
-import type { CellMark } from './ai/redact'
+import type { CellMark } from './workbook/redact'
 import { fileToScreen, type Axis } from './view-transform'
 import type { StructuralJournalOp } from './edit-journal'
 

@@ -1,4 +1,3 @@
-import type { AiPanelPrefs } from '@genoffice/ui'
 /**
  * slides main-process <-> renderer IPC contract (Phase 3: open/save/edit, AI not included yet).
  *
@@ -24,20 +23,38 @@ import type {
 } from '@genoffice/pptx-engine/transition-kinds'
 import type { AnimPresetKind } from '@genoffice/pptx-engine/anim-presets'
 import type { FontSizeStep } from '@genoffice/pptx-ops/font-size'
-// the font catalog's shape is the store's to declare, not a copy kept in step by hand
-import type { CatalogEntry as FontCatalogEntry } from '@genoffice/electron-utils/font-store'
-import type { PrintDuplex, PrintJobOptions, PrinterInfo } from '@genoffice/electron-utils/print-job'
-import type { PrinterOption } from '@genoffice/electron-utils/printer-options'
+/** a downloadable font family (the browser build offers none; the shape stays for the UI) */
+export interface FontCatalogEntry {
+  readonly family: string
+  readonly script: 'latin' | 'ja' | 'ko' | 'sc' | 'tc'
+  readonly license: string
+  readonly installed: boolean
+  readonly bytes: number
+}
 
-export type { PrintDuplex, PrintJobOptions, PrinterInfo }
-export type { PrinterOption }
-import type { LayoutSkeleton } from '../renderer/ai/layout-skeleton'
-import type {
-  AiSettings,
-  AiStreamChunk,
-  AiStreamRequest,
-  GenSparkAccountStatus,
-} from '@genoffice/ai-provider'
+export type PrintDuplex = 'simplex' | 'longEdge' | 'shortEdge'
+
+/** per-job options chosen in the print dialog; the browser's own print dialog applies them */
+export interface PrintJobOptions {
+  deviceName?: string | null
+  copies?: number
+  collate?: boolean
+  duplex?: PrintDuplex
+  pageSizeIn?: { readonly width: number; readonly height: number }
+  driverOptions?: readonly { readonly name: string; readonly value: string }[]
+}
+
+export interface PrinterInfo {
+  name: string
+  displayName: string
+}
+
+export interface PrinterOption {
+  name: string
+  translation: string
+  values: string[]
+  defaultValue?: string
+}
 
 import type {
   EditRun,
@@ -79,19 +96,6 @@ import type {
   PageMasterKind,
   PageMasterPlaceholder,
 } from '@genoffice/pptx-engine'
-
-// Canonical definitions of AI-related types live in @genoffice/ai-provider / @genoffice/agent-core (shared with docs)
-export type {
-  AiProviderConfig,
-  AiProviderId,
-  AiProviderMeta,
-  AiSettings,
-  AiStreamChunk,
-  AiStreamRequest,
-  GenSparkAccountStatus,
-} from '@genoffice/ai-provider'
-export { AI_PROVIDERS } from '@genoffice/ai-provider/browser'
-export type { AgentToolCall, AgentToolDef } from '@genoffice/agent-core'
 
 export type UiTheme = 'light' | 'dark' | 'system'
 
@@ -284,22 +288,6 @@ export interface AttachmentImageResult {
   error?: string
 }
 
-/** Attachment bridge (window.desktop): same names/signatures as docs' DesktopApi attachment subset, so files-skill can be copied wholesale */
-export interface DesktopFilesApi {
-  /** Multi-select attachment file dialog */
-  pickAttachments(): Promise<AttachmentAddResult | null>
-  /** Validate dragged-in paths and return attachment metadata */
-  addAttachmentPaths(paths: string[]): Promise<AttachmentAddResult>
-  /** Save a clipboard-pasted image (no local path) to a temp file and add it as an attachment */
-  addPastedImage(data: ArrayBuffer, ext: string): Promise<AttachmentAddResult>
-  /** Read one slice of an attachment's extracted text */
-  readAttachment(path: string, offset: number, maxChars: number): Promise<AttachmentReadResult>
-  /** Read an image attachment as base64 for multimodal (≤5MB) */
-  readAttachmentImage(path: string): Promise<AttachmentImageResult>
-  /** Absolute path of a File dropped on the window (Electron webUtils) */
-  getPathForFile(file: File): string
-}
-
 /** A raw op transaction from the AI batch surface (ops are validated by the registry; coordinates are document-space EMU). */
 export interface ApplyTxnOp {
   ops: unknown[]
@@ -322,23 +310,6 @@ export interface ApplyTxnResult {
 }
 
 /** The whole edit script as one atomic transaction (surface px; the main-process shim converts). */
-/**
- * A run that ended without a usable reply. These never reach the chat history —
- * agent-core rolls a failed turn out of the model context, so storing it there
- * would feed it back on the next reopen. This lands in a separate log instead,
- * which is the only trace left of a model that loops or a stream that dies.
- */
-export interface AiRunFailure {
-  kind: 'error' | 'stopped'
-  /** What was sent to the model, so the log alone explains what triggered it */
-  instruction: string
-  /** Whatever the model had streamed before it ended (truncated by the main process) */
-  streamed: string
-  error?: string
-  tools?: string[]
-  durationMs?: number
-}
-
 /**
  * Text edit intent (run-level rich text): replace the element's text by paragraph/run structure.
  * The editor preserves each run's independent formatting (no longer flattens the whole box to one format).
@@ -2200,18 +2171,6 @@ export type AudienceNavAction =
 
 export type MenuCommand = CommandId
 
-/** One generated page: the marker that lands it, and what a corrected spec could still fix. */
-export interface LocalPageResult {
-  ok: boolean
-  marker?: string
-  error?: string
-  imageFailures?: string[]
-  /** Dropped elements and layout findings, in the spec author's element numbers */
-  issues?: string[]
-  /** Text heights measured with the real fonts, sent along with `issues` */
-  notes?: string[]
-}
-
 export interface SlidesApi {
   /** current UI language (persisted by the shell in app-settings.json) */
   getLanguage: () => Promise<
@@ -2233,10 +2192,6 @@ export interface SlidesApi {
   /** shell-wide AutoSave default (see useAutoSavePref) */
   getAutoSaveDefault: () => Promise<AutoSaveDefault>
   onAutoSaveDefaultChanged: (handler: (value: AutoSaveDefault) => void) => () => void
-  /** AI panel text size + chat-input spellcheck (Settings → General in the shell) */
-  getAiPanelPrefs: () => Promise<AiPanelPrefs>
-  setAiPanelPrefs(patch: Partial<AiPanelPrefs>): Promise<AiPanelPrefs>
-  onAiPanelPrefsChanged: (handler: (prefs: AiPanelPrefs) => void) => () => void
   /** press on the shell chrome (tab strip is a sibling WebContentsView whose
    *  clicks produce no DOM event here) — dismiss open popovers */
   onChromePressed: (handler: () => void) => () => void
@@ -2268,10 +2223,6 @@ export interface SlidesApi {
   /** The user font store changed (download/local install): re-sync private FontFaces */
   onFontsChanged: (handler: () => void) => () => void
   consumePendingOpen: (fitWidthPx: number) => Promise<OpenResult | null>
-  /** Headless export mode: the PDF path this hidden renderer must export to, null in normal use */
-  consumeHeadlessExport: () => Promise<string | null>
-  /** Headless export mode: report the export outcome so the main process can quit */
-  headlessExportDone: (result: { ok: boolean; error?: string }) => void
   /** New blank presentation (single blank 16:9 page, untitled) */
   /** `size` (EMU): the "Use for New Presentations" slide size; omitted keeps the 16:9 template */
   newBlank: (
@@ -2280,36 +2231,6 @@ export interface SlidesApi {
     /** the saved Grid and Guides default: snap and spacing a new deck starts with */
     grid?: { snapToGrid: boolean; gridSpacingEmu: number },
   ) => Promise<OpenResult>
-  /** Land generated pages: each pageMarkers entry is a marker (genpptx:<path>) redeemable for a one-slide pptx.
-   *  mode="append" merges the new pages onto the existing deck (appendedFrom = existing page count);
-   *  mode="replace_at" redoes page atIndex in place from a single marker (other pages untouched, undoable, replacedIndex = that page's index);
-   *  mode="insert_at" inserts a new page at atIndex from a single marker (later pages shift back, undoable, insertedIndex = that page's index);
-   *  when the pipeline fails it falls back to element-level mode, fallbackReason explains why;
-   *  deckName = the deck name AI derived from user input, used as the filename when saving a new draft (falls back to timestamp naming) */
-  landGeneratedPages: (
-    pageMarkers: string[],
-    fitWidthPx: number,
-    mode?: 'replace' | 'append' | 'replace_at' | 'insert_at',
-    atIndex?: number,
-    deckName?: string,
-  ) => Promise<
-    | (OpenResult & {
-        appendedFrom?: number
-        replacedIndex?: number
-        insertedIndex?: number
-        fallbackReason?: string
-        imageFailures?: { page: number; url: string }[]
-      })
-    | { error: string }
-  >
-  /** Single-page generation: a JSON slide spec (LLM output) built directly into a one-slide pptx; the marker goes into a landGeneratedPages pageMarkers slot */
-  localGeneratePage: (op: {
-    specJson: string
-    /** Slide size the page is built at (EMU); absent = 16:9 */
-    size?: { cx: number; cy: number }
-    /** The deck's Style Skill; when it is a style object, the page may refer to its styles and colors by name */
-    style?: string
-  }) => Promise<LocalPageResult>
   editText: (op: EditTextOp) => Promise<RenderSlide | null>
   /** Change font/size on selected elements wholesale (elements without text ignored; returns null if all ignored) */
   setElementFont: (op: SetElementFontOp) => Promise<RenderSlide | null>
@@ -2853,123 +2774,6 @@ export interface SlidesApi {
   onReadOnly: (handler: (readOnly: boolean) => void) => () => void
   /** an edit was refused because the deck is open read-only */
   onReadOnlyBlocked: (handler: () => void) => () => void
-  getAiSettings: () => Promise<AiSettings>
-  setAiSettings: (settings: AiSettings) => Promise<void>
-  /** ai-settings.json was rewritten by any renderer; re-read it */
-  onAiSettingsChanged: (handler: () => void) => () => void
-  /** shell only: switch to Home and open Settings › AI Model (rejects in standalone) */
-  openAiModelSettings: () => Promise<void>
-  /** shell only: switch to Home and open Settings › Integrations (the skills list) */
-  openSkillsSettings: () => Promise<void>
-  /** the skills installed into GenOffice's own folder */
-  skillsList: () => Promise<UserSkillEntry[]>
-  /** one installed skill's body, by name; the main process resolves the path */
-  skillText: (name: string) => Promise<string>
-  aiStream: (request: AiStreamRequest) => Promise<void>
-  aiStreamCancel: (requestId: string) => Promise<void>
-  /** Genspark account status (gsk login state); with withEmail also fetches the email (needs a network request, slower) */
-  aiGskStatus: (withEmail?: boolean) => Promise<GenSparkAccountStatus>
-  /** Open the browser to log into Genspark (fire-and-forget; aiGskStatus turns logged-in once done) */
-  aiGskLogin: () => Promise<void>
-  /** A browser-approved Genspark login landed (whichever surface started it) */
-  onGskLoginLanded: (handler: () => void) => () => void
-  /** Record a run that ended without a usable reply, for post-mortem (fire-and-forget, never throws) */
-  aiLogRunFailure: (entry: AiRunFailure) => Promise<void>
-  webSearch: (
-    query: string,
-    maxResults?: number,
-  ) => Promise<{
-    results: Array<{ title: string; url: string; snippet: string }>
-    answer?: string
-    method: string
-    /** failure reason when method === 'error' */
-    error?: string
-  }>
-  imageSearch: (
-    query: string,
-    maxResults?: number,
-  ) => Promise<{
-    images: Array<{
-      title: string
-      imageUrl: string
-      sourceUrl: string
-      source: string
-      width?: number
-      height?: number
-    }>
-    method: string
-    /** failure reason when method === 'error' */
-    error?: string
-  }>
-  insertImageUrl: (op: {
-    slideIndex: number
-    url?: string
-    /** raw base64 of a user attachment (attachment:// reference) — no network fetch */
-    base64?: string
-    ext?: string
-    xPx: number
-    yPx: number
-    wPx: number
-    hPx: number
-    fitWidthPx: number
-  }) => Promise<{ slide: RenderSlide; sourceId: string } | null>
-  /** Download a URL and swap it into an existing picture in place (frame/z-order/effects survive) */
-  replacePictureUrl: (op: {
-    slideIndex: number
-    sourceId: string
-    url?: string
-    /** raw base64 of a user attachment (attachment:// reference) — no network fetch */
-    base64?: string
-    ext?: string
-    keepSrcRect?: boolean
-  }) => Promise<RenderSlide | null>
-  /** gsk (Genspark) AI image generation/editing, returns the image URL (error prompts login when logged out) */
-  generateImage: (op: {
-    prompt: string
-    model?: string
-    referenceImageUrls?: string[]
-    aspectRatio?: string
-    imageSize?: string
-    transparentBackground?: boolean
-  }) => Promise<{ url?: string; error?: string }>
-  /** gsk (Genspark) media analysis: image/audio/video content understanding, returns analysis text */
-  analyzeMedia: (op: {
-    mediaUrls: string[]
-    requirements: string
-  }) => Promise<{ text?: string; error?: string }>
-  /** gsk availability: installed and logged in (for UI/tools to prompt login) */
-  gskStatus: () => Promise<{ available: boolean; email?: string }>
-  onAiStream: (handler: (chunk: AiStreamChunk) => void) => () => void
-  /** Style Skill sidecar: write styleSkill to a same-named .styleskill.json next to the draft */
-  saveStyleSidecar: (data: {
-    topic: string
-    styleSkill: string
-    createdAt: string
-    coreHook?: string
-  }) => Promise<{ ok: boolean }>
-  /** The style the open deck was generated with, read back from its sidecar; null without one */
-  loadStyleSidecar: () => Promise<{ topic?: string; styleSkill: string; coreHook?: string } | null>
-  /** Store styleSkill in userData/style-templates/<name>.json */
-  saveStyleTemplate: (
-    name: string,
-    data: {
-      topic: string
-      styleSkill: string
-      createdAt: string
-      /** Deck chrome skeleton extracted at save time (layout-skeleton.ts); absent in older templates */
-      layout?: LayoutSkeleton
-    },
-  ) => Promise<{ ok: boolean; error?: string }>
-  /** List saved Style templates */
-  listStyleTemplates: () => Promise<Array<{ name: string; topic: string; createdAt: string }>>
-  /** Load a given Style template's content */
-  loadStyleTemplate: (name: string) => Promise<{
-    ok: boolean
-    styleSkill?: string
-    topic?: string
-    layout?: LayoutSkeleton
-    error?: string
-  }>
   /** New blank page (with a specific layout): inserted after slide sourceIndex, rels pointing at the chosen layout */
   addSlideWithLayout: (
     op: AddSlideWithLayoutOp,
@@ -3029,12 +2833,5 @@ export interface SlidesApi {
 declare global {
   interface Window {
     slidesApi: SlidesApi
-    desktop: DesktopFilesApi
   }
-}
-
-export interface UserSkillEntry {
-  name: string
-  description: string
-  relevant: boolean
 }

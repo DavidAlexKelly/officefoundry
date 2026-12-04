@@ -78,7 +78,6 @@ export interface CommandHost {
   openReuseSlides: () => void
   save: () => void
   saveAs: () => void
-  nameWithAi: () => void
   exportPdf: () => void
   exportImages: (format: 'png' | 'jpg') => void
   openVideoExport: () => void
@@ -114,7 +113,6 @@ export interface CommandHost {
   toggleReadOnlyRecommended: () => void
   openProperties: () => void
   openThesaurus: () => void
-  openTranslate: () => void
   openProofingLanguage: () => void
   openAutoCorrect: () => void
   openFontDialog: () => void
@@ -264,7 +262,6 @@ export const MENU_HANDLERS: Record<CommandId, Handler> = {
   }),
   'always-read-only': onDeck((_ctx, host) => host.toggleReadOnlyRecommended()),
   properties: whenIdle((_ctx, host) => host.openProperties()),
-  'name-with-ai': (_ctx, host) => host.nameWithAi(),
   'export-pdf': (_ctx, host) => host.exportPdf(),
   'export-images': (_ctx, host) => host.exportImages('png'),
   'export-images-jpg': (_ctx, host) => host.exportImages('jpg'),
@@ -533,7 +530,6 @@ export const MENU_HANDLERS: Record<CommandId, Handler> = {
   spelling: onDeck((_ctx, host) => host.spelling()),
   // the word looked up is the editor's selection, so the edit stays open
   thesaurus: onDeck((_ctx, host) => host.openThesaurus()),
-  translate: onDeck((_ctx, host) => host.openTranslate()),
   // with nothing picked the dialog still marks the slide or the document
   'proofing-language': onDeck((_ctx, host) => host.openProofingLanguage()),
   'autocorrect-options': whenIdle((_ctx, host) => host.openAutoCorrect()),

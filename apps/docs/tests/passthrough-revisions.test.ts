@@ -5,7 +5,7 @@ import { parseDocx, saveDocx } from '@genoffice/docx-engine'
 import { buildDocx } from '../../../packages/docx-engine/tests/helpers/build-docx'
 import { blocksToPmDoc, pmDocToSavePlan, type PmNode } from '../src/renderer/editor/convert'
 import { editorExtensions } from '../src/renderer/editor/extensions'
-import { applyRevisionSelection, listRevisionEntries } from '../src/renderer/ai/revision-ops'
+import { applyRevisionSelection, listRevisionEntries } from '../src/renderer/doc-ops/revision-ops'
 
 const AT = 'w:author="A" w:date="2026-01-01T00:00:00Z"'
 

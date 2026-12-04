@@ -19,6 +19,11 @@ vi.mock('@genoffice/ui/fonts/Carlito-BoldItalic.ttf?asset', () => ({
 }))
 
 // shaped-metrics pulls in the harfbuzz wasm (?asset only resolves in electron builds); disconnected in unit tests
+// in the page the bundled fonts are loaded into the in-memory file system; here they are read where they ship
+vi.mock('../src/browser/font-paths', async () => {
+  const { resolve: resolvePath } = await import('node:path')
+  return { BUNDLED_FONT_DIR: resolvePath(process.cwd(), '../../packages/ui/src/fonts'), USER_FONT_DIR: '/fonts/user' }
+})
 vi.mock('../src/main/shaped-metrics', () => ({
   initShapedMetrics: () => {},
   shapedMeasure: () => null,

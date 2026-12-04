@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Editor } from '@tiptap/core'
 import { editorExtensions } from '../src/renderer/editor/extensions'
-import { renumber } from '../src/renderer/ai/note-ops'
+import { renumber } from '../src/renderer/doc-ops/note-ops'
 import {
   assignNoteNumbers,
   footnotesRestartPerPage,

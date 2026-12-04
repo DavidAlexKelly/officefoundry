@@ -7,7 +7,7 @@
  * can count the picture as dropped instead of emitting a broken one.
  */
 
-import { deflateSync } from 'node:zlib'
+import { zlibSync } from 'fflate'
 
 const MAX_PIXELS = 40_000_000
 
@@ -160,7 +160,7 @@ export function bmpToPng(bytes: Uint8Array): Uint8Array | null {
   return concat([
     new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk('IHDR', ihdr),
-    chunk('IDAT', new Uint8Array(deflateSync(raw, { level: 6 }))),
+    chunk('IDAT', new Uint8Array(zlibSync(raw, { level: 6 }))),
     chunk('IEND', new Uint8Array(0)),
   ])
 }

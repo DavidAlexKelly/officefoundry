@@ -991,7 +991,7 @@ async function resolvePicture(id: string, ctx: Ctx): Promise<DecodedPicture | nu
     return null
   }
   const size = intrinsicSize(bytes) ?? { width: 400, height: 300 }
-  const image = { base64: Buffer.from(bytes).toString('base64'), mime }
+  const image = { base64: bytesToBase64(bytes), mime }
   return { image, widthPx: size.width, heightPx: size.height }
 }
 
@@ -1665,4 +1665,12 @@ function bordersXml(border: BorderFill | null): string {
       : `<w:${tag} w:val="nil"/>`
   if (!border) return ''
   return `<w:tcBorders>${side('top', border.top)}${side('left', border.left)}${side('bottom', border.bottom)}${side('right', border.right)}</w:tcBorders>`
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  }
+  return btoa(binary)
 }

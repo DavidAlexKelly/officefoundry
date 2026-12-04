@@ -8,7 +8,7 @@ export interface OutlineSlide {
 
 export type OutlineKind = 'tabs' | 'markdown' | 'rtf'
 
-export const OUTLINE_EXTENSIONS = ['txt', 'rtf', 'md', 'markdown', 'docx'] as const
+export const OUTLINE_EXTENSIONS = ['txt', 'rtf', 'md', 'markdown'] as const
 
 export const MAX_OUTLINE_SLIDES = 500
 const MAX_LEVEL = 8

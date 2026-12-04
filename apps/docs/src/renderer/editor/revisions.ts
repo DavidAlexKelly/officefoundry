@@ -37,7 +37,7 @@ import {
   tcPrRestoreAttrs,
   trPrRestoreAttrs,
 } from './prop-change-restore'
-import { columnWidthsPx, pctOf, reflowColumns } from '../ai/table-ops'
+import { columnWidthsPx, pctOf, reflowColumns } from '../doc-ops/table-ops'
 
 export interface RevisionRange {
   from: number

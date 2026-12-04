@@ -55,7 +55,6 @@ function useCommandOff(
       hasTableOfAuthorities: format.hasTableOfAuthorities,
       hasLinks: format.hasLinks,
       hasMergeSource: view.hasMergeSource,
-      windowsDetached: view.windowsDetached,
       ...over,
     }),
   }

@@ -1,5 +1,3 @@
-import type { zh } from './zh'
-
 export const en = {
   appScTitle: 'Keyboard Shortcuts',
   appScFilter: 'Search shortcuts',
@@ -895,4 +893,4 @@ export const en = {
   appCtxConvertToFootnote: 'Convert to Footnote',
   appRevisionsAcceptedN: '{n} changes accepted',
   appRevisionsRejectedN: '{n} changes rejected',
-} satisfies Record<keyof typeof zh, string>
+}

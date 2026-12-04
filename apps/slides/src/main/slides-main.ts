@@ -8,58 +8,30 @@ import {
   clipboard,
   app,
   BrowserWindow,
-  desktopCapturer,
   dialog,
   ipcMain,
-  Menu,
   nativeImage,
-  session as electronSession,
   shell,
   systemPreferences,
   webContents,
-  WebContentsView,
-} from 'electron'
-import type { WebContents } from 'electron'
-import { execFile } from 'node:child_process'
+} from '../browser/electron'
+import type { IpcMainInvokeEvent, MessageBoxOptions, WebContents } from '../browser/electron'
 import { readFile, readdir, writeFile, rm, stat, mkdir, open } from 'node:fs/promises'
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, watch } from 'node:fs'
+import { existsSync, readFileSync, watch } from 'node:fs'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { cleanupExpiredGeneratedPages } from './generated-page-temp'
 import { buildExportImagePaths } from './export-images'
+import { buildPdfExportHtml, exportPageWidthIn, PDF_EXPORT_HEIGHT_IN } from './pdf-export'
 import { moveFile, renamedDeckPath, sameFile } from './file-move'
 import { registerVideoExportIpc } from './video-export'
-import { isSlidesScreenRecordingSource } from './display-media-gate'
-import { exportSlidesPdf } from './pdf-export'
-import { printSlidesHtml } from './print-window'
-import { loadPrintHtml } from '@genoffice/electron-utils/print-window'
-import { printOutcome, printJobOptions } from '@genoffice/electron-utils/print-job'
-import { printPdfViaCups, printToPdfOptionsFor } from '@genoffice/electron-utils/print-cups'
-import { queryPrinterOptions, DRIVER_OPTION_NAMES } from '@genoffice/electron-utils/printer-options'
-import { setGskProxyUrl } from '@genoffice/ai-search'
 import {
-  appMenuLabels,
-  appMenuTemplate,
-  configuredDefaultSaveDir,
-  contextMenuLabels,
-  fetchRemoteImage,
-  installContextMenu,
-  installNavigationGuard,
   isHeadlessMode,
   isHiddenExportPath,
   safeExternalUrl,
   saveAsSuggestion,
   showOpenDialogWithMemory,
   showSaveDialogWithMemory,
-  helpMenuTemplate,
-  toggleDevToolsItem,
-  settingsMenuItem,
-  installRendererProtocol,
-  registerRendererScheme,
-  rendererUrl,
-  MAX_REMOTE_IMAGE_BYTES,
-  readBodyCapped,
   recoveryCopyDiskNewer,
   configuredAuthorName,
   readLegacyImportSkip,
@@ -67,8 +39,11 @@ import {
   sharedPathGrants,
   captureScreenSource,
   listScreenSources,
-} from '@genoffice/electron-utils'
-import { createMainProcessProxyDispatcher } from '@genoffice/electron-utils/main-proxy'
+  atomicWriteFile,
+  atomicWriteVia,
+} from '../browser/desktop-utils'
+import { newDocumentPath } from '../browser/files'
+import { printHtmlInPage } from '../browser/print'
 import {
   equationLatex,
   readDeckProperties,
@@ -80,28 +55,14 @@ import {
   type TxnResult,
   mapScriptOps,
 } from '@genoffice/pptx-ops'
-import { docxToText } from '@genoffice/file-parse'
 import { insertOutlineSlides } from './outline-slides'
 import { elementDurableId, matchesElementRef } from '@genoffice/pptx-engine/identity'
 import { animSchemeColors, parProgram, presetProgram } from '@genoffice/pptx-engine/anim-behaviors'
 import { animBuildOf, animTextStyles, animTextVariants } from './anim-text'
 import type { SlideAnimation } from '@genoffice/pptx-engine'
-import {
-  buildPagePptx,
-  canvasForSlideSize,
-  applyDeckStyle,
-  expandPageLayout,
-  extractPageSpecJson,
-  parseDeckStyle,
-  pageRepairIssues,
-  parsePageSpecObject,
-  reviewBuiltPage,
-  validSlideSize,
-} from '@genoffice/pipelines/slides'
 import { convertOdpToPptx } from '../../../../packages/odf2ooxml/src'
 import { convertPptToPptx, LegacyPptError } from '../../../../packages/ppt2pptx/src'
 import { readPackageObject, writePackageObject } from '../../../../packages/compound-file/src'
-import { sniffImageMime } from './media-mime'
 import {
   newPasteCascade,
   pageKey,
@@ -116,8 +77,7 @@ import {
   isElementClipboardToken,
   writeElementClipboardImage,
 } from './element-clipboard'
-import { getUiLang, normalizeLang, setUiLang } from '@genoffice/i18n'
-import { ProjectStore } from '@genoffice/project-store'
+import { getUiLang } from '@genoffice/i18n'
 import {
   copyElementData,
   findGroupChild,
@@ -181,11 +141,6 @@ import {
   getSlideAnimations,
   listEmbeddedFonts,
   openPptx,
-  mergeSlideFromPptx,
-  extractMergeSlideSource,
-  type MergeSlideSource,
-  promoteSlideBackground,
-  autofitGeneratedTextBoxes,
   parseTheme,
   reparseDeck,
   listReplaceableFonts,
@@ -208,7 +163,6 @@ import {
   readSlideTransitionSoundBytes,
   readSlideTransitionSoundXml,
   patchSlideXml,
-  savePptx,
   savePptxToFile,
   commitSaved,
   elementAltText,
@@ -242,9 +196,6 @@ import {
   type RenderSlide,
   type RenderTextLayout,
 } from '@genoffice/pptx-render'
-// From its own electron-utils subpath rather than the package barrel: the
-// barrel drags Electron-only modules into headless bundles.
-import { atomicWriteFile, atomicWriteVia } from '@genoffice/electron-utils/atomic-write'
 import { DEFAULT_PICTURE_DPI, pictureFrame, pictureNaturalSize } from './picture-frame'
 import { compressPlan, compressTargets } from './picture-compress'
 import { actionFilePath, opensAsProgram } from './action-file'
@@ -407,7 +358,6 @@ import type {
   SetTextEffectsOp,
   MergeShapesMode,
   HandoutPageTexts,
-  LocalPageResult,
 } from '../shared/ipc'
 import { DECK_LINK_PROTOCOLS } from '../shared/run-link'
 import { planSlideDuplicates, planSlideMoves } from '../shared/slide-selection'
@@ -417,27 +367,10 @@ import {
   parseOutline,
   type OutlineSlide,
 } from '../shared/outline-import'
-import { buildPrintDocumentHtml, printPageSizeIn } from '../shared/print-html'
+import { buildPrintDocumentHtml } from '../shared/print-html'
 
 import { tm } from './i18n-main'
-import { isMenuStringKey, tMenu } from './i18n/strings-menu'
-import {
-  applyMenuChecks,
-  applyMenuEnabled,
-  clickedByAccelerator,
-  isMenuItemDisabled,
-  menuItemId,
-  restoreMenuCheck,
-} from './menu-checks'
-import {
-  COMMANDS,
-  acceleratorFor,
-  toCommandMenuState,
-  type CommandDef,
-  type CommandId,
-  type CommandMenuState,
-} from '../shared/commands'
-import { MENU_LAYOUT, type MenuNode, type MenuSlot, type MenuTop } from '../shared/menu-layout'
+import { tMenu } from './i18n/strings-menu'
 import { tiffToPng } from './tiff-decode'
 import {
   attachedIds,
@@ -445,7 +378,6 @@ import {
   beginHistoryBatch,
   buildAllRenderSlides,
   buildSlideUpdate,
-  carryHistoryForReplacement,
   dialogParent,
   endHistoryBatch,
   getFontMetrics,
@@ -456,7 +388,6 @@ import {
   markMetaDirty,
   pushHistory,
   rebuildSlide,
-  readSlideMedia,
   rebuildSlideWithReparse,
   registerAiSnapshot,
   restoreAiSnapshot,
@@ -465,15 +396,12 @@ import {
   runtime,
   scheduleDeckBroadcast,
   scheduleHistoryNotify,
-  setActiveSlidesWebContents,
   sessions,
   showChrome,
   takeSnapshot,
-  windowRefs,
   type OpLogEntry,
   type Session,
 } from './session-state'
-import { registerAiIpc, registerSlidesOnlyAiIpc } from './ai-ipc'
 import { engineChartKind, isHorizontalBarKind } from '../shared/chart-kinds'
 import { listPrivateFontFaces, getPrivateFontData, registerEmbeddedFonts } from './fonts'
 import { listMetafileFonts } from './metafile-fonts'
@@ -493,13 +421,6 @@ const MAX_OUTLINE_BYTES = 20 * 1024 * 1024
 
 /** The immediately preceding slide paste per webContents, so the paste-options floater can redo it with another mode. */
 const lastSlidePaste = new Map<number, { afterIndex: number; undoLen: number; changed: number[] }>()
-
-// Generated single-page pptx: marker strings travel in pageMarkers slots; only paths issued
-// by slides:local-page-generate are readable (the renderer can't point the reader at arbitrary files)
-const GENERATED_PAGE_PREFIX = 'genpptx:'
-const issuedGeneratedPages = new Set<string>()
-import { registerPresenterIpc } from './presenter-show'
-import { registerAttachmentIpc } from './attachments-ipc'
 
 export {
   configureSlidesRuntime,
@@ -528,110 +449,15 @@ const gradientFillTo = (
   g: GradientFillSpec['gradient'],
 ): { l: number; t: number; r: number; b: number } | undefined =>
   g.center ? { l: g.center.x, t: g.center.y, r: 1 - g.center.x, b: 1 - g.center.y } : undefined
-export { registerAiIpc } from './ai-ipc'
 
 /** standalone: path queued before window creation (argv/open-file) */
 let pendingOpenPath: string | null = null
+/** the page's initial document: opened when the renderer mounts (slides:consume-pending-open) */
+export function queueSlidesOpen(path: string): void {
+  pendingOpenPath = path
+}
 /** tab mode: each view queues its own path; the renderer consumes it after mounting */
 const pendingByWc = new Map<number, string>()
-/**
- * Renderer freeze watchdog: the freeze is sporadic and has never
- * reproduced under instrumentation, so when it does happen, capture the
- * discriminating evidence (per-process CPU/RSS, GPU feature state, and on
- * macOS native thread stacks of the renderer/GPU processes) and give
- * the user a way out. Reload restores from the main-side session, and the
- * 30s recovery draft bounds the loss for a force-quit instead.
- */
-const freezeDialogOpen = new Set<number>()
-
-async function handleRendererFreeze(wc: WebContents): Promise<void> {
-  const ts = Date.now()
-  try {
-    const appMetrics = app.getAppMetrics()
-    const diagnostics = {
-      at: new Date().toISOString(),
-      webContentsId: wc.id,
-      sessionPath: sessions.get(wc.id)?.path ?? null,
-      dirty: slidesIsDirty(wc.id),
-      appMetrics,
-      gpuFeatureStatus: app.getGPUFeatureStatus(),
-    }
-    await writeFile(
-      join(app.getPath('userData'), `freeze-diagnostics-${ts}.json`),
-      JSON.stringify(diagnostics, null, 2),
-    )
-    // macOS: native thread stacks of the renderer + GPU processes, taken from
-    // outside the frozen event loop (task_for_pid based, so it works even when
-    // a CDP attach suppresses the hang monitor and Runtime.evaluate is stuck).
-    // This is the discriminating evidence for the freeze: a renderer main thread
-    // parked in gpu::CommandBufferProxyImpl::WaitFor* confirms the GPU
-    // command-buffer-wait hypothesis. Best effort — `sample` is denied for
-    // hardened-runtime builds without the get-task-allow entitlement.
-    if (process.platform === 'darwin') {
-      const gpuPid = appMetrics.find((m) => m.type === 'GPU')?.pid
-      const targets: Array<[string, number | undefined]> = [
-        ['renderer', wc.getOSProcessId()],
-        ['gpu', gpuPid],
-      ]
-      for (const [label, pid] of targets) {
-        if (!pid) continue
-        const out = join(app.getPath('userData'), `freeze-stacks-${ts}-${label}-${pid}.txt`)
-        // Fire and forget: sampling runs for ~3s and must not delay the dialog
-        execFile('/usr/bin/sample', [String(pid), '3', '-file', out], () => {})
-      }
-    }
-  } catch {
-    /* diagnostics must never make the freeze worse */
-  }
-  if (freezeDialogOpen.has(wc.id)) return
-  freezeDialogOpen.add(wc.id)
-  try {
-    const parent = hostWindowFor(wc)
-    const options = {
-      type: 'warning' as const,
-      message: tm('freezeTitle'),
-      detail: tm('freezeBody'),
-      buttons: [tm('freezeWait'), tm('freezeReload')],
-      defaultId: 0,
-      cancelId: 0,
-    }
-    const { response } = parent
-      ? await dialog.showMessageBox(parent, options)
-      : await dialog.showMessageBox(options)
-    if (response === 1 && !wc.isDestroyed()) {
-      wc.forcefullyCrashRenderer()
-      wc.reload()
-    }
-  } finally {
-    freezeDialogOpen.delete(wc.id)
-  }
-}
-
-function trackSlidesWebContents(wc: WebContents): void {
-  windowRefs.activeWebContents = wc
-  wc.on('unresponsive', () => void handleRendererFreeze(wc))
-  // The AI panel opens links via window.open; route them to the system
-  // browser instead of spawning an in-app window with remote content.
-  wc.setWindowOpenHandler(({ url }) => {
-    const target = safeExternalUrl(url)
-    if (target) void shell.openExternal(target)
-    return { action: 'deny' }
-  })
-  wc.once('destroyed', () => {
-    // Untitled recovery draft: cleaned up on a clean close, kept when the session died dirty
-    const s = sessions.get(wc.id)
-    if (s && !sessionDirty(s)) dropUntitledRecovery(wc.id)
-    else untitledRecovery.delete(wc.id)
-    sessions.delete(wc.id)
-    pendingByWc.delete(wc.id)
-    lastSlidePaste.delete(wc.id)
-    closeSaveWaiters.get(wc.id)?.(false)
-    closeSaveWaiters.delete(wc.id)
-    autoSavePrefByWc.delete(wc.id)
-    if (windowRefs.activeWebContents === wc) windowRefs.activeWebContents = null
-  })
-}
-
 // ── In-app element clipboard (app-wide, so elements copied in one deck paste into any other open deck; the cascade decides the paste offset) ─
 let elementClipboard: {
   items: ElementClipboardItem[]
@@ -710,8 +536,21 @@ export async function saveSessionDeckTo(session: Session, filePath: string): Pro
 }
 
 const RECENT_PATH = () => join(app.getPath('userData'), 'slides-recent.json')
-const OPEN_RECENT_MENU_ID = 'slides:open-recent-menu'
 const APP_SETTINGS_PATH = () => join(app.getPath('userData'), 'app-settings.json')
+
+/** Scratch folder for untitled decks' recovery copies (in memory: the page has no disk) */
+function getDraftsDir(): string {
+  return '/tmp/drafts'
+}
+
+/** Fallback draft filename: <untitled label>-YYYYMMDD-HHmmss.pptx */
+function newDraftFilename(): string {
+  const d = new Date()
+  const pad = (n: number, w = 2) => String(n).padStart(w, '0')
+  const date = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`
+  const time = `${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`
+  return `${tm('untitledDraft')}-${date}-${time}.pptx`
+}
 
 /** Settings → General author name, falling back to the OS account */
 function commentAuthorName(): string {
@@ -747,8 +586,6 @@ async function pushRecent(path: string): Promise<void> {
   } catch {
     /* best-effort */
   }
-  // Open Recent is built with the menu: rebuild it when the menu showing is ours
-  if (Menu.getApplicationMenu()?.getMenuItemById(OPEN_RECENT_MENU_ID)) installSlidesMenu()
 }
 
 /** File renamed externally (shell Home list rename): swap the old path in the recent list for the new one (keeping its position). */
@@ -1175,86 +1012,6 @@ async function openAndBuild(
   }
 }
 
-/** Directory where AI-generated drafts are saved: the configurable default save folder (falls back to <Documents>/GenOffice) */
-function getDraftsDir(): string {
-  return configuredDefaultSaveDir(app)
-}
-
-/** Fallback draft filename: <untitled label>-YYYYMMDD-HHmmss.pptx */
-function newDraftFilename(): string {
-  const d = new Date()
-  const pad = (n: number, w = 2) => String(n).padStart(w, '0')
-  const date = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`
-  const time = `${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`
-  return `${tm('untitledDraft')}-${date}-${time}.pptx`
-}
-
-/** Sanitize an AI-provided topic/title into a safe filename base: strip illegal path chars, collapse whitespace, cap length; null if invalid. */
-function sanitizeDraftBaseName(raw: string | undefined): string | null {
-  if (!raw) return null
-  const cleaned = raw
-    // eslint-disable-next-line no-control-regex -- stripping control chars is the point here
-    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    // Strip leading/trailing dots (Windows disallows a trailing dot; a hidden-file prefix is meaningless here)
-    .replace(/^\.+|\.+$/g, '')
-    .trim()
-  if (!cleaned) return null
-  return cleaned.length > 40 ? cleaned.slice(0, 40).trim() : cleaned
-}
-
-/** Pick a draft path from deckName: append -2/-3… if a same-named file exists; fall back to timestamp naming without a valid deckName. */
-function pickDraftPath(draftsDir: string, deckName?: string): string {
-  const base = sanitizeDraftBaseName(deckName)
-  if (base) {
-    let candidate = join(draftsDir, `${base}.pptx`)
-    for (let i = 2; existsSync(candidate) && i < 100; i++) {
-      candidate = join(draftsDir, `${base}-${i}.pptx`)
-    }
-    if (!existsSync(candidate)) return candidate
-  }
-  return join(draftsDir, newDraftFilename())
-}
-
-/**
- * Auto-save the draft to <Documents>/GenOffice/<name>.pptx after AI generation completes.
- * Append mode reuses the session's existing draft path (overwrite); replace mode generates a
- * new filename. On successful write, update session.path, pushRecent, slidesOpenedHook.
- * On write failure, degrade silently (console.warn) without blocking the in-memory session.
- */
-async function saveDraftAfterGenerate(
-  wc: WebContents,
-  session: Session,
-  bytes: Uint8Array,
-  mode: 'replace' | 'append',
-  deckName?: string,
-): Promise<void> {
-  try {
-    const draftsDir = getDraftsDir()
-    // Ensure the directory exists
-    if (!existsSync(draftsDir)) mkdirSync(draftsDir, { recursive: true })
-
-    // Append mode: overwrite if the session already has a draft path; otherwise create a new file too
-    let draftPath: string
-    if (mode === 'append' && session.path && session.path.startsWith(draftsDir)) {
-      draftPath = session.path
-    } else {
-      draftPath = pickDraftPath(draftsDir, deckName)
-    }
-
-    await writeFile(draftPath, Buffer.from(bytes))
-    session.path = draftPath
-    await pushRecent(draftPath)
-    slidesOpenedHook?.(wc, draftPath)
-  } catch (err) {
-    console.warn(
-      '[slides] Failed to persist AI-generated draft to disk; the in-memory session still works:',
-      err,
-    )
-  }
-}
-
 /** Theme body (minor) Latin font: fallback shown in the ribbon font box when the selection has no text element. */
 function deckDefaultFont(opened: OpenedPptx): string | undefined {
   try {
@@ -1630,76 +1387,15 @@ function chartColorSchemes(
   ]
 }
 
-/** After a successful Slides → PDF export: open the file in a PDF tab (shell)
- * or reveal it in the folder (standalone). Tab-opening failure must not
- * report the export itself as failed — the file is already persisted. */
-function openExportedPdf(path: string): void {
-  // Headless export must stay silent: no tab, no Finder window.
-  if (isHeadlessMode()) return
-  try {
-    if (runtime.openGeneratedPath?.(path)) return
-  } catch (err) {
-    console.warn('[slides] Failed to open exported PDF:', err)
-  }
-  shell.showItemInFolder(path)
-}
-
 let ipcRegistered = false
 
 export function registerSlidesIpc(): void {
   if (ipcRegistered) return
   ipcRegistered = true
 
-  // AI-generated slide pages land in app-owned temp directories; sweep
-  // expired ones at startup (never at land time — markers can be redeemed
-  // more than once), mirroring the sheets pasted-file cleanup.
-  void cleanupExpiredGeneratedPages(app.getPath('temp'))
-
   // shared with the other editor modules — last (identical) registration wins
   ipcMain.removeHandler('app:get-language')
   ipcMain.handle('app:get-language', () => getUiLang())
-
-  // Screen recording: source dispatch for the renderer's navigator.mediaDevices.getDisplayMedia.
-  // macOS prefers the system picker (with its permission flow), falling back to the first screen.
-  void app.whenReady().then(() => {
-    electronSession.defaultSession.protocol.handle('genoffice-slide-media', (request) => {
-      const media = readSlideMedia(request.url)
-      if (!media) return new Response(null, { status: 404 })
-      return new Response(media.body as BodyInit, {
-        headers: {
-          'Content-Type': media.mime,
-          'Content-Length': String(media.body.byteLength),
-          'Access-Control-Allow-Origin': '*',
-          'Cache-Control': 'no-store',
-        },
-      })
-    })
-    try {
-      electronSession.defaultSession.setDisplayMediaRequestHandler(
-        (request, callback) => {
-          // The handler rides the shared default session, so every app's
-          // frames reach it; only the Slides renderer may record a screen.
-          // On Windows/Linux a grant here is silent (no system picker), and
-          // a hostile document one click away in the HTML preview otherwise
-          // gets the user's screen — see display-media-gate.ts.
-          if (!isSlidesScreenRecordingSource(request.frame?.url, runtime.rendererDevUrl)) {
-            callback({})
-            return
-          }
-          desktopCapturer
-            .getSources({ types: ['screen', 'window'] })
-            .then((sources) => {
-              if (sources[0]) callback({ video: sources[0] })
-              else callback({})
-            })
-            .catch(() => callback({}))
-        },
-        { useSystemPicker: true },
-      )
-    } catch {
-      /* Older Electron lacks this API: the screen-record button will get no stream and report failure */
-    }
-  })
 
   ipcMain.handle('slides:private-font-faces', () => listPrivateFontFaces())
   ipcMain.handle('slides:private-font-data', (_e, id: string) => getPrivateFontData(id))
@@ -1800,9 +1496,6 @@ export function registerSlidesIpc(): void {
   })
 
   ipcMain.handle('slides:consume-pending-open', async (e, fitWidthPx: number) => {
-    // renderer app just mounted: safe to reveal the vibrancy material behind
-    // the (now painted) page without flashing raw desktop during load
-    vibFlip.get(e.sender.id)?.('#00000000')
     const queued = pendingByWc.get(e.sender.id) ?? pendingOpenPath
     if (queued && existsSync(queued)) {
       const dropQueued = () => {
@@ -2215,319 +1908,6 @@ export function registerSlidesIpc(): void {
     }
     return rendered ? { slide: rendered, ...(notes.length ? { notes } : {}) } : null
   })
-  // ── Single-page generation: a JSON slide spec written by the renderer's LLM call is built
-  // directly into a one-slide pptx with pptx-engine primitives. Returns a marker that
-  // slides:land-generated-pages redeems for the bytes.
-  ipcMain.handle(
-    'slides:local-page-generate',
-    async (
-      _e,
-      op: { specJson: string; size?: unknown; style?: unknown },
-    ): Promise<LocalPageResult> => {
-      const size = validSlideSize(op?.size)
-      const canvas = size ? canvasForSlideSize(size) : undefined
-      const found = extractPageSpecJson(String(op?.specJson ?? ''))
-      if (!found.ok) return { ok: false, error: found.error }
-      try {
-        // A deck style written as data: its names on the page become values first.
-        const deckStyle = typeof op?.style === 'string' ? parseDeckStyle(op.style) : undefined
-        const styled = applyDeckStyle(found.value, deckStyle?.ok ? deckStyle.style : undefined)
-        const page = await expandPageLayout(styled, {
-          fontMetrics: getFontMetrics(),
-          ...(canvas ? { canvasW: canvas.w, canvasH: canvas.h } : {}),
-          ...(size ? { slideSize: size } : {}),
-        })
-        const parsed = parsePageSpecObject(page, canvas?.w, canvas?.h)
-        if (!parsed.ok) return { ok: false, error: parsed.error }
-        const started = Date.now()
-        const { bytes, imageFailures } = await buildPagePptx(
-          parsed.spec,
-          {
-            fontMetrics: getFontMetrics(),
-            fetchImage: async (url) => {
-              const resp = await fetchRemoteImage(url)
-              if (!resp || !resp.ok) return null
-              const buf = await readBodyCapped(resp, MAX_REMOTE_IMAGE_BYTES)
-              const mime = sniffImageMime(buf) ?? resp.headers.get('content-type') ?? ''
-              const ext = /png/.test(mime)
-                ? 'png'
-                : /gif/.test(mime)
-                  ? 'gif'
-                  : /webp/.test(mime)
-                    ? 'webp'
-                    : /bmp/.test(mime)
-                      ? 'bmp'
-                      : 'jpg'
-              return { bytes: buf, ext }
-            },
-            imageDims: (bytes) => {
-              try {
-                const s = nativeImage.createFromBuffer(Buffer.from(bytes)).getSize()
-                return s.width > 0 && s.height > 0 ? s : null
-              } catch {
-                return null
-              }
-            },
-          },
-          canvas?.w,
-          size,
-        )
-        console.log(
-          `[local-slide] page generated: bytes=${bytes.length} imageFails=${imageFailures.length} ms=${Date.now() - started}`,
-        )
-        const dir = join(app.getPath('temp'), 'genoffice-local-pages')
-        mkdirSync(dir, { recursive: true })
-        const path = join(dir, `${randomUUID()}.pptx`)
-        await writeFile(path, bytes)
-        issuedGeneratedPages.add(path)
-        // A page that cannot be measured still lands; the review only feeds the repair round.
-        const review = await reviewBuiltPage(bytes, parsed.spec, {
-          metrics: getFontMetrics(),
-          names: parsed.names,
-        }).catch(() => ({ issues: [], notes: [] }))
-        const issues = pageRepairIssues(parsed.warnings, review)
-        return {
-          ok: true,
-          marker: GENERATED_PAGE_PREFIX + path,
-          ...(imageFailures.length ? { imageFailures } : {}),
-          ...(issues.length ? { issues, notes: review.notes } : {}),
-        }
-      } catch (err) {
-        return { ok: false, error: err instanceof Error ? err.message : String(err) }
-      }
-    },
-  )
-
-  ipcMain.handle(
-    'slides:land-generated-pages',
-    async (
-      e,
-      pageMarkers: string[],
-      fitWidthPx: number,
-      mode?: 'replace' | 'append' | 'replace_at' | 'insert_at',
-      atIndex?: number,
-      deckName?: string,
-    ): Promise<
-      | (OpenResult & {
-          appendedFrom?: number
-          replacedIndex?: number
-          insertedIndex?: number
-          fallbackReason?: string
-          imageFailures?: { page: number; url: string }[]
-        })
-      | { error: string }
-    > => {
-      // Every page arrives as a marker (genpptx:<path> written by
-      // slides:local-page-generate, pointing at a one-slide pptx temp file); this handler only
-      // reads and lands the bytes.
-      // replace: assemble the whole batch into one multi-page pptx as the new deck base.
-      // append/replace_at/insert_at: land the extracted pages as insertSlidePptx ops
-      // (earlier pages are untouched; landing shows up in the op journal like any edit).
-      const readCloudPage = async (marker: string): Promise<{ bytes: Uint8Array }> => {
-        if (!marker.startsWith(GENERATED_PAGE_PREFIX))
-          throw new Error('expected a generated page marker')
-        const path = marker.slice(GENERATED_PAGE_PREFIX.length)
-        if (!issuedGeneratedPages.has(path)) throw new Error('unknown generated page marker')
-        return { bytes: new Uint8Array(await readFile(path)) }
-      }
-      const assembleDeck = async (): Promise<{ bytes: Uint8Array }> => {
-        const perPage = await Promise.all(pageMarkers.map(readCloudPage))
-        const base = await openPptx(perPage[0]!.bytes)
-        for (const one of perPage.slice(1)) await mergeSlideFromPptx(base, one.bytes)
-        for (const s of base.deck.slides) {
-          promoteSlideBackground(s, base.deck.size)
-          autofitGeneratedTextBoxes(s)
-        }
-        return { bytes: await savePptx(base) }
-      }
-
-      try {
-        // Append: extract only the "new pages" and land them into the existing in-memory
-        // deck as one per_op transaction. Already-landed pages stay untouched
-        // (O(N) rather than O(N²)); no dependency on stored PageVisualData.
-        if (mode === 'append') {
-          const existing = sessions.get(e.sender.id)
-          if (!existing) {
-            return { error: tm('errNoDeckAppend') }
-          }
-          const opened = existing.opened
-          const beforeCount = opened.deck.slides.length
-          // Push an undo snapshot: appending is an ordinary edit, ⌘Z should return to the
-          // pre-append state (previously the undoStack was simply cleared, making all of the
-          // user's prior manual edits non-undoable — inconsistent with replace_at behavior)
-          // Extract every page first (pure reads), then land them as insertSlidePptx ops so
-          // the journal and undo see generation like any other edit.
-          const sources: MergeSlideSource[] = []
-          let lastErr: string | undefined
-          for (const marker of pageMarkers) {
-            try {
-              const one = await readCloudPage(marker)
-              const source = await extractMergeSlideSource(one.bytes)
-              if (source) sources.push(source)
-              else lastErr = tm('errMergeFailed')
-            } catch (pageErr) {
-              lastErr = pageErr instanceof Error ? pageErr.message : String(pageErr)
-            }
-          }
-          let merged = 0
-          if (sources.length > 0) {
-            pushHistory(existing)
-            const r = journaledTxn(existing, 'generate', {
-              isolation: 'per_op',
-              ops: sources.map((source) => ({ op: 'insertSlidePptx', source })),
-            })
-            merged = r.records?.length ?? 0
-            if (merged === 0) existing.undoStack.pop() // Nothing happened, pop the just-pushed snapshot
-            if (!lastErr) lastErr = r.failures?.[0]?.error
-          }
-          if (merged === 0) {
-            return { error: tm('errAppendFailed', { reason: lastErr ?? tm('errUnknown') }) }
-          }
-          existing.fitWidthPx = fitWidthPx
-          // Save the draft: persist the current complete deck
-          const bytes = await savePptx(opened)
-          await saveDraftAfterGenerate(e.sender, existing, bytes, 'append', deckName)
-          // Draft now matches memory: reopen from the output bytes to clear dirty (same as
-          // slides:save) — otherwise pure AI generation (per-page append merges mark
-          // structureDirty) would trigger the close confirmation even without edits
-          if (existing.path) {
-            existing.opened = await openPptx(bytes)
-            existing.metaDirty = false
-          }
-          return {
-            path: existing.path,
-            slides: buildAllRenderSlides(existing.opened, fitWidthPx),
-            size: { cx: existing.opened.deck.size.cx, cy: existing.opened.deck.size.cy },
-            defaultFont: deckDefaultFont(existing.opened),
-            appendedFrom: beforeCount,
-            ...(lastErr && merged < pageMarkers.length
-              ? { fallbackReason: tm('errPartialAppend', { reason: lastErr }) }
-              : {}),
-          }
-        }
-
-        // Redo one page in place: the insertSlidePptx op merges the extracted page at the
-        // end, moves it to atIndex and drops the displaced old page — one atomic txn, one
-        // undo snapshot, so ⌘Z rolls back to the old page.
-        if (mode === 'replace_at') {
-          const existing = sessions.get(e.sender.id)
-          if (!existing) {
-            return { error: tm('errNoDeckReplace') }
-          }
-          const opened = existing.opened
-          const total = opened.deck.slides.length
-          if (atIndex == null || !Number.isInteger(atIndex) || atIndex < 0 || atIndex >= total) {
-            return { error: tm('errIndexRange', { max: total - 1 }) }
-          }
-          const marker = pageMarkers[0]
-          if (!marker || pageMarkers.length !== 1) {
-            return { error: tm('errReplaceNeedsOne') }
-          }
-          const one = await readCloudPage(marker)
-          const source = await extractMergeSlideSource(one.bytes)
-          if (!source) {
-            return { error: tm('errMergeFailed') }
-          }
-          pushHistory(existing)
-          const r = journaledTxn(existing, 'generate', {
-            ops: [{ op: 'insertSlidePptx', source, at: atIndex, replace: true }],
-          })
-          if (!r.applied) {
-            existing.undoStack.pop() // The executor already restored the deck
-            return { error: r.failures?.[0]?.error ?? tm('errReplaceFailed') }
-          }
-          existing.fitWidthPx = fitWidthPx
-          const bytes = await savePptx(opened)
-          await saveDraftAfterGenerate(e.sender, existing, bytes, 'append', deckName)
-          if (existing.path) {
-            existing.opened = await openPptx(bytes)
-            existing.metaDirty = false
-          }
-          return {
-            path: existing.path,
-            slides: buildAllRenderSlides(existing.opened, fitWidthPx),
-            size: { cx: existing.opened.deck.size.cx, cy: existing.opened.deck.size.cy },
-            defaultFont: deckDefaultFont(existing.opened),
-            replacedIndex: atIndex,
-          }
-        }
-
-        // Insert one page at atIndex (later pages shift back): used to regenerate a failed middle
-        // page from generate_deck and put it back in place. Same op as replace_at but without
-        // dropping an old page; atIndex=total lands at the end without a move.
-        if (mode === 'insert_at') {
-          const existing = sessions.get(e.sender.id)
-          if (!existing) {
-            return { error: tm('errNoDeckInsert') }
-          }
-          const opened = existing.opened
-          const total = opened.deck.slides.length
-          if (atIndex == null || !Number.isInteger(atIndex) || atIndex < 0 || atIndex > total) {
-            return { error: tm('errIndexRange', { max: total }) }
-          }
-          const marker = pageMarkers[0]
-          if (!marker || pageMarkers.length !== 1) {
-            return { error: tm('errInsertNeedsOne') }
-          }
-          const one = await readCloudPage(marker)
-          const source = await extractMergeSlideSource(one.bytes)
-          if (!source) {
-            return { error: tm('errMergeFailed') }
-          }
-          pushHistory(existing)
-          const r = journaledTxn(existing, 'generate', {
-            ops: [{ op: 'insertSlidePptx', source, at: atIndex }],
-          })
-          if (!r.applied) {
-            existing.undoStack.pop() // The executor already restored the deck
-            return { error: r.failures?.[0]?.error ?? tm('errInsertFailed') }
-          }
-          existing.fitWidthPx = fitWidthPx
-          const bytes = await savePptx(opened)
-          await saveDraftAfterGenerate(e.sender, existing, bytes, 'append', deckName)
-          if (existing.path) {
-            existing.opened = await openPptx(bytes)
-            existing.metaDirty = false
-          }
-          return {
-            path: existing.path,
-            slides: buildAllRenderSlides(existing.opened, fitWidthPx),
-            size: { cx: existing.opened.deck.size.cx, cy: existing.opened.deck.size.cy },
-            defaultFont: deckDefaultFont(existing.opened),
-            insertedIndex: atIndex,
-          }
-        }
-
-        // replace mode: assemble the whole batch into one multi-page pptx as the new deck base.
-        const { bytes } = await assembleDeck()
-        const opened = await openPptx(bytes)
-        const replaceSession: Session = {
-          path: '',
-          opened,
-          fitWidthPx,
-          undoStack: [],
-          redoStack: [],
-        }
-        const old = sessions.get(e.sender.id)
-        carryHistoryForReplacement(old, replaceSession)
-        sessions.set(e.sender.id, replaceSession)
-        // Re-point windows that shared the old session, or they diverge onto a dead deck
-        if (old) for (const id of attachedIds(old)) sessions.set(id, replaceSession)
-        // Save the draft: await completion so the real path is returned; on failure degrade silently (session.path stays '')
-        await saveDraftAfterGenerate(e.sender, replaceSession, bytes, 'replace', deckName)
-        scheduleDeckBroadcast(replaceSession)
-        return {
-          path: replaceSession.path,
-          slides: buildAllRenderSlides(opened, fitWidthPx),
-          size: { cx: opened.deck.size.cx, cy: opened.deck.size.cy },
-          defaultFont: deckDefaultFont(opened),
-        }
-      } catch (err) {
-        return { error: err instanceof Error ? err.message : String(err) }
-      }
-    },
-  )
-
   ipcMain.handle(
     'slides:new-blank',
     async (e, fitWidthPx: number, size?: unknown, grid?: unknown): Promise<OpenResult> => {
@@ -3235,10 +2615,7 @@ export function registerSlidesIpc(): void {
       try {
         if ((await stat(path)).size > MAX_OUTLINE_BYTES) return { error: 'unreadable' }
         const raw = await readFile(path)
-        const text =
-          ext === 'docx'
-            ? await docxToText(new Uint8Array(raw))
-            : raw.toString(ext === 'rtf' ? 'latin1' : 'utf8')
+        const text = raw.toString(ext === 'rtf' ? 'latin1' : 'utf8')
         outline = parseOutline(text, outlineKindFor(ext))
       } catch {
         return { error: 'unreadable' }
@@ -4279,7 +3656,7 @@ export function registerSlidesIpc(): void {
     return ops
   }
 
-  const reorderTo = (e: Electron.IpcMainInvokeEvent, slideIndex: number, to: string[]) => {
+  const reorderTo = (e: IpcMainInvokeEvent, slideIndex: number, to: string[]) => {
     const session = sessions.get(e.sender.id)
     const elements = session?.opened.deck.slides[slideIndex]?.elements
     if (!session || !elements) return null
@@ -4470,7 +3847,7 @@ export function registerSlidesIpc(): void {
 
   // Both reparse the slide, so the answer names the object's new id
   const reparsedEdit = (
-    e: Electron.IpcMainInvokeEvent,
+    e: IpcMainInvokeEvent,
     slideIndex: number,
     op: TxnRequest['ops'][number],
   ) => {
@@ -5698,7 +5075,7 @@ export function registerSlidesIpc(): void {
       if (!session || typeof target !== 'string') return false
       const path = actionFilePath(target, session.path ?? null)
       const parent = BrowserWindow.fromWebContents(e.sender) ?? dialogParent()
-      const say = async (options: Electron.MessageBoxOptions) =>
+      const say = async (options: MessageBoxOptions) =>
         parent ? dialog.showMessageBox(parent, options) : dialog.showMessageBox(options)
       const isFile = path
         ? await stat(path).then(
@@ -5934,7 +5311,7 @@ export function registerSlidesIpc(): void {
     const name = packed ? basename(packed.fileName.replace(/[\\/:]/g, '_')) : ''
     if (!packed || !name || name.startsWith('.')) return false
     const parent = BrowserWindow.fromWebContents(wc) ?? dialogParent()
-    const say = async (options: Electron.MessageBoxOptions) =>
+    const say = async (options: MessageBoxOptions) =>
       parent ? dialog.showMessageBox(parent, options) : dialog.showMessageBox(options)
     // told or asked here: either way the caller has nothing left to report
     if (opensAsProgram(name)) {
@@ -6372,7 +5749,7 @@ export function registerSlidesIpc(): void {
 
   // File > Rename… / Move…: the deck's own file takes a new name or folder
   const moveOpenDeck = async (
-    e: Electron.IpcMainInvokeEvent,
+    e: IpcMainInvokeEvent,
     target: (from: string) => string | null,
   ): Promise<FileMoveResult> => {
     const session = sessions.get(e.sender.id)
@@ -6414,28 +5791,8 @@ export function registerSlidesIpc(): void {
 
   // The spelling check follows the language of the text being edited. macOS picks the
   // language itself and offers no way to state one, so there this is left alone.
-  let spellLanguagesBefore: string[] | null = null
-  ipcMain.handle('slides:set-spell-languages', (e, langs: string[] | null) => {
-    if (process.platform === 'darwin') return
-    const ses = e.sender.session
-    const known = ses.availableSpellCheckerLanguages
-    const wanted = (langs ?? []).flatMap((tag) => {
-      const exact = known.find((k) => k.toLowerCase() === String(tag).toLowerCase())
-      const base = known.find((k) => k.toLowerCase() === String(tag).split('-')[0]!.toLowerCase())
-      return exact ? [exact] : base ? [base] : []
-    })
-    try {
-      if (wanted.length) {
-        spellLanguagesBefore ??= ses.getSpellCheckerLanguages()
-        ses.setSpellCheckerLanguages([...new Set(wanted)])
-      } else if (spellLanguagesBefore) {
-        ses.setSpellCheckerLanguages(spellLanguagesBefore)
-        spellLanguagesBefore = null
-      }
-    } catch {
-      /* a language the checker refuses leaves it as it was */
-    }
-  })
+  // the browser's spell checker follows the page language; nothing to set
+  ipcMain.handle('slides:set-spell-languages', () => undefined)
 
   ipcMain.handle('slides:set-transition', (e, op: SetTransitionOp) => {
     const session = sessions.get(e.sender.id)
@@ -6776,7 +6133,7 @@ export function registerSlidesIpc(): void {
   })
 
   // Section shims share one shape: single op, metaDirty, echo the op's section payload back.
-  const sectionShim = (e: Electron.IpcMainInvokeEvent, op: Record<string, unknown>) => {
+  const sectionShim = (e: IpcMainInvokeEvent, op: Record<string, unknown>) => {
     const session = sessions.get(e.sender.id)
     if (!session) return null
     const r = sessionTxn(session, { ops: [op as Parameters<typeof runTxn>[1]['ops'][0]] })
@@ -7027,11 +6384,9 @@ export function registerSlidesIpc(): void {
   ipcMain.handle('slides:save', async (e) => {
     const session = sessions.get(e.sender.id)
     if (!session) return { ok: false, error: 'no file open' }
-    // Untitled (new blank file): the first save lands silently in the drafts folder (Save As keeps its dialog)
+    // Untitled (new blank file): the first save goes to the host as a new document
     if (!session.path) {
-      const draftsDir = getDraftsDir()
-      if (!existsSync(draftsDir)) mkdirSync(draftsDir, { recursive: true })
-      session.path = pickDraftPath(draftsDir, tm('untitledDeck'))
+      session.path = newDocumentPath(`${tm('untitledDeck')}.pptx`)
       await pushRecent(session.path)
       slidesOpenedHook?.(e.sender, session.path)
     }
@@ -7157,36 +6512,25 @@ export function registerSlidesIpc(): void {
     },
   )
 
+  // PDF export and printing go through the browser's print dialog ("Save as PDF")
   ipcMain.handle('slides:export-pdf', async (_e, op: ExportPdfOp): Promise<ExportPdfResult> => {
-    return exportSlidesPdf({
-      ...op,
-      // hidden window: without this, throttled timers/rAF stall the
-      // PRINT_READY_SCRIPT settle wait (same as the headless export window)
-      createWindow: () =>
-        new BrowserWindow({
-          show: false,
-          webPreferences: { sandbox: true, backgroundThrottling: false },
-        }),
-      openExportedPdf,
-    })
+    try {
+      const widthIn = exportPageWidthIn(op.widthPx, op.heightPx)
+      await printHtmlInPage(
+        buildPdfExportHtml(op.pages, widthIn, PDF_EXPORT_HEIGHT_IN, op.links, op.fontCss),
+      )
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, error: String(err) }
+    }
   })
 
-  // The driver option groups one queue advertises, for the print dialog's
-  // dropdowns (same surface the PDF dialog exposes; genoffice#2347's chain).
-  ipcMain.handle('slides:printer-options', async (_e, queue: unknown) => {
-    if (typeof queue !== 'string' || !/^[A-Za-z0-9_.+-]{1,128}$/.test(queue)) return []
-    const groups = await queryPrinterOptions(queue)
-    return groups.filter((g) => DRIVER_OPTION_NAMES.includes(g.name))
-  })
-
-  ipcMain.handle('slides:printers', async (e) => {
-    const printers = await e.sender.getPrintersAsync()
-    return printers.map((p) => ({ name: p.name, displayName: p.displayName || p.name }))
-  })
+  ipcMain.handle('slides:printer-options', () => [])
+  ipcMain.handle('slides:printers', () => [])
 
   ipcMain.handle(
     'slides:print',
-    async (e, op: PrintSlidesOp): Promise<{ ok: boolean; error?: string }> => {
+    async (_e, op: PrintSlidesOp): Promise<{ ok: boolean; error?: string }> => {
       // Page assembly is shared with the renderer's print-preview pane (print-html.ts)
       const html = buildPrintDocumentHtml({
         srcs: op.pngsBase64.map((b64) => `data:image/png;base64,${b64}`),
@@ -7202,89 +6546,16 @@ export function registerSlidesIpc(): void {
         ...(op.numbers ? { numbers: op.numbers } : {}),
         ...(op.outline ? { outline: op.outline } : {}),
       })
-      const owner = hostWindowFor(e.sender) ?? dialogParent()
-      const buildWindow = (visibleDialog: boolean) =>
-        new BrowserWindow({
-          show: false,
-          ...(owner && !owner.isDestroyed() ? { parent: owner } : {}),
-          // Windows attaches the native dialog to the printed window: only the
-          // system-dialog route needs it visible and sized
-          ...(process.platform === 'win32' && visibleDialog
-            ? {
-                width: 900,
-                height: 700,
-                autoHideMenuBar: true,
-                closable: false,
-                skipTaskbar: true,
-              }
-            : {}),
-          webPreferences: { sandbox: true },
-        })
-      const opts = printJobOptions(op.job)
-      if (opts.silent) {
-        const win = buildWindow(false)
-        let tempDir: string | null = null
-        try {
-          tempDir = (await loadPrintHtml(win, html, 'slides.html', 'genoffice-slides-print-'))
-            .tempDir
-          if (process.platform === 'darwin') {
-            // Chromium's silent print can drop a job outright on macOS — no
-            // queue entry, no callback error (genoffice#2347). Bake the sheets
-            // at the layout's own paper and spool through lp instead.
-            const size = printPageSizeIn(
-              op.layout ?? 'full',
-              op.orientation,
-              op.widthPx / op.heightPx,
-            )
-            const printed = await win.webContents.printToPDF(
-              printToPdfOptionsFor({
-                marginsIn: { top: 0, bottom: 0, left: 0, right: 0 },
-                widthIn: size.width,
-                heightIn: size.height,
-              }),
-            )
-            return printPdfViaCups(printed, opts)
-          }
-          const result = await new Promise<{ success: boolean; failureReason: string }>(
-            (resolve) => {
-              win.webContents.print({ ...opts, printBackground: true }, (success, failureReason) =>
-                resolve({ success, failureReason }),
-              )
-            },
-          )
-          return printOutcome(result.success, result.failureReason, true)
-        } catch (err) {
-          return { ok: false, error: err instanceof Error ? err.message : String(err) }
-        } finally {
-          if (tempDir) await rm(tempDir, { recursive: true, force: true })
-          if (!win.isDestroyed()) win.destroy()
-        }
+      try {
+        await printHtmlInPage(html)
+        return { ok: true }
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : String(err) }
       }
-      const win = buildWindow(true)
-      return printSlidesHtml(html, win)
     },
   )
 
   ipcMain.handle('slides:recent', () => readRecent())
-
-  // ---- headless export mode (--headless-export) ----
-
-  ipcMain.handle('slides:consume-headless-export', (e): string | null => {
-    const target = headlessExportTargets.get(e.sender.id) ?? null
-    headlessExportTargets.delete(e.sender.id)
-    return target
-  })
-
-  ipcMain.on('slides:headless-export-done', (e, result: unknown) => {
-    const settle = headlessExportWaiters.get(e.sender.id)
-    if (!settle) return
-    headlessExportWaiters.delete(e.sender.id)
-    const state = result as { ok?: unknown; error?: unknown } | null
-    settle({
-      ok: state?.ok === true,
-      ...(typeof state?.error === 'string' ? { error: state.error } : {}),
-    })
-  })
 
   // ── Show fullscreen: macOS native fullscreen is an animated Space transition, so
   // the slideshow would render windowed for ~1s mid-flight. Instead one call covers
@@ -7332,578 +6603,5 @@ export function registerSlidesIpc(): void {
         }
       }, 150)
     }
-  })
-
-  // ── Chat attachments (slides:files-*) ──
-  registerAttachmentIpc()
-
-  // ── Presenter-view multi-screen show (registered inside registerSlidesIpc: shell
-  // aggregate mode only calls this function) ──
-  registerPresenterIpc()
-
-  registerSlidesOnlyAiIpc()
-}
-
-// ── project-store IPC (standalone mode) ───────────────────────────────────
-// In shell mode docs-main.registerProjectIpc registers these centrally (idempotent guard,
-// registers once). Slides standalone calls this function.
-
-let slidesProjectStore: ProjectStore | null = null
-let slidesProjectIpcRegistered = false
-
-function getSlidesProjectStore(): ProjectStore {
-  if (!slidesProjectStore) slidesProjectStore = new ProjectStore(app.getPath('userData'))
-  return slidesProjectStore
-}
-
-export function registerProjectIpc(): void {
-  if (slidesProjectIpcRegistered) return
-  slidesProjectIpcRegistered = true
-
-  ipcMain.handle(
-    'project:resolveChat',
-    (_event, args: { filePath: string | null; tempChatId?: string }) => {
-      const store = getSlidesProjectStore()
-      store.ensureDefaultProject()
-      if (!args.filePath) {
-        return { projectId: 'default', chatId: args.tempChatId ?? `unsaved-${Date.now()}` }
-      }
-      return store.resolveChatForFile(args.filePath)
-    },
-  )
-
-  ipcMain.handle(
-    'project:appendChat',
-    (
-      _event,
-      args: {
-        projectId: string
-        chatId: string
-        role: 'user' | 'assistant'
-        text: string
-        tools?: Array<{
-          name: string
-          summary: string
-          isError?: boolean
-          input?: string
-          output?: string
-        }>
-        attachments?: Array<{ name: string; path?: string; ext?: string; sizeBytes?: number }>
-        scope?: { label: string; text?: string }
-      },
-    ) => {
-      if (args.role !== 'user' && args.role !== 'assistant') {
-        throw new Error(`Invalid chat role: ${String(args.role)}`)
-      }
-      if (typeof args.text !== 'string' || args.text.length > 200_000) {
-        throw new Error('Invalid chat text: must be a string up to 200000 chars')
-      }
-      if (args.tools && !Array.isArray(args.tools)) throw new Error('Invalid chat tools')
-      if (args.attachments && !Array.isArray(args.attachments)) {
-        throw new Error('Invalid chat attachments')
-      }
-      const msg: Parameters<ProjectStore['appendChatMessage']>[2] = {
-        role: args.role,
-        text: args.text,
-      }
-      if (args.tools) msg.tools = args.tools
-      if (args.attachments) msg.attachments = args.attachments
-      if (args.scope) msg.scope = args.scope
-
-      getSlidesProjectStore().appendChatMessage(args.projectId, args.chatId, msg)
-    },
-  )
-
-  ipcMain.handle(
-    'project:loadChat',
-    (_event, args: { projectId: string; chatId: string; limit?: number }) => {
-      return getSlidesProjectStore().loadChat(args.projectId, args.chatId, args.limit ?? 200)
-    },
-  )
-
-  ipcMain.handle(
-    'project:rebindChat',
-    (
-      _event,
-      args: { projectId: string; tempChatId: string; newChatId?: string; newFilePath?: string },
-    ) => {
-      const store = getSlidesProjectStore()
-      if (args.newFilePath) {
-        return store.rebindChatToFile(args.projectId, args.tempChatId, args.newFilePath)
-      }
-      if (args.newChatId) store.rebindChat(args.projectId, args.tempChatId, args.newChatId)
-      return { projectId: args.projectId, chatId: args.newChatId ?? args.tempChatId }
-    },
-  )
-}
-
-/** hidden export windows: webContents id -> the PDF path the renderer must write */
-const headlessExportTargets = new Map<number, string>()
-/** settled by 'slides:headless-export-done' (or by the renderer dying) */
-const headlessExportWaiters = new Map<number, (result: HeadlessSlidesReport) => void>()
-
-interface HeadlessSlidesReport {
-  ok: boolean
-  error?: string
-}
-
-/**
- * Render `input` to `outPath` with no visible window: a hidden slides
- * renderer opens the deck through the normal pending-open queue, rasterizes
- * every visible page offscreen exactly as the File menu export does, and
- * hands the PNGs to the same hidden print window (main/pdf-export.ts).
- */
-export async function exportSlidesPdfHeadless(
-  input: string,
-  outPath: string,
-  timeoutMs = 300_000,
-): Promise<void> {
-  registerSlidesIpc()
-  const win = new BrowserWindow({
-    show: false,
-    width: 1280,
-    height: 840,
-    webPreferences: {
-      preload: runtime.preloadPath,
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-      backgroundThrottling: false,
-    },
-  })
-  const wcId = win.webContents.id
-  trackSlidesWebContents(win.webContents)
-  pendingByWc.set(wcId, input)
-  headlessExportTargets.set(wcId, outPath)
-  let timer: ReturnType<typeof setTimeout> | undefined
-  try {
-    const report = await new Promise<HeadlessSlidesReport>((resolve) => {
-      headlessExportWaiters.set(wcId, resolve)
-      win.webContents.on('render-process-gone', (_event, details) =>
-        resolve({ ok: false, error: `slides renderer stopped (${details.reason})` }),
-      )
-      timer = setTimeout(
-        () => resolve({ ok: false, error: `slides export timed out after ${timeoutMs}ms` }),
-        timeoutMs,
-      )
-      void win.webContents.loadURL(rendererUrl(runtime.rendererDevUrl, 'slides'))
-    })
-    if (!report.ok) throw new Error(report.error ?? 'slides export failed')
-  } finally {
-    if (timer) clearTimeout(timer)
-    headlessExportWaiters.delete(wcId)
-    headlessExportTargets.delete(wcId)
-    pendingByWc.delete(wcId)
-    if (!win.isDestroyed()) win.destroy()
-  }
-}
-
-export function createSlidesWindow(openPath?: string | null): BrowserWindow {
-  const win = new BrowserWindow({
-    width: 1280,
-    height: 840,
-    title: 'GenOffice Slides',
-    ...(process.platform === 'darwin'
-      ? { titleBarStyle: 'hiddenInset' as const }
-      : {
-          titleBarStyle: 'hidden' as const,
-          titleBarOverlay: { color: '#ffffff', symbolColor: '#444444', height: 40 },
-        }),
-    webPreferences: {
-      preload: runtime.preloadPath,
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-    },
-  })
-  trackSlidesWebContents(win.webContents)
-  standaloneWindows.set(win.webContents.id, win)
-  const standaloneWcId = win.webContents.id
-  win.on('closed', () => standaloneWindows.delete(standaloneWcId))
-  // The focused window owns the process-global menu-command target and the app
-  // menu (the shell's tab manager re-claims both on its own window's focus)
-  win.on('focus', () => {
-    setActiveSlidesWebContents(win.webContents)
-    installSlidesMenu()
-  })
-  // Titles are owned by the main process (initial file name, Save As updates);
-  // the renderer's static <title> must not overwrite them
-  win.on('page-title-updated', (event) => event.preventDefault())
-  // Close guard for standalone-window mode (tab mode runs the same flow via the shell's tab-manager/window-close path)
-  win.on('close', (event) => {
-    if (!slidesIsDirty(win.webContents.id)) return
-    event.preventDefault()
-    void requestSlidesClose(win.webContents, win).then((proceed) => {
-      // destroy() exits bypassing this handler (close() would re-enter the guard)
-      if (proceed && !win.isDestroyed()) win.destroy()
-    })
-  })
-
-  void win.loadURL(rendererUrl(runtime.rendererDevUrl, 'slides'))
-
-  if (openPath) {
-    win.setTitle(basename(openPath))
-    // The launch file is still queued and the renderer opens it when it mounts
-    // (consume-pending-open). Opening it here as well parses it twice: the two
-    // results reach the renderer in either order, and the one it keeps may not
-    // be the session's, so every edit addressed by element id silently fails.
-    if (openPath !== pendingOpenPath) {
-      win.webContents.once('did-finish-load', async () => {
-        try {
-          const result = await openAndBuild(win.webContents, openPath, 1280)
-          win.webContents.send('slides:opened', result)
-        } catch {
-          /* ignore */
-        }
-      })
-    }
-  }
-  return win
-}
-
-/** per-webContents background setter: opaque white while (re)loading, flipped
- * to transparent by consume-pending-open once the renderer has mounted, so the
- * vibrancy hole never shows the raw desktop behind an unpainted page */
-const vibFlip = new Map<number, (color: string) => void>()
-
-function armVibrancy(view: WebContentsView): void {
-  if (process.platform !== 'darwin') return
-  const setColor = (c: string) => view.setBackgroundColor(c)
-  setColor('#ffffff')
-  // view.webContents becomes undefined after destroy, so grab the id beforehand
-  const wcId = view.webContents.id
-  vibFlip.set(wcId, setColor)
-  view.webContents.on('did-start-loading', () => setColor('#ffffff'))
-  view.webContents.once('destroyed', () => vibFlip.delete(wcId))
-}
-
-/** Tab version of createSlidesWindow: same runtime/IPC, hosted in the shell's WebContentsView */
-export function createSlidesView(openPath?: string | null): WebContentsView {
-  const view = new WebContentsView({
-    webPreferences: {
-      preload: runtime.preloadPath,
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-    },
-  })
-  registerSlidesIpc()
-  trackSlidesWebContents(view.webContents)
-  armVibrancy(view)
-  // The renderer calls consumePendingOpen on mount; use that to avoid a did-finish-load timing race
-  if (openPath && existsSync(openPath)) pendingByWc.set(view.webContents.id, openPath)
-  // mode=tab: the shell's tab strip owns the traffic lights / caption buttons,
-  // so the ribbon must not reserve space for them
-  void view.webContents.loadURL(rendererUrl(runtime.rendererDevUrl, 'slides', { mode: 'tab' }))
-  return view
-}
-
-/** Items the shell injects into the File menu (e.g. Back to Home) */
-let extraFileMenuItems: Electron.MenuItemConstructorOptions[] = []
-export function setSlidesExtraFileMenuItems(items: Electron.MenuItemConstructorOptions[]): void {
-  extraFileMenuItems = items
-}
-
-/** Tab mode: Cmd+W closes the current tab rather than the whole shell window */
-let newDeckHook: (() => void) | null = null
-/** the shell opens a new deck in a tab; a standalone window opens another window */
-export function setSlidesNewDeckHook(fn: (() => void) | null): void {
-  newDeckHook = fn
-}
-
-let closeActiveTabHook: (() => void) | null = null
-export function setSlidesCloseTabHook(fn: (() => void) | null): void {
-  closeActiveTabHook = fn
-}
-
-/** the toggles each tab last reported; a build reads the active tab's, a report from it patches the live menu */
-const commandStateByWc = new Map<number, CommandMenuState>()
-
-function menuTarget(): WebContents | undefined {
-  return windowRefs.activeWebContents ?? BrowserWindow.getFocusedWindow()?.webContents
-}
-
-ipcMain.on('slides:command-state', (event, value: unknown) => {
-  const id = event.sender.id
-  if (!commandStateByWc.has(id)) event.sender.once('destroyed', () => commandStateByWc.delete(id))
-  const next = toCommandMenuState(value)
-  commandStateByWc.set(id, next)
-  if (id !== menuTarget()?.id) return
-  const menu = Menu.getApplicationMenu()
-  if (!menu) return
-  applyMenuChecks(menu, TOGGLE_COMMANDS, next)
-  applyMenuEnabled(menu.items, next)
-})
-
-const TOGGLE_COMMANDS = (Object.keys(COMMANDS) as CommandId[]).filter(
-  (id) => (COMMANDS[id] as CommandDef).toggle,
-)
-
-export function buildSlidesMenu(): Menu {
-  // viaKey: the item's chord rather than a click on it, where the renderer treats the two apart
-  const send = (cmd: CommandId, payload?: string, viaKey?: boolean) =>
-    menuTarget()?.send('slides:menu', cmd, payload, viaKey)
-  const isMac = process.platform === 'darwin'
-  const labels = appMenuLabels(getUiLang())
-  const appMenu = appMenuTemplate(process.platform, labels, {
-    appLabel: app.name,
-    extra: [settingsMenuItem(labels)],
-  })
-  const hostLabels: Record<string, string> = {
-    menuWindow: labels.window,
-    menuSelectAll: labels.selectAll,
-    menuNameWithAi: labels.nameWithAi,
-  }
-  const text = (key: string): string =>
-    hostLabels[key] ?? (isMenuStringKey(key) ? tMenu(key) : tm(key as Parameters<typeof tm>[0]))
-  const reported = (): CommandMenuState | undefined => {
-    const id = menuTarget()?.id
-    return id !== undefined ? commandStateByWc.get(id) : undefined
-  }
-  const checked = reported()?.checked
-  const commandItem = (
-    id: CommandId,
-    label: string,
-    payload?: string,
-  ): Electron.MenuItemConstructorOptions => {
-    const def: CommandDef = COMMANDS[id]
-    const accelerator = payload === undefined ? acceleratorFor(id, isMac) : undefined
-    return {
-      label,
-      ...(accelerator ? { accelerator } : {}),
-      id: menuItemId(id, payload),
-      enabled: !isMenuItemDisabled(reported(), id, payload),
-      ...(def.toggle ? { type: 'checkbox' as const, checked: !!checked?.includes(id) } : {}),
-      click: (item, _window, event) => {
-        if (def.toggle) restoreMenuCheck(item, id, reported())
-        send(id, payload, clickedByAccelerator(event))
-      },
-    }
-  }
-  const recent = readSlidesRecentFiles()
-    .filter((p) => existsSync(p))
-    .slice(0, 10)
-  const slots: Record<MenuSlot, Electron.MenuItemConstructorOptions[]> = {
-    'new-presentation': [
-      {
-        label: tMenu('menuNewPresentation'),
-        ...(isMac ? { accelerator: 'Cmd+N' } : {}),
-        click: () => (newDeckHook ? newDeckHook() : createSlidesWindow()),
-      },
-    ],
-    'open-recent': [
-      {
-        id: OPEN_RECENT_MENU_ID,
-        label: tMenu('menuOpenRecent'),
-        submenu:
-          recent.length > 0
-            ? recent.map((p) => ({
-                label: basename(p),
-                toolTip: p,
-                // picked from the user's own recent list: the renderer may open it
-                click: () => {
-                  const wc = menuTarget()
-                  if (wc) sharedPathGrants().grant(wc.id, [p])
-                  send('open-recent', p)
-                },
-              }))
-            : [{ label: tMenu('menuNoRecent'), enabled: false }],
-      },
-    ],
-    'open-new-window': [
-      {
-        // Detached second editor window on the same saved file: it attaches to
-        // the shared session (openAndBuild), so both windows co-edit live
-        label: tm('menuOpenNewWindow'),
-        click: () => {
-          const wc = menuTarget()
-          const path = wc ? sessions.get(wc.id)?.path : undefined
-          if (path) createSlidesWindow(path)
-        },
-      },
-    ],
-    'extra-file-items':
-      extraFileMenuItems.length > 0 ? [{ type: 'separator' }, ...extraFileMenuItems] : [],
-    close: [
-      closeActiveTabHook
-        ? {
-            label: isMac ? tm('menuClose') : tm('menuQuit'),
-            accelerator: isMac ? 'CmdOrCtrl+W' : 'CmdOrCtrl+Q',
-            click: () => closeActiveTabHook?.(),
-          }
-        : isMac
-          ? { role: 'close', label: tm('menuClose') }
-          : { role: 'quit', label: tm('menuQuit') },
-    ],
-    settings: [{ type: 'separator' }, settingsMenuItem(labels)],
-    'dev-tools': [{ type: 'separator' }, toggleDevToolsItem(labels)],
-    // macOS keeps its own Minimize / Zoom / Bring All to Front; Windows has no Zoom or Front
-    'window-items': isMac
-      ? [{ role: 'minimize', label: labels.minimize }, { role: 'zoom' }, { role: 'front' }]
-      : [{ label: labels.minimize, click: (_item, win) => win?.minimize() }],
-  }
-  const build = (nodes: readonly MenuNode[]): Electron.MenuItemConstructorOptions[] =>
-    nodes.flatMap((node): Electron.MenuItemConstructorOptions[] => {
-      if (node === '---') return [{ type: 'separator' }]
-      if (typeof node === 'string')
-        return [commandItem(node, text((COMMANDS[node] as CommandDef).menuKey ?? node))]
-      if ('slot' in node) return slots[node.slot]
-      if ('submenu' in node) return [{ label: text(node.submenu), submenu: build(node.items) }]
-      if ('role' in node) return [{ role: node.role, label: text(node.label) }]
-      return [commandItem(node.cmd, text(node.label), node.payload)]
-    })
-  const tops: readonly MenuTop[] = MENU_LAYOUT
-  const template: Electron.MenuItemConstructorOptions[] = [
-    ...(appMenu ? [appMenu] : []),
-    ...tops.map((top) => ({
-      label: text(top.label),
-      ...(top.role ? { role: top.role } : {}),
-      submenu: build(top.items),
-    })),
-    helpMenuTemplate(labels),
-  ]
-  const menu = Menu.buildFromTemplate(template)
-  applyMenuEnabled(menu.items, reported())
-  return menu
-}
-
-export function installSlidesMenu(): void {
-  Menu.setApplicationMenu(buildSlidesMenu())
-}
-
-/**
- * Attach a proxy to the main process's global fetch. Environment variables take priority;
- * otherwise, after app ready, read the system proxy via session.resolveProxy() (the critical
- * path for packaged builds launched by double-click).
- */
-async function applyMainProcessProxy(): Promise<void> {
-  const setDispatcher = async (proxyUrl: string) => {
-    // spawned gsk CLI children do their own fetch and never see the
-    // dispatcher below — forward the proxy to them via env
-    setGskProxyUrl(proxyUrl)
-    try {
-      const { setGlobalDispatcher } = await import('undici')
-      // loopback stays direct: a Custom provider on 127.0.0.1 must not ride
-      // the proxy as an absolute-form request (genoffice#2084)
-      setGlobalDispatcher(await createMainProcessProxyDispatcher(proxyUrl))
-      // strip user:pass credentials before logging
-      console.log('[proxy] main-process fetch via', proxyUrl.replace(/\/\/[^@/]*@/, '//***@'))
-    } catch (e) {
-      console.warn('[proxy] failed to set proxy dispatcher:', e)
-    }
-  }
-  const envProxy =
-    process.env.HTTPS_PROXY ||
-    process.env.https_proxy ||
-    process.env.HTTP_PROXY ||
-    process.env.http_proxy ||
-    process.env.ALL_PROXY ||
-    process.env.all_proxy
-  if (envProxy) {
-    await setDispatcher(envProxy)
-    return
-  }
-  // No environment variables: read the system proxy (requires app ready)
-  try {
-    await app.whenReady()
-    // PAC/rule proxies answer per-host: probe the host the login flow, the
-    // Genspark LLM proxy and the gsk CLI actually target
-    const resolved = await electronSession.defaultSession.resolveProxy('https://www.genspark.ai/')
-    // resolveProxy returns strings like "PROXY 127.0.0.1:1087" or "DIRECT"
-    const m = /PROXY\s+([^;]+)/i.exec(resolved || '')
-    if (m) {
-      await setDispatcher(`http://${m[1].trim()}`)
-    } else {
-      console.log('[proxy] system proxy = DIRECT, no dispatcher set')
-    }
-  } catch (e) {
-    console.warn('[proxy] resolveProxy failed:', e)
-  }
-}
-
-export function startSlidesStandalone(): void {
-  registerRendererScheme()
-  installNavigationGuard(app)
-  installContextMenu(app, () => contextMenuLabels(getUiLang()))
-  // Optional debug switch: enable CDP only in dev with SLIDES_CDP_PORT explicitly set (for
-  // automated testing/troubleshooting); packaged builds (isPackaged) are unaffected.
-  if (!app.isPackaged && process.env.SLIDES_CDP_PORT) {
-    app.commandLine.appendSwitch('remote-debugging-port', process.env.SLIDES_CDP_PORT)
-    app.commandLine.appendSwitch('remote-allow-origins', '*')
-  }
-  // GENOFFICE_USER_DATA: test drivers point this at a scratch dir so automated
-  // instances get their own userData AND single-instance lock (the lock is scoped
-  // to userData), allowing parallel instances alongside a normal dev run.
-  if (!app.isPackaged && process.env.GENOFFICE_USER_DATA) {
-    app.setPath('userData', process.env.GENOFFICE_USER_DATA)
-  }
-  // The main process's Node fetch (undici) does not use the system proxy by default, so access
-  // from mainland China to overseas LLM APIs like api.anthropic.com hits ETIMEDOUT on direct
-  // connections. Route the global dispatcher through the proxy; the renderer (Chromium) uses
-  // the system proxy on its own and is unaffected. Prefer environment variables (terminal
-  // launches); packaged builds launched by double-click don't inherit terminal environment
-  // variables, so fall back to Electron session.resolveProxy() reading the system proxy
-  // settings.
-  void applyMainProcessProxy()
-  if (!app.requestSingleInstanceLock()) {
-    app.quit()
-    return
-  }
-
-  app.on('open-file', (event, path) => {
-    event.preventDefault()
-    if (app.isReady()) {
-      const win = BrowserWindow.getAllWindows()[0]
-      if (win) {
-        openAndBuild(win.webContents, path, 1280).then((r) =>
-          win.webContents.send('slides:opened', r),
-        )
-        win.focus()
-      } else createSlidesWindow(path)
-    } else pendingOpenPath = path
-  })
-
-  const argPath = process.argv.find((a) => a.toLowerCase().endsWith('.pptx'))
-  if (argPath && existsSync(argPath)) pendingOpenPath = argPath
-
-  app.whenReady().then(async () => {
-    installRendererProtocol({ slides: join(__dirname, '../renderer') })
-    setUiLang(normalizeLang(process.env.GENOFFICE_LANG ?? app.getLocale()))
-    registerSlidesIpc()
-    registerAiIpc()
-    registerProjectIpc()
-    Menu.setApplicationMenu(buildSlidesMenu())
-    const win = createSlidesWindow(pendingOpenPath)
-    app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) createSlidesWindow()
-    })
-
-    // Test-only: with SLIDES_SMOKE_SHOT=/path, take a screenshot after loading and quit
-    if (!app.isPackaged && process.env.SLIDES_SMOKE_SHOT) {
-      win.webContents.once('did-finish-load', async () => {
-        await new Promise((r) => setTimeout(r, 1800))
-        try {
-          const info = await win.webContents.executeJavaScript(
-            `({ thumbs: document.querySelectorAll('.thumb').length,` +
-              ` canvases: document.querySelectorAll('canvas').length,` +
-              ` empty: !!document.querySelector('.empty') })`,
-          )
-
-          console.log('SMOKE_INFO=' + JSON.stringify(info))
-          const png = await win.webContents.capturePage()
-          const { writeFileSync } = await import('node:fs')
-          writeFileSync(process.env.SLIDES_SMOKE_SHOT!, png.toPNG())
-
-          console.log('SMOKE_SHOT_OK')
-        } catch (e) {
-          console.error('SMOKE_ERR', e)
-        }
-        app.quit()
-      })
-    }
-  })
-
-  app.on('window-all-closed', () => {
-    if (process.platform !== 'darwin') app.quit()
   })
 }

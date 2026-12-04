@@ -7,7 +7,6 @@
  * node APIs are.
  */
 
-import { Readable } from 'node:stream'
 
 import JSZip from 'jszip'
 
@@ -127,23 +126,21 @@ async function xlsxBufferFromGrid(
   return zip.generateAsync({
     type: 'nodebuffer',
     compression: 'DEFLATE',
-    // the worksheet is a stream: without this the archive would collect it in
-    // memory before compressing it, which is the cost the import cannot afford
-    streamFiles: true,
   })
 }
 
 /**
- * The worksheet as a byte stream. The chunks go in as UTF-8, the encoding the
+ * The worksheet as bytes. The chunks go in as UTF-8, the encoding the
  * worksheet declares: the archive turns a string into UTF-16 bytes, which
- * would leave the XML unreadable.
+ * would leave the XML unreadable. The browser has no node streams, so the
+ * chunks are collected into one buffer before the archive compresses them.
  */
 function worksheetXmlStream(
   rows: Iterable<readonly string[]>,
   shape: CsvGridShape,
   options?: CsvImportOptions,
-): Readable {
-  return Readable.from(
+): Buffer {
+  return Buffer.concat([...
     (function* (): Generator<Buffer> {
       // The archive reads the worksheet as it compresses it, so the rows
       // arrive at the compressor's pace: the row count is the progress, and an
@@ -162,5 +159,5 @@ function worksheetXmlStream(
         yield Buffer.from(chunk, 'utf8')
       }
     })(),
-  )
+  ])
 }

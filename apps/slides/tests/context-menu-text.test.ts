@@ -68,7 +68,6 @@ describe('text edit context menu', () => {
       t('ribbonNumbering'),
       '|',
       t('appCtxThesaurus'),
-      t('appCtxTranslate'),
       '|',
       t('appCtxFormatTextEffects'),
       t('appCtxFormatTyped', { type: t('paneFormatShape') }),
@@ -80,15 +79,14 @@ describe('text edit context menu', () => {
     ])
   })
 
-  it('Thesaurus… needs a picked word; it and Translate… run their commands on the saved selection', () => {
+  it('Thesaurus… needs a picked word and runs its command on the saved selection', () => {
     const run = vi.fn()
     const item = (ctx: ActionCtx, key: Parameters<typeof t>[0]) =>
       buildCtxItems(ctx, run).find((i) => i?.label === t(key))
     expect(item(makeTextCtx(true), 'appCtxThesaurus')?.disabled).toBe(true)
     item(makeTextCtx(false), 'appCtxThesaurus')?.onClick?.()
-    item(makeTextCtx(true), 'appCtxTranslate')?.onClick?.()
-    expect(run.mock.calls).toEqual([['thesaurus'], ['translate']])
-    expect(restoreEditSelection).toHaveBeenCalledTimes(2)
+    expect(run.mock.calls).toEqual([['thesaurus']])
+    expect(restoreEditSelection).toHaveBeenCalledTimes(1)
   })
 
   it('cut/copy need a ranged selection; paste needs clipboard content', () => {

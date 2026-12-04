@@ -1,4 +1,4 @@
-import { clipboard, nativeImage } from 'electron'
+import { clipboard, nativeImage } from '../browser/electron'
 
 export const ELEMENT_CLIPBOARD_FORMAT = 'io.genoffice.slides.elements'
 

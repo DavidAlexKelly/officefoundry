@@ -9,7 +9,7 @@ import type { Editor } from '@tiptap/core'
 import type { Node as PmNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
-import { liveTextPieces, type GrammarFinding } from '../ai/grammar'
+import { liveTextPieces, type GrammarFinding } from '../doc-ops/grammar'
 import { grammarHidden } from '../grammar-pref'
 import { pageHighlight } from './page-highlight'
 

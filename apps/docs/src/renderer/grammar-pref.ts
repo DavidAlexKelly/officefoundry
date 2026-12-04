@@ -8,7 +8,6 @@ export const grammarHidden = (): boolean =>
 export const setGrammarHiddenPref = (hidden: boolean): void =>
   localStorage.setItem(HIDE_GRAMMAR_KEY, hidden ? '1' : '0')
 
-/** off until ticked: a grammar check sends the document's text to the AI provider */
-export const checkGrammarEnabled = (): boolean => localStorage.getItem(CHECK_GRAMMAR_KEY) === '1'
-export const setCheckGrammarPref = (on: boolean): void =>
-  localStorage.setItem(CHECK_GRAMMAR_KEY, on ? '1' : '0')
+/** grammar checking was an AI request; the browser build checks spelling only */
+export const checkGrammarEnabled = (): boolean => false
+export const setCheckGrammarPref = (_on: boolean): void => undefined

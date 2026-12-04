@@ -217,7 +217,6 @@ const WINDOW_KEY_COMMANDS: readonly ActionCommandId[] = [
   'insert-equation',
   'format-object',
   'format-selection-pane',
-  'tools-thesaurus',
   'table-delete-rows',
   'replace',
 ]
@@ -239,6 +238,33 @@ export function windowKeyCommand(
   const id = keys.get(chord)
   // a customized command is the key layer's to run, on the chords the user left it
   return id && !Object.hasOwn(overrides, id) ? id : null
+}
+
+/**
+ * The menu bar's own chords (COMMANDS' accelerators): the native menu used to
+ * take these before the page saw them; in the browser the key layer runs them.
+ */
+const menuKeysByPlatform = new Map<boolean, Map<string, { id: string; cmd: ActionCommandId }>>()
+
+export function menuKeyCommand(
+  overrides: KeyOverrides,
+  chord: string,
+  isMac = IS_MAC,
+): ActionCommandId | null {
+  let keys = menuKeysByPlatform.get(isMac)
+  if (!keys) {
+    keys = new Map()
+    for (const [id, def] of Object.entries<CommandDef>(COMMANDS)) {
+      if (!def.accelerator || def.role || def.planned) continue
+      const accelerator =
+        typeof def.accelerator === 'string' ? def.accelerator : def.accelerator[isMac ? 'mac' : 'other']
+      const built = accelerator ? toChord(accelerator, isMac) : null
+      if (built) keys.set(built, { id, cmd: id as ActionCommandId })
+    }
+    menuKeysByPlatform.set(isMac, keys)
+  }
+  const run = keys.get(chord)
+  return run && !Object.hasOwn(overrides, run.id) ? run.cmd : null
 }
 
 export interface KeyRun {

@@ -6,7 +6,7 @@
 import type { Editor } from '@tiptap/core'
 import type { Node as PmNode } from '@tiptap/pm/model'
 import type { EditorState } from '@tiptap/pm/state'
-import { liveTextPieces, type GrammarFinding } from '../ai/grammar'
+import { liveTextPieces, type GrammarFinding } from '../doc-ops/grammar'
 import { grammarState, resetIgnoredGrammarEverywhere, setGrammarFindings } from './grammar-marks'
 
 interface KeptGrammar {

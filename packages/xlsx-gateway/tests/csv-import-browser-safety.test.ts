@@ -20,9 +20,10 @@ describe('the CSV import modules', () => {
     expect(parser).not.toMatch(/from 'node:/)
   })
 
-  it('holds the archive writer, and the node stream, in the desktop module', () => {
+  it('holds the archive writer, with no node stream, in its own module', () => {
     const writer = read('src/gateway/csv-import-xlsx.ts')
-    expect(writer).toMatch(/from 'node:stream'/)
+    // the browser build bundles it: no node built-ins
+    expect(writer).not.toMatch(/from 'node:/)
     expect(writer).toMatch(/export async function csvToXlsxBufferForOpen/)
   })
 })

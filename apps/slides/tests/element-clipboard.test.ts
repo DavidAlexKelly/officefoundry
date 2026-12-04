@@ -11,7 +11,7 @@ const electron = vi.hoisted(() => ({
   },
 }))
 
-vi.mock('electron', () => electron)
+vi.mock('../src/browser/electron', () => electron)
 
 import {
   canWriteElementClipboardImage,

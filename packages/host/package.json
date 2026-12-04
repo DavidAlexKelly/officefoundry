@@ -1,0 +1,34 @@
+{
+  "name": "@genoffice/host",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "description": "Browser host layer shared by the Word, Excel and PowerPoint editors: open/save, exports, preferences and recovery drafts, backed by the local browser or by Foundry",
+  "exports": {
+    ".": "./src/index.ts",
+    "./boot": "./src/boot.ts",
+    "./page-host": "./src/page-host.ts",
+    "./foundry": "./src/foundry.ts",
+    "./link-guard": "./src/link-guard.ts",
+    "./local": "./src/local.ts",
+    "./buffer-global": "./src/node-shims/buffer-global.ts",
+    "./process-global": "./src/node-shims/process-global.ts",
+    "./vite-browser": "./vite-browser.ts",
+    "./memfs": "./src/node-shims/memfs.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "jsdom": "^28.0.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  },
+  "dependencies": {
+    "@noble/hashes": "^2.4.0",
+    "buffer": "^6.0.3",
+    "fflate": "^0.8.2"
+  }
+}

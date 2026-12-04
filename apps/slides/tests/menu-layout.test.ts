@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { COMMANDS, acceleratorFor, type CommandDef, type CommandId } from '../src/shared/commands'
 import { MENU_LAYOUT, type MenuNode, type MenuTop } from '../src/shared/menu-layout'
 import { tMain } from '../src/main/i18n-main'
-import { zh } from '../src/main/i18n/menu/zh'
+import { en as zh } from '../src/main/i18n/menu/en'
 
 const TOPS: readonly MenuTop[] = MENU_LAYOUT
 const MENU_COMMANDS = (Object.entries(COMMANDS) as [CommandId, CommandDef][]).filter(
@@ -164,7 +164,6 @@ describe('slides menu layout', () => {
     expect(itemsOf('menuTools')).toEqual([
       'spelling',
       'thesaurus',
-      'translate',
       'proofing-language',
       'autocorrect-options',
     ])

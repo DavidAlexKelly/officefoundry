@@ -3,12 +3,9 @@
  * request, each keeps its own findings and Ignore Once, and the dialog walks them after the body.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, createElement } from 'react'
-import { createRoot } from 'react-dom/client'
 import { Editor } from '@tiptap/core'
 import type { HeaderFooter } from '@genoffice/docx-engine'
-import { checkGrammarStories, type GrammarFinding } from '../src/renderer/ai/grammar'
-import { SpellingDialog } from '../src/renderer/components/SpellingDialog'
+import { checkGrammarStories, type GrammarFinding } from '../src/renderer/doc-ops/grammar'
 import { editorExtensions, textboxSubExtensions } from '../src/renderer/editor/extensions'
 import {
   GRAMMAR_HIGHLIGHT,
@@ -27,8 +24,7 @@ import {
 } from '../src/renderer/editor/grammar-stories'
 import { hfStoryDoc, mountHfEditor, type HfEditorHandle } from '../src/renderer/editor/hf-editor'
 import { proofIssueFrom, type ProofStory } from '../src/renderer/editor/proof-stories'
-import { CHECK_GRAMMAR_KEY } from '../src/renderer/grammar-pref'
-import { LocaleProvider, setModuleLang } from '../src/renderer/i18n/locale'
+import { setModuleLang } from '../src/renderer/i18n/locale'
 
 type Globals = { CSS?: unknown; Highlight?: unknown }
 const globals = globalThis as Globals
@@ -291,111 +287,5 @@ describe('the marks of a text box', () => {
     for (let i = 0; i < 20; i++) plain.commands.insertContentAt(1, 'x')
     expect(created).toHaveBeenCalledTimes(0)
     expect(marks()).toHaveLength(39)
-  })
-})
-
-describe('Spelling and Grammar with Check grammar on', () => {
-  it('goes from the body to a closed header and a text box, and changes each where it is', async () => {
-    Element.prototype.scrollIntoView = () => {}
-    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-    Object.assign(window, {
-      desktop: {
-        onLanguageChanged: () => () => undefined,
-        spellIsMisspelled: () => false,
-        spellSuggestions: () => [],
-        getAiSettings: async () => ({}),
-        aiChat: ({ system, user }: { system: string; user: string }) => chat(system, user),
-      },
-    })
-    localStorage.setItem(CHECK_GRAMMAR_KEY, '1')
-    const main = body('They is here.')
-    const side = box('So It are.')
-    let value = header('Report: They is late.')
-    let open: HfEditorHandle | null = null
-    const log: string[] = []
-    const live = () => (open && !open.editor.isDestroyed ? open.editor : null)
-    const stories: ProofStory[] = [
-      {
-        doc: () => live()?.state.doc ?? hfStoryDoc(value),
-        editor: live,
-        open: async () => {
-          log.push('open header')
-          open = mount(value, 'h1', (next) => (value = next))
-          return open.editor
-        },
-        leave: () => {
-          log.push('close header')
-          open?.exit()
-        },
-        dismissed: () => false,
-        grammar: () =>
-          live()
-            ? grammarState(live()!.state)!.findings
-            : keptStoryGrammar('h1', hfStoryDoc(value)),
-        setGrammar: (found) => setKeptStoryGrammar('h1', found),
-        grammarIgnored: () => keptGrammarIgnored('h1'),
-      },
-      {
-        doc: () => side.state.doc,
-        editor: () => side,
-        open: async () => {
-          log.push('enter box')
-          side.setEditable(true, false)
-          return side
-        },
-        leave: () => {
-          log.push('leave box')
-          side.setEditable(false, false)
-        },
-        dismissed: () => false,
-        grammar: () => grammarState(side.state)!.findings,
-        setGrammar: (found) => setGrammarFindings(side, found),
-        grammarIgnored: () => grammarState(side.state)!.ignored,
-      },
-    ]
-    const container = document.createElement('div')
-    document.body.append(container)
-    const root = createRoot(container)
-    const onClose = vi.fn()
-    await act(async () =>
-      root.render(
-        createElement(LocaleProvider, {
-          initial: 'en',
-          children: createElement(SpellingDialog, {
-            editor: main,
-            stories: () => stories,
-            onClose,
-          }),
-        }),
-      ),
-    )
-    const shown = () => container.querySelector('.spelling-context b')?.textContent ?? null
-    const press = async (label: string) => {
-      const button = [...container.querySelectorAll('button')].find((b) => b.textContent === label)!
-      await act(async () => button.click())
-    }
-    await vi.waitFor(() => expect(shown()).toBe('They is'))
-    expect(marks()).toEqual(['They is'])
-    await press('Change')
-    expect(main.getText()).toBe('They are here.')
-
-    await vi.waitFor(() => expect(shown()).toBe('They is'))
-    expect(log).toEqual(['open header'])
-    expect(marks()).toEqual(['They is'])
-    expect(container.querySelector('.spelling-problem')?.textContent).toBe('agreement')
-    await press('Change')
-
-    await vi.waitFor(() => expect(shown()).toBe('It are'))
-    expect(log).toEqual(['open header', 'close header', 'enter box'])
-    expect(value.paras?.[0].runs.map((r) => r.text).join('')).toBe('Report: They are late.')
-    expect(marks()).toEqual(['It are'])
-    await press('Ignore Once')
-    expect(side.getText()).toBe('So It are.')
-    expect([...grammarState(side.state)!.ignored]).toHaveLength(1)
-
-    await vi.waitFor(() => expect(container.querySelector('.spelling-done')).not.toBeNull())
-    expect(log).toEqual(['open header', 'close header', 'enter box', 'leave box'])
-    expect(marks()).toEqual([])
-    act(() => root.unmount())
   })
 })

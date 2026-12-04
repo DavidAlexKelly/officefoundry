@@ -1,0 +1,21 @@
+{
+  "name": "@genoffice/redact",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "description": "Redaction ranges: the spans of a document its author marked as withheld, kept through save and load",
+  "exports": {
+    "./redact-range": "./src/redact-range.ts",
+    "./redact-core": "./src/redact-core.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  }
+}

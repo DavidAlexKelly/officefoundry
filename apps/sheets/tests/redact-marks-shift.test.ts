@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { shiftMarksThroughOps, opsWouldMoveMarks } from '../src/renderer/redact-marks-shift'
 import type { StructuralJournalOp } from '../src/renderer/edit-journal'
-import type { CellMark } from '../src/renderer/ai/redact'
+import type { CellMark } from '../src/renderer/workbook/redact'
 
 /**
  * A mark is an absolute rectangle, so a row inserted above it leaves it

@@ -1,5 +1,3 @@
-import type { zh } from './zh'
-
 export const en = {
   menuClear: 'Clear',
   menuDeleteSlide: 'Delete Slide',
@@ -146,7 +144,6 @@ export const en = {
   menuAlignSelectedObjects: 'Align Selected Objects',
   menuSpelling: 'Spelling…',
   menuThesaurus: 'Thesaurus…',
-  menuTranslate: 'Translate…',
   menuSetProofingLanguage: 'Set Proofing Language…',
   menuAutoCorrectOptions: 'AutoCorrect Options…',
   menuPlayFromStart: 'Play from Start',
@@ -187,4 +184,4 @@ export const en = {
   menuPasteSpecial: 'Paste Special…',
   menuPasteMatchFormatting: 'Paste and Match Formatting',
   menuAnimationPainter: 'Animation Painter',
-} satisfies Record<keyof typeof zh, string>
+}

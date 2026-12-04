@@ -22,7 +22,7 @@ import {
   insertRowAt,
   pctOf,
   reflowColumns,
-} from '../ai/table-ops'
+} from '../doc-ops/table-ops'
 import { rowPageExtraPx } from './table-row-drag'
 import { TRACK_IGNORE, activeTracking, revisionDateNow, withTrackMarker } from './revisions'
 
