@@ -692,9 +692,9 @@ export function createWasi(env: Record<string, string>, log: (line: string) => v
         let total = 0
         for (const part of parts) {
           total += part.length
-          stdioText[fd] += decoder.decode(part)
+          stdioText[fd] = (stdioText[fd] ?? '') + decoder.decode(part)
         }
-        const lines = stdioText[fd].split('\n')
+        const lines = (stdioText[fd] ?? '').split('\n')
         stdioText[fd] = lines.pop() ?? ''
         for (const line of lines) log(line)
         view().setUint32(nwritten, total, true)

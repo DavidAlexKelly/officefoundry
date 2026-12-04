@@ -13,7 +13,7 @@
  */
 import type { SheetRedactionState } from '@genoffice/xlsx-gateway/gateway/xlsx-redaction'
 
-import { buildRedactionIndex, type RedactionIndex, type SheetRefLike } from './ai/redact'
+import { buildRedactionIndex, type RedactionIndex, type SheetRefLike } from './workbook/redact'
 import type { SelectionRequest } from './redact-menu'
 
 /** The open question the dialog is asking. */

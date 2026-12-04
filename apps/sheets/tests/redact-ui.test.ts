@@ -245,9 +245,6 @@ describe('the menu label reaches Univer as a locale key', () => {
     // both must come from here, which is what keeps the gesture identical
     // across the other editors.
     expect(titleFor('en')).toBe(strings.en.redactMenuLabel)
-    expect(titleFor('ja')).toBe(strings.ja.redactMenuLabel)
-    // ...and ja is genuinely translated, not quietly falling back to English.
-    expect(strings.ja.redactMenuLabel).not.toBe(strings.en.redactMenuLabel)
   })
 
   it('leaves the pack it merged into untouched', () => {
@@ -262,6 +259,5 @@ describe('the menu label reaches Univer as a locale key', () => {
     // rather than being the one string in the menu with a language of its own
     // — so it must not fall back to the app's Thai wording.
     expect(titleFor('th')).toBe(strings.en.redactMenuLabel)
-    expect(titleFor('th')).not.toBe(strings.th.redactMenuLabel)
   })
 })

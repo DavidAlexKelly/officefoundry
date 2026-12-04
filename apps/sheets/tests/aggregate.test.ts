@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createRangeAggregator, formatRangeAggregate } from '../src/renderer/ai/aggregate'
+import { createRangeAggregator, formatRangeAggregate } from '../src/renderer/workbook/aggregate'
 
 describe('createRangeAggregator', () => {
   it('computes counts, distinct values, and numeric stats', () => {

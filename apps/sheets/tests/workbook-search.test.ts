@@ -4,11 +4,11 @@ import {
   ERROR_VALUE_RE,
   findWorkbookCells,
   selectWorkbookRange,
-} from '../src/renderer/ai/workbook-search'
+} from '../src/renderer/workbook/workbook-search'
 import { ensureLazyRangeLoaded, readSheetRangeMapped } from '../src/renderer/univer-sync'
-import type { FindCellsOptions } from '../src/renderer/ai/tools'
-import type { WorkbookReadContext } from '../src/renderer/ai/workbook-readers'
-import { buildRedactionIndex } from '../src/renderer/ai/redact'
+import type { FindCellsOptions } from '../src/renderer/workbook/types'
+import type { WorkbookReadContext } from '../src/renderer/workbook/workbook-readers'
+import { buildRedactionIndex } from '../src/renderer/workbook/redact'
 
 vi.mock('../src/renderer/univer-sync', () => ({
   readSheetRangeMapped: vi.fn(),

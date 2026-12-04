@@ -1,7 +1,7 @@
 node_modules/
-out/
 .vite/
+dist/
 fixtures/generated/
 reports/
 native/xlsx-engine/target
-native/win-clipboard-helper/target
+src/renderer/public/xlsx-engine.wasm

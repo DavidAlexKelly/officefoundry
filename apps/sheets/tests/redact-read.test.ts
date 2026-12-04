@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { createRangeAggregator, formatRangeAggregate } from '../src/renderer/ai/aggregate'
+import { createRangeAggregator, formatRangeAggregate } from '../src/renderer/workbook/aggregate'
 import {
   NO_REDACTIONS,
   buildRedactionIndex,
@@ -8,12 +8,12 @@ import {
   placeholderInstruction,
   placeholderSource,
   sanitizeLabel,
-} from '../src/renderer/ai/redact'
+} from '../src/renderer/workbook/redact'
 import {
   readCells,
   redactionsOf,
   type WorkbookReadContext,
-} from '../src/renderer/ai/workbook-readers'
+} from '../src/renderer/workbook/workbook-readers'
 import type { SheetRedactionState } from '@genoffice/xlsx-gateway/gateway/xlsx-redaction'
 
 const SHEETS = [
@@ -255,7 +255,7 @@ describe('read_cells projects a withheld cell on the streaming path too', () => 
         rawValue: address === 'B2' ? 13800138000 : 'public',
       }),
     }))
-    const { readCells: readCellsLazy } = await import('../src/renderer/ai/workbook-readers')
+    const { readCells: readCellsLazy } = await import('../src/renderer/workbook/workbook-readers')
 
     const worksheet = {
       getSheetId: () => 'sh1',

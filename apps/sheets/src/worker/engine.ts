@@ -1,4 +1,4 @@
-import { createWasi, ProcExit } from './memfs'
+import { createWasi, mkdirSync, ProcExit } from './memfs'
 import type { EngineCall } from './sidecar-client'
 
 /**
@@ -7,6 +7,8 @@ import type { EngineCall } from './sidecar-client'
  * worker's in-memory file system.
  */
 export async function loadEngine(wasm: BufferSource | WebAssembly.Module | Response): Promise<EngineCall> {
+  // the engine stages its scratch files under TMPDIR
+  mkdirSync('/tmp', { recursive: true })
   const wasi = createWasi({ TMPDIR: '/tmp' }, (line) => console.debug('[xlsx-engine]', line))
   const imports = { wasi_snapshot_preview1: wasi.imports } as unknown as WebAssembly.Imports
   let instance: WebAssembly.Instance

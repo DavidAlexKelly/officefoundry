@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { traceWorkbookDependents, traceWorkbookPrecedents } from '../src/renderer/ai/formula-audit'
-import type { WorkbookReadContext } from '../src/renderer/ai/workbook-readers'
+import { traceWorkbookDependents, traceWorkbookPrecedents } from '../src/renderer/workbook/formula-audit'
+import type { WorkbookReadContext } from '../src/renderer/workbook/workbook-readers'
 
 vi.mock('../src/renderer/univer-sync', () => ({
   readSheetRangeMapped: vi.fn(),

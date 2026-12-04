@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildRedactionIndex } from '../src/renderer/ai/redact'
-import { readSheetFeatures, type WorkbookReadContext } from '../src/renderer/ai/workbook-readers'
+import { buildRedactionIndex } from '../src/renderer/workbook/redact'
+import { readSheetFeatures, type WorkbookReadContext } from '../src/renderer/workbook/workbook-readers'
 
 const NOTE_TEXT = 'client phone 13800138000'
 const DV_LITERAL = '13800138000'
