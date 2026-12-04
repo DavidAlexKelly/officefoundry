@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { createBlankPptx, listSlideLayouts, openPptx, savePptx } from '@genoffice/pptx-engine'
-import { docxToText } from '@genoffice/file-parse'
 import { runTxn } from '@genoffice/pptx-ops'
 import JSZip from 'jszip'
 import { insertOutlineSlides } from '../src/main/outline-slides'
@@ -73,34 +72,6 @@ describe('an outline file read into slides', () => {
     ])
   })
 
-  it('a Word file: Heading 1 starts a slide, Heading 2 and the text under it are body levels', async () => {
-    const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
-    const para = (text: string, style?: string) =>
-      `<w:p>${style ? `<w:pPr><w:pStyle w:val="${style}"/></w:pPr>` : ''}<w:r><w:t>${text}</w:t></w:r></w:p>`
-    const style = (id: string, name: string) =>
-      `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${name}"/></w:style>`
-    const zip = new JSZip()
-    zip.file(
-      'word/document.xml',
-      `<w:document ${W}><w:body>${para('Plan', 'H1')}${para('Goals', 'H2')}${para('Revenue')}${para('Budget', 'H1')}</w:body></w:document>`,
-    )
-    zip.file(
-      'word/styles.xml',
-      `<w:styles ${W}>${style('H1', 'heading 1')}${style('H2', 'heading 2')}</w:styles>`,
-    )
-    const text = await docxToText(await zip.generateAsync({ type: 'uint8array' }))
-    expect(parseOutline(text, outlineKindFor('docx'))).toEqual([
-      {
-        title: 'Plan',
-        bullets: [
-          { level: 0, text: 'Goals' },
-          { level: 1, text: 'Revenue' },
-        ],
-      },
-      { title: 'Budget', bullets: [] },
-    ])
-  })
-
   it('a list marker with nothing after it is not a line of the outline', async () => {
     expect(parseOutline('- \n-\t\n* Real\n', 'markdown')).toEqual([{ title: 'Real', bullets: [] }])
     expect(parseOutline('- \n', 'markdown')).toEqual([])
@@ -120,7 +91,7 @@ describe('an outline file read into slides', () => {
   })
 
   it('reads the kinds of file it has a reader for, and no legacy Word files', () => {
-    expect([...OUTLINE_EXTENSIONS]).toEqual(['txt', 'rtf', 'md', 'markdown', 'docx'])
+    expect([...OUTLINE_EXTENSIONS]).toEqual(['txt', 'rtf', 'md', 'markdown'])
   })
 
   it('reads an RTF outline by its heading styles, as a Word outline is read', () => {

@@ -12,7 +12,7 @@ import {
   readPlaceholderLabel,
   sanitizeLabel,
   type MediaNodeLike,
-} from '../src/renderer/ai/redact'
+} from '../src/renderer/redact-labels'
 
 /**
  * The pure-function layer for withheld content, ported from the docs app.

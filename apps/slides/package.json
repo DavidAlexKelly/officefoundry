@@ -40,6 +40,7 @@
     "mp4-muxer": "^5.2.2",
     "utif2": "^4.1.0",
     "@genoffice/host": "*",
+    "fflate": "^0.8.2",
     "@genoffice/redact": "*"
   }
 }

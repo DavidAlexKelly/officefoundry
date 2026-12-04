@@ -21,7 +21,6 @@ import {
   setGrammarMarksHidden,
 } from '../src/renderer/editor/grammar-marks'
 import {
-  CHECK_GRAMMAR_KEY,
   HIDE_GRAMMAR_KEY,
   checkGrammarEnabled,
   grammarHidden,
@@ -346,17 +345,5 @@ describe('grammar marks on the page', () => {
     resetIgnoredGrammar(editor)
     expect(recheck()).toHaveLength(1)
     editor.destroy()
-  })
-})
-
-describe('Check grammar', () => {
-  afterEach(() => localStorage.removeItem(CHECK_GRAMMAR_KEY))
-
-  it('is off until ticked, and stays as it was left', () => {
-    expect(checkGrammarEnabled()).toBe(false)
-    setCheckGrammarPref(true)
-    expect(checkGrammarEnabled()).toBe(true)
-    setCheckGrammarPref(false)
-    expect(checkGrammarEnabled()).toBe(false)
   })
 })

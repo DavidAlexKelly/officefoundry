@@ -77,9 +77,8 @@ const host = {} as CommandHost
 describe('slides Home tab layout', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  it('orders the groups as PowerPoint does, after the AI group', () => {
+  it('orders the groups as PowerPoint does', () => {
     const marks = [
-      'label="Genspark AI"',
       "label={t('ribbonGroupClipboard')}",
       "label={t('ribbonGroupSlides')}",
       "label={t('ribbonGroupFont')}",
@@ -102,11 +101,11 @@ describe('slides Home tab layout', () => {
     expect(homeSrc).toMatch(/const MENU_BAR_VISIBLE = IS_MAC\n/)
   })
 
-  it('folds the new groups first when the window narrows, then Font, and the AI group last of all', () => {
-    expect(ribbonSrc).toMatch(/\? \['drawing', 'homeInsert', 'slides', 'font', 'ai'\]/)
-    // where the menu bar is hidden Home has two more groups, which fold before the AI group
+  it('folds the new groups first when the window narrows, then Font', () => {
+    expect(ribbonSrc).toMatch(/\? \['drawing', 'homeInsert', 'slides', 'font'\]/)
+    // where the menu bar is hidden Home has three more groups, which fold last
     expect(ribbonSrc).toMatch(
-      /: \['drawing', 'homeInsert', 'slides', 'font', 'homeEditing', 'homeShow', 'clipboard', 'ai'\]/,
+      /: \['drawing', 'homeInsert', 'slides', 'font', 'homeEditing', 'homeShow', 'clipboard'\]/,
     )
     for (const id of [
       'drawing',
@@ -116,22 +115,8 @@ describe('slides Home tab layout', () => {
       'homeEditing',
       'homeShow',
       'clipboard',
-      'ai',
     ])
       expect(homeSrc).toContain(`collapsed: collapsedGroups.includes('${id}')`)
-  })
-
-  it('keeps the four AI controls, in their order, inside the group that folds', () => {
-    const start = homeSrc.indexOf('groupId="ai"')
-    const group = homeSrc.slice(start, homeSrc.indexOf('</Group>', start))
-    const at = [
-      'onToggleAi()',
-      "t('aiBeautifyPrompt')",
-      "t('aiFactCheckPrompt')",
-      "t('aiImagePrompt')",
-    ].map((mark) => group.indexOf(mark))
-    expect(at.every((index) => index >= 0)).toBe(true)
-    expect([...at].sort((a, b) => a - b)).toEqual(at)
   })
 
   it('gives every group named in a fold order a foldable form on its tab', () => {

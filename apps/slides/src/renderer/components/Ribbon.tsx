@@ -759,8 +759,8 @@ const COLLAPSE_ORDER: Record<string, string[]> = {
   // the AI group folds last, only when nothing else is left to fold; the two
   // groups in the middle exist only where the menu bar is hidden
   home: IS_MAC
-    ? ['drawing', 'homeInsert', 'slides', 'font', 'ai']
-    : ['drawing', 'homeInsert', 'slides', 'font', 'homeEditing', 'homeShow', 'clipboard', 'ai'],
+    ? ['drawing', 'homeInsert', 'slides', 'font']
+    : ['drawing', 'homeInsert', 'slides', 'font', 'homeEditing', 'homeShow', 'clipboard'],
   insert: [
     'insertMedia',
     'insertSymbols',

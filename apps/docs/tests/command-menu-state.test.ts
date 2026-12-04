@@ -171,8 +171,6 @@ describe('menu command state', () => {
       'insert-advanced-symbol',
       'insert-date-time',
       'insert-field-dialog',
-      'tools-thesaurus',
-      'tools-translate-selection',
     ])
     // what is selected can still be kept as AutoText
     expect(off.has('insert-autotext-new')).toBe(false)
@@ -212,8 +210,6 @@ describe('menu command state', () => {
       'insert-field-dialog',
       'insert-link',
       'insert-table',
-      'tools-thesaurus',
-      'tools-translate-selection',
     ])
     // Fit Text and a new AutoText entry take the cells' text, as in Word
     const cells = disabled({ inTable: true, cellsSelected: true })
@@ -243,13 +239,11 @@ describe('menu command state', () => {
         'file-new-from-template',
         'ink-tool',
         'new',
-        'new-window',
         'open',
         'open-path',
         'preferences',
         'shortcuts',
         'table-gridlines',
-        'toggle-ai',
         'toggle-dark',
         'tools-customize-keyboard',
         'view-ribbon',
@@ -373,10 +367,10 @@ describe('menu command state', () => {
   it('keeps only real command ids from an IPC payload', () => {
     expect(
       toCommandMenuState({
-        checked: ['toggle-ai', 'no-such-command', 7, null, 'toString'],
+        checked: ['toggle-dark', 'no-such-command', 7, null, 'toString'],
         disabled: ['save', '__proto__'],
       }),
-    ).toEqual({ checked: ['toggle-ai'], disabled: ['save'] })
+    ).toEqual({ checked: ['toggle-dark'], disabled: ['save'] })
   })
 
   it('reads a malformed payload as nothing checked or disabled', () => {

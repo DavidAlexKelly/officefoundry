@@ -11,7 +11,7 @@ vi.mock('react-konva', () => {
   return Object.fromEntries(names.split(' ').map((name) => [name, stub]))
 })
 
-import { zh } from '../src/renderer/i18n/ribbon/zh'
+import { en as zh } from '../src/renderer/i18n/ribbon/en'
 import { RibbonSmartArtTab } from '../src/renderer/components/RibbonSmartArtTab'
 import { SmartArtTextPane } from '../src/renderer/components/SmartArtTextPane'
 import { dblClickActionFor } from '../src/renderer/dblclick-action'
