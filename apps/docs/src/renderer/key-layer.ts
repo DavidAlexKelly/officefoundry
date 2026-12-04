@@ -9,6 +9,7 @@ import {
   chordFromEvent,
   documentKeyCommand,
   keyVerdict,
+  menuKeyCommand,
   type KeyTable,
 } from './keybindings'
 
@@ -148,7 +149,8 @@ function onKeyDown(event: KeyboardEvent): void {
   if (!chord) return
   let run = verdict === 'pass' || verdict === 'swallow' ? null : verdict.run
   if (verdict === 'pass') {
-    run = documentKeyCommand(overrides, chord)
+    const menuCmd = menuKeyCommand(overrides, chord)
+    run = menuCmd ? { cmd: menuCmd } : documentKeyCommand(overrides, chord)
     if (!run) return
     if (CARET_COMMANDS.includes(run.cmd) && !target?.closest('.ProseMirror')) return
   }

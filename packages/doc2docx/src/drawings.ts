@@ -12,7 +12,7 @@
  * warning. Groups contribute their picture and text box children, placed
  * through the group's coordinate space.
  */
-import { inflateSync } from 'node:zlib'
+import { unzlibSync } from 'fflate'
 import type { FibInfo } from './fib'
 import type { HeaderFooterStory } from './headers'
 import type { TextBoxStories, TextBoxStory } from './textboxes'
@@ -270,7 +270,7 @@ export function readBlip(
     const raw = bytes.slice(dataStart, dataStart + available)
     if (compression === 0) {
       try {
-        payload = new Uint8Array(inflateSync(raw))
+        payload = new Uint8Array(unzlibSync(raw))
       } catch {
         warnings.push('a compressed metafile picture could not be decompressed and was omitted')
         return undefined

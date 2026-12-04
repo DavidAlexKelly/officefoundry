@@ -17,7 +17,6 @@ import { GapCursor } from '@tiptap/pm/gapcursor'
 import { history } from '@tiptap/pm/history'
 import type { ResolvedPos } from '@tiptap/pm/model'
 import { NodeSelection, Selection, TextSelection } from '@tiptap/pm/state'
-import { suggestFileName } from '@genoffice/ui'
 import { modelTextOf, type RedactableNode } from './doc-ops/redact-view'
 import {
   applyPageNumType,
@@ -1128,47 +1127,6 @@ function deriveAutoFileName(editor: Editor): string | null {
   return null
 }
 
-/** The document's own text, as the model may read it. Never the raw document. */
-function modelTextOfDocument(editor: Editor): string {
-  // A name is read off the opening of a document; 8k characters is far past
-  // anything a stem could name, and bounds the walk on the UI thread.
-  return modelTextOf(editor.getJSON() as RedactableNode, { maxChars: 8000 })
-}
-
-/**
- * A file name from a bare stem, in the shape the save path expects.
- *
- * The stem is an untrusted string — a model's answer, or nothing at all — so it
- * goes through the same sanitizer as a heading: a name carrying a separator, a
- * control character or a reserved Windows device word would otherwise become a
- * path the save silently refuses, or worse, writes somewhere else.
- */
-function docxNameFromStem(stem: string): string | null {
-  const base = sanitizeFileBaseName(stem)
-  return base ? `${base}.docx` : null
-}
-
-/**
- * Ask the model to name this document, on request.
- *
- * The result is the file name offered in the Save As dialog rather than a
- * rename: moving a file that may be open elsewhere, referenced from a note, or
- * synced is not something to do behind the reader's back. The dialog is the
- * confirmation. Returns '' when there is nothing usable, which leaves the
- * dialog on the name the document already has.
- *
- * The text handed over is `modelTextOf`, never the editor's document. A selection
- * the reader hid from the model stays hidden from this call too — the file name
- * is the one thing that reaches them after the model has seen the rest of the
- * document, so a leak here would survive the redaction it was meant to outlive.
- */
-export async function suggestedSaveAsName(ctx: FileActionContext): Promise<string> {
-  const { editor } = ctx
-  if (!editor) return ''
-  const stem = await suggestFileName({ content: modelTextOfDocument(editor) })
-  // a full file name, extension and all, because this is what the save dialog takes
-  return docxNameFromStem(stem) ?? ''
-}
 
 /**
  * Serialize the current editor/document state to .docx bytes — the shared

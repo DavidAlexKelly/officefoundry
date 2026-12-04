@@ -1,0 +1,279 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { COMMANDS, type CommandDef, type CommandId, type CommandMenuState } from '../../shared/commands'
+import type { MenuCommand, UiTheme, DocTheme } from '../../shared/ipc'
+import { bindingId, menuAccelerator } from '../../shared/keybindings'
+import { DOCS_MENU, type MenuNode, type MenuRole } from '../../shared/menu-layout'
+import {
+  dispatchMenuCommand,
+  getDocTheme,
+  getUiTheme,
+  onCommandState,
+  requestPastePlain,
+  setDocTheme,
+  setUiTheme,
+} from '../browser/desktop-api'
+import { useKeyOverrides } from '../key-layer'
+import { MENU_STRINGS, type MenuStringKey } from './menu-strings'
+
+/**
+ * The Docs menu bar, drawn in the page: the desktop build had a native menu
+ * built from the same layout (shared/menu-layout.ts). Every item runs its
+ * command through the same channel the ribbon and the key layer use.
+ */
+
+const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform)
+
+function label(key: string, vars?: Record<string, string>): string {
+  let text: string = MENU_STRINGS[key as MenuStringKey] ?? key
+  if (vars) for (const [name, value] of Object.entries(vars)) text = text.replace(`{${name}}`, value)
+  return text
+}
+
+const MAC_GLYPHS: Record<string, string> = { Cmd: '⌘', Ctrl: '⌃', Alt: '⌥', Shift: '⇧' }
+
+/** an accelerator as the menu shows it: ⇧⌘S on the Mac, Ctrl+Shift+S elsewhere */
+function shownChord(accelerator: string): string {
+  const parts = accelerator.split('+').map((part) =>
+    part === 'CmdOrCtrl' || part === 'CommandOrControl' ? (IS_MAC ? 'Cmd' : 'Ctrl') : part,
+  )
+  const key = parts.pop() ?? ''
+  if (IS_MAC) {
+    const order = ['Ctrl', 'Alt', 'Shift', 'Cmd']
+    return [...order.filter((m) => parts.includes(m)).map((m) => MAC_GLYPHS[m]), key].join('')
+  }
+  const order = ['Ctrl', 'Alt', 'Shift']
+  return [...order.filter((m) => parts.includes(m)), key].join('+')
+}
+
+function runRole(role: MenuRole): void {
+  switch (role) {
+    case 'cut':
+    case 'copy':
+    case 'selectAll':
+      document.execCommand(role)
+      return
+    case 'paste':
+      document.execCommand('paste')
+      return
+    case 'pasteAndMatchStyle':
+      requestPastePlain()
+      document.execCommand('paste')
+      return
+    case 'togglefullscreen':
+      if (document.fullscreenElement) void document.exitFullscreen()
+      else void document.documentElement.requestFullscreen?.()
+      return
+  }
+}
+
+interface ItemModel {
+  key: string
+  label: string
+  accelerator?: string
+  checked?: boolean
+  disabled?: boolean
+  submenu?: ItemModel[]
+  run?: () => void
+  separator?: boolean
+}
+
+function modelOf(
+  nodes: readonly MenuNode[],
+  state: CommandMenuState,
+  overrides: Record<string, string[]>,
+  extras: Record<string, ItemModel[]>,
+): ItemModel[] {
+  const items: ItemModel[] = []
+  nodes.forEach((node, index) => {
+    if (node === '---') {
+      items.push({ key: `sep-${index}`, label: '', separator: true })
+      return
+    }
+    if (typeof node === 'string' || 'cmd' in node) {
+      const id: CommandId = typeof node === 'string' ? node : node.cmd
+      const labelKey = typeof node === 'string' ? undefined : node.label
+      const payload = typeof node === 'string' ? undefined : node.payload
+      const def: CommandDef = COMMANDS[id]
+      let text = label(labelKey ?? def.menuKey ?? id)
+      if (id === 'undo' && state.undoName) text = label('menuUndoNamed', { name: state.undoName })
+      const redoText = state.redoName ? label('menuRedoNamed', { name: state.redoName }) : label('menuRedo')
+      if (id === 'redo') text = redoText
+      if (id === 'repeat' && state.repeat) text = state.repeat === 'redo' ? redoText : label('menuRepeat')
+      const own = labelKey ? undefined : def.accelerator
+      const builtIn = typeof own === 'object' ? own[IS_MAC ? 'mac' : 'other'] : own
+      const accelerator = def.role ? undefined : menuAccelerator(overrides, bindingId(id, payload), builtIn)
+      items.push({
+        key: `${id}:${payload ?? ''}:${index}`,
+        label: text,
+        accelerator: accelerator ? shownChord(accelerator) : undefined,
+        disabled: state.disabled.includes(id),
+        checked: def.toggle ? state.checked.includes(id) : undefined,
+        run: def.role
+          ? () => runRole(def.role as MenuRole)
+          : () => dispatchMenuCommand(id as MenuCommand, payload),
+      })
+      return
+    }
+    if ('submenu' in node) {
+      items.push({
+        key: `sub-${node.submenu}`,
+        label: label(node.submenu),
+        submenu: modelOf(node.items, state, overrides, extras),
+      })
+      return
+    }
+    if ('role' in node) {
+      items.push({ key: `role-${node.role}`, label: label(node.label), run: () => runRole(node.role) })
+      return
+    }
+    items.push(...(extras[node.slot] ?? []))
+  })
+  return items
+}
+
+function MenuList({ items, onDone }: { items: ItemModel[]; onDone: () => void }): ReactNode {
+  const [openSub, setOpenSub] = useState<string | null>(null)
+  return (
+    <div
+      className="mb-menu"
+      role="menu"
+      onMouseDown={(e) => {
+        e.preventDefault()
+        e.stopPropagation()
+      }}
+    >
+      {items.map((item) =>
+        item.separator ? (
+          <div key={item.key} className="mb-sep" role="separator" />
+        ) : (
+          <div
+            key={item.key}
+            role="menuitem"
+            aria-disabled={item.disabled || undefined}
+            aria-haspopup={item.submenu ? 'menu' : undefined}
+            className={`mb-item${item.disabled ? ' is-disabled' : ''}${openSub === item.key ? ' is-open' : ''}`}
+            onMouseEnter={() => setOpenSub(item.submenu ? item.key : null)}
+            onClick={() => {
+              if (item.disabled || item.submenu) return
+              onDone()
+              item.run?.()
+            }}
+          >
+            <span className="mb-check">{item.checked ? '✓' : ''}</span>
+            <span className="mb-label">{item.label}</span>
+            <span className="mb-accel">{item.submenu ? '›' : (item.accelerator ?? '')}</span>
+            {item.submenu && openSub === item.key ? <MenuList items={item.submenu} onDone={onDone} /> : null}
+          </div>
+        ),
+      )}
+    </div>
+  )
+}
+
+export function MenuBar(): ReactNode {
+  const [state, setState] = useState<CommandMenuState>({ checked: [], disabled: [] })
+  const [open, setOpen] = useState<number | null>(null)
+  const [themes, setThemes] = useState<{ ui: UiTheme; doc: DocTheme }>(() => ({
+    ui: getUiTheme(),
+    doc: getDocTheme(),
+  }))
+  const overrides = useKeyOverrides()
+  const barRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => onCommandState(setState), [])
+
+  useEffect(() => {
+    if (open === null) return
+    const close = (event: Event) => {
+      if (barRef.current && event.target instanceof Node && barRef.current.contains(event.target)) return
+      setOpen(null)
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(null)
+    }
+    window.addEventListener('mousedown', close, true)
+    window.addEventListener('keydown', onKey, true)
+    window.addEventListener('blur', () => setOpen(null), { once: true })
+    return () => {
+      window.removeEventListener('mousedown', close, true)
+      window.removeEventListener('keydown', onKey, true)
+    }
+  }, [open])
+
+  const zoomPresets: ItemModel[] = [500, 200, 150, 125, 100, 75, 50, 25, 10].map((pct) => ({
+    key: `zoom-${pct}`,
+    label: `${pct}%`,
+    disabled: state.disabled.includes('zoom-set'),
+    run: () => dispatchMenuCommand('zoom-set', String(pct)),
+  }))
+  const settings: ItemModel[] = [
+    { key: 'sep-settings', label: '', separator: true },
+    {
+      key: 'preferences',
+      label: label('menuPreferences'),
+      accelerator: shownChord('CmdOrCtrl+,'),
+      run: () => dispatchMenuCommand('preferences'),
+    },
+  ]
+  const pickUi = (ui: UiTheme) => {
+    setUiTheme(ui)
+    setThemes((t) => ({ ...t, ui }))
+  }
+  const pickDoc = (doc: DocTheme) => {
+    setDocTheme(doc)
+    setThemes((t) => ({ ...t, doc }))
+  }
+  // UI state of the page, not document commands: the browser has no system settings window for these
+  const themeMenu: ItemModel = {
+    key: 'theme',
+    label: 'Theme',
+    submenu: [
+      ...(['light', 'dark', 'system'] as const).map((ui) => ({
+        key: `ui-${ui}`,
+        label: ui === 'light' ? 'Light' : ui === 'dark' ? 'Dark' : 'Use System Setting',
+        checked: themes.ui === ui,
+        run: () => pickUi(ui),
+      })),
+      { key: 'sep-doc', label: '', separator: true },
+      ...(['follow', 'light', 'dark'] as const).map((doc) => ({
+        key: `doc-${doc}`,
+        label: doc === 'follow' ? 'Page Follows Theme' : doc === 'light' ? 'Light Page' : 'Dark Page',
+        checked: themes.doc === doc,
+        run: () => pickDoc(doc),
+      })),
+    ],
+  }
+
+  const tops = DOCS_MENU.map((top) => {
+    const items = modelOf(top.items, state, overrides, {
+      'zoom-presets': zoomPresets,
+      'settings-off-mac': settings,
+    })
+    if (top.label === 'menuView') items.push({ key: 'sep-theme', label: '', separator: true }, themeMenu)
+    return { label: label(top.label), items }
+  })
+
+  return (
+    <div className="mb-bar" ref={barRef} role="menubar">
+      {tops.map((top, index) => (
+        <div
+          key={top.label}
+          className={`mb-top${open === index ? ' is-open' : ''}`}
+          role="menuitem"
+          aria-haspopup="menu"
+          aria-expanded={open === index}
+          onMouseDown={(e) => {
+            e.preventDefault()
+            setOpen(open === index ? null : index)
+          }}
+          onMouseEnter={() => {
+            if (open !== null) setOpen(index)
+          }}
+        >
+          {top.label}
+          {open === index ? <MenuList items={top.items} onDone={() => setOpen(null)} /> : null}
+        </div>
+      ))}
+    </div>
+  )
+}

@@ -1,4 +1,4 @@
-import { inflateSync } from 'node:zlib'
+import { unzlibSync } from 'fflate'
 
 import { type PptRecord, walkRecordsLenient } from './records'
 
@@ -370,7 +370,7 @@ export function readBlip(bytes: Uint8Array, offset: number): PictureMedia | unde
     const raw = bytes.slice(dataStart, dataStart + Math.min(cbSave, end - dataStart))
     if (compression === 0) {
       try {
-        payload = new Uint8Array(inflateSync(raw))
+        payload = new Uint8Array(unzlibSync(raw))
       } catch {
         return undefined
       }

@@ -1001,7 +1001,6 @@ import {
   newFile as newFileImpl,
   printDoc as printDocImpl,
   save as saveImpl,
-  suggestedSaveAsName,
   writeRecoveryCopy as writeRecoveryCopyImpl,
   type FileActionContext,
   type PendingPdfExport,
@@ -9219,11 +9218,11 @@ export function App() {
     [doc, editor],
   )
 
-  /** ⌘-click / Open Hyperlink: browser or mail program (main-process openExternal), in-document jump for #bookmark */
+  /** ⌘-click / Open Hyperlink: a new browser tab (the user's own navigation), in-document jump for #bookmark */
   const openLink = useCallback(
     (href: string, tocTitle = '') => {
       const target = linkTarget(href)
-      if (target?.kind === 'external') window.open(target.url)
+      if (target?.kind === 'external') window.open(target.url, '_blank', 'noopener,noreferrer')
       else if (target?.kind === 'anchor' || tocTitle) {
         jumpToAnchor(target?.kind === 'anchor' ? target.name : '', tocTitle)
       }
@@ -13150,8 +13149,6 @@ export function App() {
           menu={ctxMenu}
           onClose={() => setCtxMenu(null)}
           onCommand={runCommand}
-          onRedact={startRedaction}
-          onUnredact={clearRedaction}
           onViewImage={setViewImage}
           onSaveImageAs={saveImageAs}
           onRestartNumbering={restartNumbering}

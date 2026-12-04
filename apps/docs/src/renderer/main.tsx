@@ -1,3 +1,9 @@
+// Buffer for the shared engines: first, before any of them evaluates
+import '@genoffice/host/buffer-global'
+// The editor's modules import each other in cycles; the extension list has to
+// be the first of them to load, or it reads extensions that are not defined
+// yet. (The desktop build's AI modules happened to load it first.)
+import './editor/extensions'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { htmlDir, htmlLang } from '@genoffice/i18n'

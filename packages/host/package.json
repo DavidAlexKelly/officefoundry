@@ -8,7 +8,9 @@
   "exports": {
     ".": "./src/index.ts",
     "./foundry": "./src/foundry.ts",
-    "./local": "./src/local.ts"
+    "./local": "./src/local.ts",
+    "./buffer-global": "./src/node-shims/buffer-global.ts",
+    "./vite-browser": "./vite-browser.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -18,5 +20,10 @@
     "jsdom": "^28.0.0",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12"
+  },
+  "dependencies": {
+    "@noble/hashes": "^2.4.0",
+    "buffer": "^6.0.3",
+    "fflate": "^0.8.2"
   }
 }

@@ -14,7 +14,6 @@
   },
   "devDependencies": {
     "@fluentui/svg-icons": "1.1.346",
-    "@genoffice/agent-core": "*",
     "@genoffice/i18n": "*",
     "@genoffice/docx-engine": "*",
     "@genoffice/ui": "*",
@@ -43,7 +42,7 @@
     "pdfjs-dist": "^6.2.108",
     "@genoffice/pptx-render": "*",
     "@genoffice/xlsx-gateway": "*",
-    "@genoffice/agent-core": "*",
+    "@genoffice/redact": "*",
     "@genoffice/host": "*"
   }
 }

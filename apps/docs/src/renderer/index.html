@@ -1,13 +1,14 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <!-- no network: everything the editor loads comes from its own origin, blob: or data: URLs -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: genoffice-docx-media:; font-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self' ws://localhost:* genoffice-docx-media:"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self' blob: data:"
     />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>GenOffice Docs</title>
+    <title>Word</title>
   </head>
   <body>
     <div id="root"></div>

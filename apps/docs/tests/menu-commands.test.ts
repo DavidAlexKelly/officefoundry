@@ -41,7 +41,6 @@ function makeHost(over: Partial<CommandHost> = {}): CommandHost {
     openFile: vi.fn(),
     openRecent: vi.fn(),
     save: vi.fn(),
-    nameWithAi: vi.fn(),
     exportPdf: vi.fn(),
     exportHtml: vi.fn(),
     exportMarkdown: vi.fn(),
@@ -50,7 +49,6 @@ function makeHost(over: Partial<CommandHost> = {}): CommandHost {
     stepZoom: vi.fn(),
     setZoom: vi.fn(),
     zoomFit: vi.fn(),
-    toggleAi: vi.fn(),
     toggleDark: vi.fn(),
     toggleMarks: vi.fn(),
     toggleStylesPane: vi.fn(),
@@ -64,7 +62,6 @@ function makeHost(over: Partial<CommandHost> = {}): CommandHost {
     modifyListStyle: vi.fn(),
     deleteListStyle: vi.fn(),
     applyStyle: vi.fn(),
-    aiPreset: vi.fn(),
     openDialog: vi.fn(),
     openChartDialog: vi.fn(),
     openTableDialog: vi.fn(),
@@ -74,9 +71,7 @@ function makeHost(over: Partial<CommandHost> = {}): CommandHost {
     labelMainDocument: false,
     pagesOf: vi.fn(() => null),
     checkSpelling: vi.fn(),
-    thesaurus: vi.fn(),
     applyHeadingLevel: vi.fn(),
-    translate: vi.fn(),
     pickMergeDataSource: vi.fn(),
     toggleMergePreview: vi.fn(),
     hasMergeSource: false,
@@ -155,10 +150,6 @@ function makeHost(over: Partial<CommandHost> = {}): CommandHost {
       toggleSplit: vi.fn(),
       toggleRibbon: vi.fn(),
       toggleFocus: vi.fn(),
-      newWindow: vi.fn(),
-      arrangeAll: vi.fn(),
-      mergeWindows: vi.fn(),
-      switchWindow: vi.fn(),
       closePane: vi.fn(),
     },
     design: {
@@ -219,7 +210,6 @@ function makeHost(over: Partial<CommandHost> = {}): CommandHost {
     insertBlankPage: vi.fn(),
     newComment: vi.fn(),
     wordCount: vi.fn(),
-    aiProofread: vi.fn(),
     toggleTableGridlines: vi.fn(),
     tableSectionWidthPx: 600,
     notInTable: vi.fn(),
@@ -234,7 +224,6 @@ const ROUTES: [ActionCommandId, string | undefined, keyof CommandHost, unknown[]
   ['open-path', '/tmp/a.docx', 'openRecent', ['/tmp/a.docx']],
   ['save', undefined, 'save', [false]],
   ['save-as', undefined, 'save', [true]],
-  ['name-with-ai', undefined, 'nameWithAi', []],
   ['zoom-in', undefined, 'stepZoom', [1]],
   ['zoom-out', undefined, 'stepZoom', [-1]],
   ['zoom-100', undefined, 'setZoom', [100]],
@@ -242,14 +231,12 @@ const ROUTES: [ActionCommandId, string | undefined, keyof CommandHost, unknown[]
   ['zoom-page-width', undefined, 'zoomFit', ['width']],
   ['zoom-whole-page', undefined, 'zoomFit', ['page']],
   ['zoom-multi-page', undefined, 'zoomFit', ['multi']],
-  ['toggle-ai', undefined, 'toggleAi', []],
   ['toggle-dark', undefined, 'toggleDark', []],
   ['show-marks', undefined, 'toggleMarks', []],
   ['list-dialog', 'number', 'openListDialog', ['number', undefined]],
   ['list-dialog', 'bullet#2', 'openListDialog', ['bullet', 2]],
   ['list-dialog', 'style', 'openListDialog', ['style', undefined]],
   ['list-dialog', 'styleModify#1ai', 'openListDialog', ['styleModify', undefined, '1ai']],
-  ['ai-preset', 'Summarize this', 'aiPreset', ['Summarize this']],
   ['styles-pane', undefined, 'toggleStylesPane', []],
   ['font-dialog', undefined, 'openDialog', ['font']],
   ['paragraph-dialog', undefined, 'openDialog', ['paragraph']],
@@ -266,7 +253,6 @@ const ROUTES: [ActionCommandId, string | undefined, keyof CommandHost, unknown[]
   ['export-images', undefined, 'exportImages', []],
   ['print', undefined, 'printDoc', []],
   ['word-count', undefined, 'wordCount', []],
-  ['ai-proofread', undefined, 'aiProofread', []],
   ['table-gridlines', undefined, 'toggleTableGridlines', []],
 ]
 
@@ -302,7 +288,6 @@ const NEEDS_DOC: ActionCommandId[] = [
   'goto',
   'print',
   'word-count',
-  'ai-proofread',
 ]
 
 describe('menu command handlers', () => {
@@ -411,25 +396,6 @@ describe('menu command handlers', () => {
     expect(grammarState(editor.state)!.ignored.has('k2')).toBe(false)
     story.destroy()
     element.remove()
-    editor.destroy()
-  })
-
-  it('a synonym pick replaces the selected word and keeps its formatting', () => {
-    const editor = makeEditor()
-    editor.chain().setTextSelection({ from: 1, to: 6 }).setMark('bold').run()
-    runMenuCommand(makeHost({ editor }), 'synonym-replace', 'simple')
-    expect(editor.getText()).toBe('simple paragraph')
-    expect(editor.state.doc.nodeAt(1)?.marks.map((m) => m.type.name)).toContain('bold')
-    expect(editor.state.doc.nodeAt(8)?.marks.map((m) => m.type.name)).not.toContain('bold')
-    // a bare caret stands for the word it is in
-    editor.commands.setTextSelection(3)
-    runMenuCommand(makeHost({ editor }), 'synonym-replace', 'plain')
-    expect(editor.getText()).toBe('plain paragraph')
-    expect(editor.state.doc.nodeAt(1)?.marks.map((m) => m.type.name)).toContain('bold')
-    // Repeat puts the same word on the next selection
-    editor.commands.setTextSelection({ from: 7, to: 16 })
-    runMenuCommand(makeHost({ editor }), 'repeat')
-    expect(editor.getText()).toBe('plain plain')
     editor.destroy()
   })
 
@@ -1086,14 +1052,6 @@ describe('menu command handlers', () => {
   it('the Tools, Mailings and References placeholders that now run reach the app', () => {
     const editor = makeEditor()
     const host = makeHost({ editor })
-    runMenuCommand(host, 'tools-thesaurus')
-    expect(host.thesaurus).toHaveBeenCalledTimes(1)
-    runMenuCommand(host, 'tools-translate-selection')
-    expect(host.translate).toHaveBeenLastCalledWith('selection')
-    runMenuCommand(host, 'tools-translate-document')
-    expect(host.translate).toHaveBeenLastCalledWith('document')
-    runMenuCommand(host, 'tools-translation-language')
-    expect(host.openDialog).toHaveBeenLastCalledWith('translationLanguage')
     runMenuCommand(host, 'mailings-select-recipients')
     expect(host.pickMergeDataSource).toHaveBeenCalledTimes(1)
     // Preview Results asks for a list when there is none, and toggles once there is one
@@ -1118,16 +1076,10 @@ describe('menu command handlers', () => {
     // none of them runs without a document, except Customize Keyboard
     const closed = makeHost({ editor, hasDoc: false })
     for (const id of [
-      'tools-thesaurus',
-      'tools-translate-selection',
-      'tools-translate-document',
-      'tools-translation-language',
       'mailings-select-recipients',
       'mailings-finish-merge',
     ] as const)
       runMenuCommand(closed, id)
-    expect(closed.thesaurus).not.toHaveBeenCalled()
-    expect(closed.translate).not.toHaveBeenCalled()
     expect(closed.pickMergeDataSource).not.toHaveBeenCalled()
     expect(closed.openMailMerge).not.toHaveBeenCalled()
     expect(closed.openDialog).not.toHaveBeenCalled()
@@ -1944,32 +1896,6 @@ describe('menu command handlers', () => {
     host.view.mode = 'draft'
     runMenuCommand(host, 'view-mode', 'draft')
     expect(host.view.setMode).toHaveBeenLastCalledWith('print')
-  })
-
-  it('Arrange All asks the host to tile the windows, once a document is open', () => {
-    const closed = makeHost({ hasDoc: false })
-    runMenuCommand(closed, 'view-arrange-all')
-    expect(closed.view.arrangeAll).not.toHaveBeenCalled()
-    const host = makeHost()
-    runMenuCommand(host, 'view-arrange-all')
-    expect(host.view.arrangeAll).toHaveBeenCalledTimes(1)
-  })
-
-  it('Merge All Windows asks the host to bring the windows back, once a document is open', () => {
-    const closed = makeHost({ hasDoc: false })
-    runMenuCommand(closed, 'view-merge-windows')
-    expect(closed.view.mergeWindows).not.toHaveBeenCalled()
-    const host = makeHost()
-    runMenuCommand(host, 'view-merge-windows')
-    expect(host.view.mergeWindows).toHaveBeenCalledTimes(1)
-  })
-
-  it('a new window needs no document; the other view commands do', () => {
-    const host = makeHost({ hasDoc: false })
-    runMenuCommand(host, 'toggle-ruler')
-    runMenuCommand(host, 'new-window')
-    expect(host.view.toggleRuler).not.toHaveBeenCalled()
-    expect(host.view.newWindow).toHaveBeenCalledTimes(1)
   })
 
   it('a header and footer action and an ink tool arrive decoded', () => {

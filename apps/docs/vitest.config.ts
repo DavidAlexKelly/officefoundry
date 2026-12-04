@@ -17,44 +17,9 @@ export default defineConfig({
         '../../packages/font-metrics/word-faces.json',
       ),
       '@genoffice/font-metrics': local('../../packages/font-metrics/src/index.ts'),
-      // subpath before the bare name: string aliases are prefix replacements
-      '@genoffice/electron-utils/headless-export': local(
-        '../../packages/electron-utils/src/headless-export.ts',
-      ),
-      '@genoffice/electron-utils/atomic-write': local(
-        '../../packages/electron-utils/src/atomic-write.ts',
-      ),
-      '@genoffice/electron-utils/safe-external-url': local(
-        '../../packages/electron-utils/src/safe-external-url.ts',
-      ),
-      '@genoffice/electron-utils/program-files': local(
-        '../../packages/electron-utils/src/program-files.ts',
-      ),
-      '@genoffice/electron-utils/print-cups': local(
-        '../../packages/electron-utils/src/print-cups.ts',
-      ),
-      '@genoffice/electron-utils/print-job': local(
-        '../../packages/electron-utils/src/print-job.ts',
-      ),
-      '@genoffice/electron-utils/generated-images': local(
-        '../../packages/electron-utils/src/generated-images.ts',
-      ),
-      '@genoffice/electron-utils/remote-image': local(
-        '../../packages/electron-utils/src/remote-image.ts',
-      ),
-      '@genoffice/electron-utils/safe-remote-url': local(
-        '../../packages/electron-utils/src/safe-remote-url.ts',
-      ),
-      '@genoffice/electron-utils': local('../../packages/electron-utils/src/index.ts'),
-      '@genoffice/ai-provider/codex-app-server': local(
-        '../../packages/ai-provider/src/codex-app-server.ts',
-      ),
-      '@genoffice/ai-provider/trace': local('../../packages/ai-provider/src/trace.ts'),
-      '@genoffice/ai-provider/custom-models': local(
-        '../../packages/ai-provider/src/custom-models.ts',
-      ),
-      '@genoffice/ai-provider/browser': local('../../packages/ai-provider/src/browser.ts'),
-      '@genoffice/ai-provider': local('../../packages/ai-provider/src/index.ts'),
+      '@genoffice/redact/redact-core': local('../../packages/redact/src/redact-core.ts'),
+      '@genoffice/redact/redact-range': local('../../packages/redact/src/redact-range.ts'),
+      '@genoffice/host': local('../../packages/host/src/index.ts'),
       '@genoffice/i18n': local('../../packages/i18n/src/index.ts'),
       '@genoffice/ui/measurement': local('../../packages/ui/src/measurement.ts'),
       '@genoffice/ui': local('../../packages/ui/src/index.ts'),

@@ -1,4 +1,6 @@
-import { inflateRawSync } from 'node:zlib'
+import { inflateSync } from 'fflate'
+
+const utf8 = new TextDecoder()
 
 /**
  * PowerPoint 2007+ saves a shape's DrawingML as a metroBlob (OPT 0x03a9), an
@@ -27,7 +29,7 @@ function zipEntry(bytes: Uint8Array, name: string): Uint8Array | null {
     const extraLength = v.getUint16(at + 30, true)
     const commentLength = v.getUint16(at + 32, true)
     const local = v.getUint32(at + 42, true)
-    const entryName = Buffer.from(bytes.subarray(at + 46, at + 46 + nameLength)).toString('utf8')
+    const entryName = utf8.decode(bytes.subarray(at + 46, at + 46 + nameLength))
     if (entryName === name) {
       if (local + 30 > bytes.length) return null
       const dataAt = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true)
@@ -35,7 +37,7 @@ function zipEntry(bytes: Uint8Array, name: string): Uint8Array | null {
       if (method === 0) return data
       if (method !== 8) return null
       try {
-        return new Uint8Array(inflateRawSync(data))
+        return inflateSync(data)
       } catch {
         return null
       }
@@ -51,7 +53,7 @@ export function metroParagraphIndents(
 ): Array<{ marL?: number; indent?: number }> | null {
   const xml = zipEntry(blob, 'drs/shapexml.xml')
   if (!xml) return null
-  const text = Buffer.from(xml).toString('utf8')
+  const text = utf8.decode(xml)
   const body = /<p:txBody>([\s\S]*?)<\/p:txBody>/.exec(text)?.[1]
   if (!body) return null
   const out: Array<{ marL?: number; indent?: number }> = []
@@ -71,7 +73,7 @@ export function metroParagraphIndents(
 export function metroLineHidden(blob: Uint8Array): true | undefined {
   const xml = zipEntry(blob, 'drs/shapexml.xml')
   if (!xml) return undefined
-  const spPr = /<p:spPr\b[^>]*>([\s\S]*?)<\/p:spPr>/.exec(Buffer.from(xml).toString('utf8'))?.[1]
+  const spPr = /<p:spPr\b[^>]*>([\s\S]*?)<\/p:spPr>/.exec(utf8.decode(xml))?.[1]
   const ln = spPr && /<a:ln\b[^>]*>([\s\S]*?)<\/a:ln>/.exec(spPr)?.[1]
   return ln && /^\s*<a:noFill\b/.test(ln) ? true : undefined
 }

@@ -97,18 +97,6 @@ export function PrintDialog({
     return () => window.clearInterval(timer)
   }, [editor])
 
-  useEffect(() => {
-    let alive = true
-    window.desktop
-      .listPrinters()
-      .then((list) => {
-        if (alive) setPrinters(list)
-      })
-      .catch(() => undefined)
-    return () => {
-      alive = false
-    }
-  }, [])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

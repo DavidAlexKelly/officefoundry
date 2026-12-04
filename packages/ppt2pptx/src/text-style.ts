@@ -352,11 +352,7 @@ export function parseFontCollection(stream: Uint8Array, collection: PptRecord): 
   )) {
     if (record.type !== PPT_TYPES.fontEntityAtom) continue
     const payload = payloadOf(stream, record)
-    const raw = Buffer.from(
-      payload.buffer,
-      payload.byteOffset,
-      Math.min(64, payload.length),
-    ).toString('utf16le')
+    const raw = new TextDecoder('utf-16le').decode(payload.subarray(0, Math.min(64, payload.length)))
     names.push(raw.split('\0')[0] ?? '')
   }
   return names

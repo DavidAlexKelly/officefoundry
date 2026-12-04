@@ -38,7 +38,8 @@ import {
   type XmlSeqField,
 } from '@genoffice/docx-engine'
 import { blocksToPmDoc } from './convert'
-import { listItemRefsOf, type ListNumberingStorage } from './extensions'
+import type { ListNumberingStorage } from './extensions'
+import { listItemRefsOf } from './list-item-refs'
 import { PAGE_FIELD_INSTR, collectFields, isFieldLocked, type FieldRange } from './field-codes'
 import {
   TEXT_FORMAT_SWITCHES,
