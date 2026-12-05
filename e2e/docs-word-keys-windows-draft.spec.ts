@@ -466,29 +466,15 @@ test('Show Level hides a heading deeper than the level where the document skips 
   }
 })
 
-test('the Window menu is Word’s, Split and the window chords work, and a second window is reached from the keyboard', async () => {
+test('the Window menu holds Split, a tick that Control+Shift+C takes off', async () => {
   test.setTimeout(180_000)
   const userDataDir = userData()
   const { dir, docPath } = await newDoc(para('Window one') + para('Last paragraph'))
   const { launched, page } = await open(docPath, userDataDir)
   const { app } = launched
   try {
-    // between the system's own items: New Window, Arrange All, Merge All Windows, Split
-    const ours = (await menuItems(app, 'Window')).map((item) =>
-      item.type === 'separator' ? '---' : item.label,
-    )
-    const from = ours.indexOf('New Window')
-    expect(ours.slice(from - 1, from + 5)).toEqual([
-      '---',
-      'New Window',
-      'Arrange All',
-      'Merge All Windows',
-      'Split',
-      '---',
-    ])
-    expect((await menuItems(app, 'File')).map((item) => item.label)).not.toContain('New Window')
-    expect((await menuItem(app, 'Window', 'Arrange All'))?.enabled).toBe(true)
-    expect((await menuItem(app, 'Window', 'Merge All Windows'))?.enabled).toBe(false)
+    // the browser build's Window menu holds Split alone: the tab is the window
+    expect((await menuItems(app, 'Window')).map((item) => item.label)).toEqual(['Split'])
 
     // Split is a tick; Control+Shift+C takes the split off, as Word's Close Pane does
     const pane = page.locator('.split-pane')
@@ -502,31 +488,6 @@ test('the Window menu is Word’s, Split and the window chords work, and a secon
     await expect(pane).toHaveCount(0)
     await expect.poll(async () => (await menuItem(app, 'Window', 'Split'))?.checked).toBe(false)
 
-    // New Window opens the document again; the window chords go round the two
-    const focused = () =>
-      page.evaluate(async () => {
-        const tabs = await (
-          window as never as {
-            desktop: { listDocsTabs(): Promise<{ id: string; focused: boolean }[]> }
-          }
-        ).desktop.listDocsTabs()
-        return { count: tabs.length, at: tabs.findIndex((tab) => tab.focused) }
-      })
-    await clickMenu(app, 'Window', 'New Window')
-    await expect.poll(async () => (await focused()).count, { timeout: 30_000 }).toBe(2)
-    await expect.poll(async () => (await focused()).at).toBe(1)
-    if (IS_MAC) {
-      const second = app
-        .windows()
-        .filter((candidate) => candidate.url().includes('/docs/'))
-        .at(-1)!
-      await second.locator('.doc-page').first().click()
-      await second.keyboard.press('Meta+F6')
-      await expect.poll(async () => (await focused()).at).toBe(0)
-      await page.locator('.doc-page p', { hasText: 'Window one' }).first().click()
-      await page.keyboard.press('Shift+Meta+F6')
-      await expect.poll(async () => (await focused()).at).toBe(1)
-    }
   } finally {
     await close(launched, dir, userDataDir)
   }

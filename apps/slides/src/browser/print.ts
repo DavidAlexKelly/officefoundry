@@ -3,7 +3,10 @@
  * a hidden frame in this page. Slide printing and PDF export both land here:
  * the browser's dialog offers "Save as PDF", which is how the page makes a PDF.
  */
+import { printHtmlForTests } from '@genoffice/host/e2e'
+
 export async function printHtmlInPage(html: string): Promise<void> {
+  if (await printHtmlForTests(html)) return
   const frame = document.createElement('iframe')
   frame.setAttribute('aria-hidden', 'true')
   // the printed document is built from file content: no scripts or forms run

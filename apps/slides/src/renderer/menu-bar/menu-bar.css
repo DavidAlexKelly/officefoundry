@@ -107,3 +107,18 @@
     display: none;
   }
 }
+
+/*
+ * The desktop's menu bar was the window's own, outside the page. Here it is
+ * the top 27px of the page (26px and its border): the editor's full-window
+ * views start below it, and a running show covers it.
+ */
+.slides-frame .master-view,
+.slides-frame .reorder-view {
+  top: 27px;
+}
+
+.slides-frame .slideshow,
+.slides-frame .presenter {
+  z-index: 1001;
+}

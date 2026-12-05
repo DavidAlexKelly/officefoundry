@@ -24,6 +24,7 @@ interface E2eSeam {
   send?: (channel: string, ...args: unknown[]) => void
   downloaded?: (name: string) => Promise<unknown>
   printPdf?: (name: string) => Promise<string | null>
+  printHtml?: (html: string) => Promise<unknown>
 }
 
 function seam(): E2eSeam | null {
@@ -69,4 +70,16 @@ export async function printPdfForTests(name: string): Promise<string | null | un
   const printPdf = seam()?.printPdf
   if (typeof printPdf !== 'function') return undefined
   return printPdf(name)
+}
+
+/**
+ * Under the suite: a document the page would print, handed to the suite in
+ * place of the browser's print dialog (which a test cannot answer), as the
+ * desktop build's hidden print window was. True when the suite took it.
+ */
+export async function printHtmlForTests(html: string): Promise<boolean> {
+  const take = seam()?.printHtml
+  if (typeof take !== 'function') return false
+  await take(html)
+  return true
 }

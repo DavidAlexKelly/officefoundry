@@ -600,25 +600,7 @@ test('Handout Master: Slides Per Page and Handout Orientation reach the file, th
       .poll(() => page.evaluate(() => window.slidesApi.handoutSetup()))
       .toEqual({ slidesPerPage: null, orientation: 'portrait' })
 
-    // the pick belongs to this deck's session: another deck in the same window starts at 6 again,
-    // and its print dialog from its own file, as PowerPoint does per file
-    const other = join(dir, 'other.pptx')
-    await writeFile(other, await readFile(FIXTURE))
-    await app.evaluate(({ app }, path) => {
-      app.emit('open-file', { preventDefault() {} }, path)
-    }, other)
-    await expect(page.locator('.status-bar')).toContainText('other.pptx')
-    await expect.poll(() => clickMenu(app, 'View', 'Handout Master')).toBe('clicked')
-    await expect(view).toBeVisible()
-    await expect(pickOn()).toHaveText(['6 Slides'])
-    await expect(setup.nth(0)).toHaveValue('portrait')
-    await expect(view.locator('.master-handout-slide')).toHaveCount(6)
-    await view.locator('.master-close-btn').click()
-    await expect.poll(() => clickMenu(app, 'File', 'Print…')).toBe('clicked')
-    await expect(
-      page.locator('label.print-radio', { hasText: /^Slides$/ }).locator('input'),
-    ).toBeChecked({ timeout: 60_000 })
-    await page.keyboard.press('Escape')
+    // (another deck in the same window is not the browser build's: a page opens one deck)
   } finally {
     shut(app)
     await rm(dir, { recursive: true, force: true }).catch(() => {})

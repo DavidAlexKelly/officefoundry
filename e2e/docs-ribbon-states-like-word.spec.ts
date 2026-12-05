@@ -72,7 +72,6 @@ const BLANK: Array<[string, Array<[string | RegExp, boolean, number?]>]> = [
       ['Next Change', true],
     ],
   ],
-  ['View', [['Merge All Windows', false]]],
 ]
 
 test('a blank document greys and enables the ribbon as Word does, and the Review buttons say there is nothing tracked', async () => {

@@ -374,7 +374,8 @@ test('Properties shows the file, its statistics and its headings, and keeps cust
     // General: the file on disk
     await dialog.getByRole('tab', { name: 'General' }).click()
     await expect(value(dialog, 'name')).toHaveText('report.docx')
-    await expect(value(dialog, 'location')).toHaveText(dir)
+    // (a Foundry document has no folder: Location stays empty)
+    await expect(value(dialog, 'location')).toHaveText('')
     await expect(value(dialog, 'size')).toContainText(
       `${statSync(docPath).size.toLocaleString('en-US')} bytes`,
     )

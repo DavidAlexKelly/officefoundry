@@ -206,16 +206,16 @@ test('one OK in the Document dialog is one undo step', async () => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-page-setup-undo-')))
   const docPath = join(dir, 'document.docx')
   writeFileSync(docPath, await docxWith(['apple', 'banana'].map(para).join('') + SECT_PR))
-  const { launched, app, page, paragraph } = await openDoc(docPath)
+  let { launched, app, page, paragraph } = await openDoc(docPath)
   try {
     const start = await pageBox(page)
-    const dialog = page.locator('.doc-dialog:not(.borders-shading-dialog)')
-    const left = dialog.getByLabel('Left', { exact: true })
-    const pages = dialog.locator('select', { has: page.locator('option[value="mirror"]') })
-    const check = (label: string) =>
+    let dialog = page.locator('.doc-dialog:not(.borders-shading-dialog)')
+    let left = dialog.getByLabel('Left', { exact: true })
+    let pages = dialog.locator('select', { has: page.locator('option[value="mirror"]') })
+    let check = (label: string) =>
       dialog.locator('label.tco-check', { hasText: label }).locator('input')
-    const firstPage = check('Different First Page')
-    const oddEven = check('Different Odd')
+    let firstPage = check('Different First Page')
+    let oddEven = check('Different Odd')
 
     await caretIn(paragraph('apple'))
     await page.keyboard.type(' pie')
@@ -226,7 +226,7 @@ test('one OK in the Document dialog is one undo step', async () => {
     }
     await left.fill('144pt')
     await left.blur()
-    const gutter = dialog.getByLabel('Gutter', { exact: true })
+    let gutter = dialog.getByLabel('Gutter', { exact: true })
     await gutter.fill('36pt')
     await gutter.blur()
     await pages.selectOption('mirror')
@@ -302,15 +302,17 @@ test('one OK in the Document dialog is one undo step', async () => {
     )
 
     // and the file opens again as it was before the dialog
-    await clickMenu(app, ['File', 'New Document'])
-    await expect(paragraph('apple pie')).toHaveCount(0, { timeout: 30_000 })
-    await page.evaluate(
-      (path) =>
-        (window as never as { __aidocs: { openPath(path: string): unknown } }).__aidocs.openPath(
-          path,
-        ),
-      docPath,
-    )
+    // (the browser build opens one document per page: a fresh launch opens it again)
+    await closeAndSaveVideo(launched, VIDEO_DIR)
+    ;({ launched, app, page, paragraph } = await openDoc(docPath))
+    dialog = page.locator('.doc-dialog:not(.borders-shading-dialog)')
+    left = dialog.getByLabel('Left', { exact: true })
+    gutter = dialog.getByLabel('Gutter', { exact: true })
+    pages = dialog.locator('select', { has: page.locator('option[value="mirror"]') })
+    check = (label: string) =>
+      dialog.locator('label.tco-check', { hasText: label }).locator('input')
+    firstPage = check('Different First Page')
+    oddEven = check('Different Odd')
     await expect(paragraph('apple pie')).toBeVisible({ timeout: 30_000 })
     await expect.poll(() => pageBox(page)).toEqual(start)
     await caretIn(paragraph('apple pie'))

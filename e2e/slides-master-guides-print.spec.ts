@@ -416,14 +416,35 @@ test('Header/Footer… from Print: after OK and after Cancel the preview shows p
   const { app, page } = deck
   try {
     await size(app, 1100, 800)
-    // the job is taken in the main process instead of going to a printer
-    await app.evaluate(({ ipcMain }) => {
+    // the job is taken instead of going to a printer: each print document, by its
+    // layout and the slides it holds
+    await app.evaluate(({ app }) => {
       const taken: string[] = []
       ;(globalThis as { printed?: string[] }).printed = taken
-      ipcMain.removeHandler('slides:print')
-      ipcMain.handle('slides:print', (_e, op: { layout?: string; pngsBase64: string[] }) => {
-        taken.push(`${op.layout}:${op.pngsBase64.length}`)
-        return { ok: true }
+      app.on('browser-window-created', (_e, win) => {
+        win.webContents.print = ((_options: unknown, done?: (ok: boolean, why: string) => void) => {
+          void win.webContents
+            .executeJavaScript('document.documentElement.outerHTML')
+            .then((html: string) => {
+              const count = (pattern: RegExp) => html.match(pattern)?.length ?? 0
+              const layout = /class="page handout h3"/.test(html)
+                ? 'handout3'
+                : /class="page notes"/.test(html)
+                  ? 'notes'
+                  : /class="page outline"/.test(html)
+                    ? 'outline'
+                    : 'full'
+              const slides = {
+                full: count(/class="page full"/g),
+                handout3: count(/class="cell"/g),
+                notes: count(/class="page notes"/g),
+                // an outline prints the slides' text, not their pictures
+                outline: -1,
+              }[layout]
+              taken.push(`${layout}:${slides}`)
+              done?.(true, '')
+            })
+        }) as typeof win.webContents.print
       })
     })
     const errors: string[] = []
@@ -485,7 +506,7 @@ test('Header/Footer… from Print: after OK and after Cancel the preview shows p
       await expect(dialog).toHaveCount(0, { timeout: 30_000 })
     }
     expect(await app.evaluate(() => (globalThis as { printed?: string[] }).printed)).toEqual(
-      Object.keys(pageOf).map((layout) => `${layout}:${slides}`),
+      Object.keys(pageOf).map((layout) => `${layout}:${layout === 'outline' ? -1 : slides}`),
     )
     expect(errors).toEqual([])
   } finally {

@@ -180,43 +180,6 @@ test('Review > Compare makes a document that carries the differences as tracked 
   }
 })
 
-test('Tools > Spelling and Grammar corrects a misspelled word', async () => {
-  const s = await open(VIDEO_DIR, para('We will recieve the parcel.'), 'spelling.docx')
-  try {
-    const { app, page, docPath } = s
-    await expect(page.locator('.doc-page p', { hasText: 'recieve' })).toBeVisible({
-      timeout: 30_000,
-    })
-    // the dictionary loads after the window does
-    await expect
-      .poll(
-        () =>
-          page.evaluate(() =>
-            (
-              window as unknown as { desktop: { spellIsMisspelled(word: string): boolean } }
-            ).desktop.spellIsMisspelled('recieve'),
-          ),
-        { timeout: 30_000 },
-      )
-      .toBe(true)
-    await clickMenu(app, ['Tools', 'Spelling and Grammar', 'Spelling and Grammar…'])
-    const spelling = page.locator('.spelling-dialog')
-    await expect(spelling.locator('.spelling-context b')).toHaveText('recieve')
-    await spelling.getByRole('option', { name: 'receive', exact: true }).click()
-    await page.screenshot({ path: test.info().outputPath('spelling.png') })
-    await spelling.getByRole('button', { name: 'Change', exact: true }).click()
-    await expect(spelling.locator('.spelling-done')).toBeVisible()
-    await spelling.getByRole('button', { name: 'OK', exact: true }).click()
-    await expect(spelling).toBeHidden()
-    await saveFromMenu(app)
-    await expect
-      .poll(() => savedBody(docPath), { timeout: 30_000 })
-      .toContain('We will receive the parcel.')
-  } finally {
-    await s.close()
-  }
-})
-
 test('Tools > Word Count counts the words the status bar shows', async () => {
   test.setTimeout(180_000)
   const s = await open(

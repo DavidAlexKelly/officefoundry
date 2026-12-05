@@ -83,6 +83,8 @@ export class FakeApp {
   private readonly paths: Record<string, string>
   private readonly origin: string
   private readonly emitter = new EventEmitter()
+  /** what the page printed (Slides' print documents), in order */
+  readonly printedHtml: string[] = []
   private closed = false
   private readonly proc: FakeProcess
   /** Electron's `dialog`: the specs replace its functions */
@@ -257,6 +259,29 @@ export class FakeApp {
       }
       w.GENOFFICE_E2E ??= {}
       w.GENOFFICE_E2E.printPdf = (name: string) => w.__e2ePrintPdf(name)
+    })
+    // a document the page prints (Slides): as the desktop's hidden print window,
+    // announced with browser-window-created so a spec can take its print()
+    await this.ctx.exposeBinding('__e2ePrintHtml', async (_source, html: string) => {
+      this.printedHtml.push(html)
+      const win = {
+        webContents: {
+          executeJavaScript: async (code: string) =>
+            /document\.documentElement\.outerHTML/.test(code) ? html : undefined,
+          print: (_options?: unknown, done?: (ok: boolean, why: string) => void) =>
+            done?.(true, ''),
+        },
+      }
+      this.emitter.emit('browser-window-created', {}, win)
+      await new Promise<void>((resolve) => win.webContents.print({}, () => resolve()))
+    })
+    await this.ctx.addInitScript(() => {
+      const w = window as unknown as {
+        GENOFFICE_E2E?: Record<string, unknown>
+        __e2ePrintHtml: (html: string) => Promise<void>
+      }
+      w.GENOFFICE_E2E ??= {}
+      w.GENOFFICE_E2E.printHtml = (html: string) => w.__e2ePrintHtml(html)
     })
     // an export resolves in the page once its download is stored
     await this.ctx.exposeBinding('__e2eDownloaded', async (_source, name: string) => {
