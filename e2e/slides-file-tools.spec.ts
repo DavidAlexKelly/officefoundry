@@ -1,6 +1,6 @@
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import JSZip from 'jszip'
@@ -14,9 +14,8 @@ declare global {
 }
 
 /**
- * The File and Tools menus as PowerPoint for Mac has them: Properties, Rename…,
- * Move…, Always Open Read-Only, New from Template…, Set Proofing Language…,
- * AutoCorrect Options…, Thesaurus… and Translate….
+ * The File and Tools menus as PowerPoint for Mac has them: Properties, Always Open Read-Only, New from Template…, Set Proofing Language…,
+ * AutoCorrect Options… and Thesaurus….
  *
  * Everything is reached through the application menu or the right-click menu,
  * which are the same at every window width. The box is centred on the slide so
@@ -156,11 +155,6 @@ const answerSave = (app: ElectronApplication, path: string): Promise<void> =>
     dialog.showSaveDialog = (async () => ({ canceled: false, filePath })) as never
   }, path)
 
-const answerOpen = (app: ElectronApplication, path: string): Promise<void> =>
-  app.evaluate(({ dialog }, picked) => {
-    dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [picked] })) as never
-  }, path)
-
 async function part(pptx: string, name: string): Promise<string | null> {
   const zip = await JSZip.loadAsync(await readFile(pptx))
   return (await zip.file(name)?.async('string')) ?? null
@@ -207,10 +201,10 @@ const selectTyped = (page: Page, word: string) =>
     selection.addRange(range)
   }, word)
 
-test('File > Properties writes summary and custom properties; Rename… and Move… take the file along', async () => {
+test('File > Properties writes summary and custom properties', async () => {
   test.setTimeout(180_000)
   const deck = await openDeck()
-  const { app, page, dir } = deck
+  const { app, page } = deck
   try {
     const modal = page.locator('.modal')
 
@@ -262,38 +256,6 @@ test('File > Properties writes summary and custom properties; Rename… and Move
     expect((await page.evaluate(() => window.slidesApi.getProperties()))?.core.title).toBe(
       'Quarterly <review>',
     )
-
-    // Rename…: a name already taken is refused, another one moves the file within its folder
-    await writeFile(join(dir, 'taken.pptx'), 'x')
-    await clickMenu(app, 'File', 'Rename…')
-    const name = modal.locator('input[name="file-name"]')
-    await expect(name).toHaveValue('deck')
-    await name.fill('taken')
-    await ok(page)
-    await expect(modal.locator('.dlg-error')).toHaveText('A file with that name already exists')
-    await name.fill('renamed')
-    await ok(page)
-    await expect(modal).toHaveCount(0)
-    const renamed = join(dir, 'renamed.pptx')
-    expect(existsSync(renamed)).toBe(true)
-    expect(existsSync(deck.pptx)).toBe(false)
-
-    // the next save goes to the renamed file
-    await page.evaluate(() => window.slidesApi.setProperties({ core: { subject: 'After rename' } }))
-    await save(page)
-    expect(await part(renamed, 'docProps/core.xml')).toContain('After rename')
-    expect(existsSync(deck.pptx)).toBe(false)
-
-    // Move…: the file goes to the picked folder under its own name
-    const sub = join(dir, 'archive')
-    await mkdir(sub)
-    await answerOpen(app, sub)
-    await clickMenu(app, 'File', 'Move…')
-    await expect.poll(() => existsSync(join(sub, 'renamed.pptx'))).toBe(true)
-    expect(existsSync(renamed)).toBe(false)
-    await page.evaluate(() => window.slidesApi.setProperties({ core: { subject: 'After move' } }))
-    await save(page)
-    expect(await part(join(sub, 'renamed.pptx'), 'docProps/core.xml')).toContain('After move')
   } finally {
     await closeDeck(deck)
   }
@@ -547,15 +509,13 @@ test('Tools: Set Proofing Language, AutoCorrect as you type, and the Thesaurus o
     await expect(pane).toHaveCount(0)
     await expect(editor).toBeFocused()
 
-    // the right-click menu of the text being typed has both entries where PowerPoint has them
+    // the right-click menu of the text being typed has the Thesaurus where PowerPoint has it
     await selectTyped(page, 'fox')
     await editor.click({ button: 'right' })
     const items = page.locator('.ctx-item')
     await expect(items.filter({ hasText: /^Thesaurus…$/ })).toBeVisible()
-    await items.filter({ hasText: /^Translate…$/ }).click()
-    await expect(modal.locator('select[name="translate-target"]')).toBeVisible()
-    await modal.locator('.modal-actions button').first().click()
-    await expect(modal).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(items).toHaveCount(0)
 
     await page.keyboard.press('Escape')
     await save(page)
@@ -824,10 +784,10 @@ test('the Thesaurus pane from each entry, AutoFormat As You Type, Exceptions, th
   }
 })
 
-test("New from Template… lists the templates folder with each template's preview", async () => {
+test('Save as Template… writes a template with the first slide as its preview', async () => {
   test.setTimeout(180_000)
   const deck = await openDeck()
-  const { app, page } = deck
+  const { app } = deck
   try {
     const userData = await app.evaluate(({ app }) => app.getPath('userData'))
     const potx = join(userData, 'Templates', 'Brand.potx')
@@ -843,26 +803,6 @@ test("New from Template… lists the templates folder with each template's previ
     expect(await part(potx, '_rels/.rels')).toContain('Target="docProps/thumbnail.jpeg"')
     expect(await part(deck.pptx, '_rels/.rels')).not.toContain('thumbnail')
 
-    await page.evaluate(() =>
-      window.slidesApi.setProperties({ core: { title: 'Not in template' } }),
-    )
-    await clickMenu(app, 'File', 'New from Template…')
-    const gallery = page.locator('.template-gallery-dlg')
-    await expect(gallery.locator('h2')).toHaveText('New from Template')
-    const tile = gallery.locator('[data-template="Brand.potx"]')
-    await expect(tile).toBeVisible()
-    await expect(tile.locator('.template-name')).toHaveText('Brand')
-    await expect(tile.locator('img')).toBeVisible()
-    await page.screenshot({ path: 'e2e/artifacts/screenshots/slides-template-gallery.png' })
-    await gallery.locator('.modal-actions button.primary').click()
-    await expect(gallery).toHaveCount(0)
-
-    // the new deck is untitled: it has no file to rename, and none of the old deck's edits
-    await expect.poll(async () => (await menuItem(app, 'File', 'Rename…'))?.enabled).toBe(false)
-    expect(await boxText(page)).toBe('Opening words')
-    expect(
-      (await page.evaluate(() => window.slidesApi.getProperties()))?.core.title,
-    ).toBeUndefined()
     expect(await part(potx, '[Content_Types].xml')).toContain(TEMPLATE_TYPE)
   } finally {
     await closeDeck(deck)

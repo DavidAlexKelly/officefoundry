@@ -117,6 +117,24 @@ const clickMenu = (app: ElectronApplication, path: string[]): Promise<string> =>
     return 'clicked'
   }, path)
 
+/**
+ * Clicks a shape until it is selected, then runs Insert > Action Settings…. A second click
+ * on a selected text shape opens its text, and the menu can still show the state from
+ * before the click: Esc leaves the text edit with the shape still selected.
+ */
+async function openActionsOn(
+  app: ElectronApplication,
+  page: Page,
+  point: [number, number],
+): Promise<string> {
+  const editor = page.locator('.slide-text-editor')
+  if (await editor.count()) await page.keyboard.press('Escape')
+  else await page.mouse.click(...point)
+  await page.waitForTimeout(400)
+  if (await editor.count()) return 'editing'
+  return clickMenu(app, ['Insert', 'Action Settings…'])
+}
+
 interface Seen {
   sourceId: string
   type: string
@@ -239,10 +257,7 @@ test('Action Settings are written as PowerPoint writes them and run in the show 
     const hover = (await seen(page, 2))[0]!
     // the canvas is still settling on the slide just picked: click until the box is selected
     await expect
-      .poll(async () => {
-        await page.mouse.click(...(await slidePoint(page, ...centre(hover))))
-        return clickMenu(app, ['Insert', 'Action Settings…'])
-      })
+      .poll(async () => openActionsOn(app, page, await slidePoint(page, ...centre(hover))))
       .toBe('clicked')
     await expect(dialog).toBeVisible()
     await dialog.getByRole('tab', { name: 'Mouse Over' }).click()
@@ -315,8 +330,7 @@ test('Hyperlink to Custom Show is written as PowerPoint writes it, shown again i
     await expect
       .poll(async () => {
         const target = (await seen(page))[index]!
-        await page.mouse.click(...(await slidePoint(page, ...centre(target))))
-        return clickMenu(app, ['Insert', 'Action Settings…'])
+        return openActionsOn(app, page, await slidePoint(page, ...centre(target)))
       })
       .toBe('clicked')
     await expect(dialog).toBeVisible()

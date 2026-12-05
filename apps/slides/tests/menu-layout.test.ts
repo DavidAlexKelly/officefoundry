@@ -59,7 +59,11 @@ describe('slides menu layout', () => {
   it('places only defined commands, and every command that has a menu label', () => {
     const placed = layoutCommands()
     for (const id of placed) expect(Object.hasOwn(COMMANDS, id), id).toBe(true)
-    expect(new Set(placed)).toEqual(new Set(MENU_COMMANDS.map(([id]) => id)))
+    // Move… and Rename… act on a file on disk: a Foundry document has no folder
+    const offMenu = new Set(['file-move', 'file-rename'])
+    expect(new Set(placed)).toEqual(
+      new Set(MENU_COMMANDS.map(([id]) => id).filter((id) => !offMenu.has(id))),
+    )
   })
 
   it('has a label for every command, submenu and relabelled item', () => {
@@ -151,8 +155,6 @@ describe('slides menu layout', () => {
     const from = file.indexOf('save-as-template')
     expect(file.slice(from).filter((n) => n !== 'name-with-ai')).toEqual([
       'save-as-template',
-      'file-move',
-      'file-rename',
       '---',
       'always-read-only',
       '---',

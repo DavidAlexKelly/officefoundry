@@ -1,4 +1,10 @@
 /* the in-page menu bar (the desktop build had a native one); chrome colors come from tokens.css */
+
+/* what the bar takes off the window's height: ribbon drops size themselves with it */
+.slides-frame {
+  --mb-offset: 27px;
+}
+
 .mb-bar {
   display: flex;
   align-items: stretch;

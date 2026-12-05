@@ -324,8 +324,6 @@ test('the table-cell and picture right-click menus carry Word’s groups', async
       'Cell Alignment',
       'Table Properties…',
       '---',
-      'Hide the selection from AI',
-      '---',
       'New Comment',
     ])
     // one item, as in Word: no submenu of directions

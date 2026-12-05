@@ -4381,7 +4381,8 @@ export function registerSlidesIpc(): void {
   const ownElementCopy = () =>
     !!elementClipboard && elementClipboardMarkerMatches(elementClipboard.token)
 
-  ipcMain.handle('slides:clipboard-external', (_e, only?: 'image' | 'text') => {
+  ipcMain.handle('slides:clipboard-external', async (_e, only?: 'image' | 'text') => {
+    await clipboard.syncFromSystem()
     if (!only && ownSlideCopy()) return { kind: 'slide' }
     if (!only && ownElementCopy()) return { kind: 'internal' }
     if (only !== 'text') {
@@ -4396,11 +4397,14 @@ export function registerSlidesIpc(): void {
     return { kind: 'none' }
   })
 
-  ipcMain.handle('slides:clipboard-contents', (): ClipboardContents => ({
-    source: ownSlideCopy() ? 'slide' : ownElementCopy() ? 'elements' : 'external',
-    image: !clipboard.readImage().isEmpty(),
-    text: clipboard.readText().trim().length > 0,
-  }))
+  ipcMain.handle('slides:clipboard-contents', async (): Promise<ClipboardContents> => {
+    await clipboard.syncFromSystem()
+    return {
+      source: ownSlideCopy() ? 'slide' : ownElementCopy() ? 'elements' : 'external',
+      image: !clipboard.readImage().isEmpty(),
+      text: clipboard.readText().trim().length > 0,
+    }
+  })
 
   // Menu-enable probe: is there anything a paste would act on? (no image decode)
   ipcMain.handle('slides:clipboard-probe', () => {
@@ -4432,10 +4436,16 @@ export function registerSlidesIpc(): void {
     return items.length
   })
 
-  ipcMain.handle('slides:copy-elements-image', (e, clipboardToken: string, pngBase64: string) => {
-    if (!canWriteElementClipboardImage(elementClipboard, e.sender.id, clipboardToken)) return false
-    return writeElementClipboardImage(clipboardToken, pngBase64)
-  })
+  ipcMain.handle(
+    'slides:copy-elements-image',
+    async (e, clipboardToken: string, pngBase64: string) => {
+      // a copy made in another app or tab since then takes the clipboard over
+      await clipboard.syncFromSystem()
+      if (!canWriteElementClipboardImage(elementClipboard, e.sender.id, clipboardToken))
+        return false
+      return writeElementClipboardImage(clipboardToken, pngBase64)
+    },
+  )
 
   ipcMain.handle('slides:paste-elements', (e, op: PasteElementsOp) => {
     const session = sessions.get(e.sender.id)

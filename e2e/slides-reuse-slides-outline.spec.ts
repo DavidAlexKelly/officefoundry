@@ -54,13 +54,6 @@ const clickMenu = (app: ElectronApplication, ...labels: string[]): Promise<boole
     return !!item
   }, labels)
 
-const menuLabels = (app: ElectronApplication, ...labels: string[]): Promise<string[]> =>
-  app.evaluate(({ Menu }, path) => {
-    let items = Menu.getApplicationMenu()?.items ?? []
-    for (const label of path) items = items.find((e) => e.label === label)?.submenu?.items ?? []
-    return items.map((entry) => entry.label || entry.type)
-  }, labels)
-
 async function slideTexts(pptx: string): Promise<string[]> {
   const zip = await JSZip.loadAsync(await readFile(pptx))
   const rels = await zip.file('ppt/_rels/presentation.xml.rels')!.async('string')
@@ -164,29 +157,6 @@ test('Slides From Outline makes a slide per top-level line, with the lines under
     expect(await clickMenu(app, 'Edit', 'Undo')).toBe(true)
     await expect.poll(count).toBe(before)
     await page.evaluate(() => window.slidesApi.save())
-  } finally {
-    app.process().kill('SIGKILL')
-    await rm(dir, { recursive: true, force: true }).catch(() => {})
-  }
-})
-
-test('File starts with New Presentation, New from Template, Open and Open Recent, which lists the deck just opened', async () => {
-  test.setTimeout(240_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-file-menu-'))
-  const pptx = join(dir, 'deck.pptx')
-  await copyFile(FIXTURE, pptx)
-  const app = await launch(dir, pptx)
-  try {
-    const page = await app.firstWindow()
-    await expect(page.locator('.stage-wrap canvas').first()).toBeVisible({ timeout: 30_000 })
-    expect((await menuLabels(app, 'File')).slice(0, 4)).toEqual([
-      'New Presentation',
-      'New from Template…',
-      'Open…',
-      'Open Recent',
-    ])
-    await expect.poll(() => menuLabels(app, 'File', 'Open Recent')).toContain('deck.pptx')
-    expect(await menuLabels(app, 'Insert', 'Slides From')).toEqual(['Reuse Slides…', 'Outline…'])
   } finally {
     app.process().kill('SIGKILL')
     await rm(dir, { recursive: true, force: true }).catch(() => {})

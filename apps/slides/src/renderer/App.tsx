@@ -4985,6 +4985,12 @@ export function App() {
                         // Focus leaves the rail so slide-level Delete/cut/copy stop applying
                         if (slideRailHasFocus()) (document.activeElement as HTMLElement).blur()
                       }}
+                      onContextMenu={(e) => {
+                        // the grey margin beside the slide: the slide's own menu, as PowerPoint
+                        if (e.target !== e.currentTarget && e.target !== zoomBoxRef.current) return
+                        e.preventDefault()
+                        if (!readOnly) onCanvasContextMenu(null, e.clientX, e.clientY)
+                      }}
                     >
                       {/* transform: scale() doesn't grow layout, so the scroll range ignores the
                     zoomed size and the left/top overflow becomes unreachable; the zoom-box

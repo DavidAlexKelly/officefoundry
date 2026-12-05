@@ -335,8 +335,9 @@ export function handleGlobalKeydown(
     ctx.setEnteredGroupId(null)
     return
   }
-  // Esc deselects (PowerPoint)
-  if (e.key === 'Escape' && selectedIds.length > 0) {
+  // Esc deselects (PowerPoint). An Esc the text edit took (it commits and leaves the
+  // shape selected) has already re-rendered without the edit by the time it gets here.
+  if (e.key === 'Escape' && selectedIds.length > 0 && !e.defaultPrevented) {
     e.preventDefault()
     ctx.setSelectedIds([])
     return

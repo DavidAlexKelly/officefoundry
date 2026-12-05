@@ -249,6 +249,8 @@ test('Presenter View and a rehearsal play the range Set Up Show names; the prese
     await expect(page.getByText('Slide 1 of 2')).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(page.locator(stage)).toHaveCount(0)
+    // the audience window closes with the show
+    await expect.poll(() => app.windows().length).toBe(1)
 
     expect(await clickMenu(app, 'Slide Show', 'Rehearse Timings')).toBe('clicked')
     await expect(page.locator('.slideshow .ss-counter')).toHaveText('1 / 2', { timeout: 15_000 })

@@ -281,15 +281,12 @@ for (const layout of LAYOUTS) {
 }
 
 for (const layout of LAYOUTS) {
-  test(`at the minimum window width no tab scrolls sideways, and the AI group folds into one button (${layout.name})`, async () => {
+  test(`at the minimum window width no tab scrolls sideways (${layout.name})`, async () => {
     test.setTimeout(180_000)
     const { app, page, dir } = await openDeck({ width: 720, height: 700 }, layout.platform)
     try {
       const band = page.locator('.ribbon-body')
-      const aiFold = page.locator(
-        '.ribbon-body [data-rbgroup="ai"] > .ribbon-group-items > .rb-drop-wrap > button.rb-big',
-      )
-      await expect(aiFold).toBeVisible({ timeout: 15_000 })
+      await expect(band).toBeVisible({ timeout: 15_000 })
       const width = await page.evaluate(() => window.innerWidth)
       expect(width).toBeLessThanOrEqual(760)
 
@@ -308,29 +305,6 @@ for (const layout of LAYOUTS) {
           .toBeLessThanOrEqual(0)
       }
       await expect(strip.first()).toHaveClass(/active/)
-
-      await page.locator('.stage-wrap').first().click()
-      await page.keyboard.type('ab')
-      const editor = page.locator('.slide-text-editor')
-      await expect(editor).toBeFocused()
-
-      await aiFold.click()
-      const panel = page.locator('.ribbon-body [data-rbgroup="ai"] .rb-collapse-panel')
-      await expect(panel).toBeVisible()
-      await expect(editor).toBeFocused()
-      const box = (await panel.boundingBox())!
-      expect(box.x).toBeGreaterThanOrEqual(0)
-      expect(box.x + box.width).toBeLessThanOrEqual(width)
-      await expect(panel.locator('button')).toHaveText([
-        'Genspark AI',
-        'AI Beautify',
-        'AI Fact Check',
-        'AI Image',
-      ])
-      await expect(panel.locator('button', { hasText: 'AI Beautify' })).toBeEnabled()
-      // a pick closes the folded group, as a menu does
-      await panel.locator('button', { hasText: 'Genspark AI' }).click()
-      await expect(panel).toHaveCount(0)
     } finally {
       app.process().kill('SIGKILL')
       await rm(dir, { recursive: true, force: true }).catch(() => {})

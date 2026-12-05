@@ -950,7 +950,7 @@ button {
   height: 10px;
 }
 .rb-arrange-menu {
-  max-height: min(560px, calc(100vh - 140px));
+  max-height: min(560px, calc(100vh - 140px - var(--mb-offset, 0px)));
   overflow-y: auto;
 }
 
@@ -5313,7 +5313,7 @@ body.vib .slide-list {
 .rb-para-drop {
   padding: 12px 14px;
   /* a short window: the panel scrolls instead of running past the bottom edge */
-  max-height: calc(100vh - 140px);
+  max-height: calc(100vh - 140px - var(--mb-offset, 0px));
   overflow-y: auto;
 }
 .rb-para-drop .rb-col {
@@ -5717,7 +5717,7 @@ body.vib .slide-list {
 
 .rb-trans-gallery {
   width: 468px;
-  max-height: min(420px, calc(100vh - 160px));
+  max-height: min(420px, calc(100vh - 160px - var(--mb-offset, 0px)));
   overflow-y: auto;
 }
 .rb-trans-grid {
@@ -6392,7 +6392,7 @@ button.selection-pane-twisty.open {
    default compact scale; the action rows below (more colors / picture /
    texture) are full-bleed menu rows. */
 .gcp-palette.rb-fill-menu {
-  max-height: calc(100vh - 140px);
+  max-height: calc(100vh - 140px - var(--mb-offset, 0px));
   overflow-y: auto;
 }
 
@@ -8502,14 +8502,14 @@ body.show-curtain::after {
 .rb-menu-wide {
   min-width: 180px;
   /* the chart gallery is taller than a small window */
-  max-height: calc(100vh - 160px);
+  max-height: calc(100vh - 160px - var(--mb-offset, 0px));
   overflow-y: auto;
 }
 
 /* twenty layouts under a trigger at the foot of the Paragraph panel: no taller than fits
    above it, the rest scrolls */
 .rb-convert-smartart {
-  max-height: min(calc(100vh - 160px), 600px);
+  max-height: min(calc(100vh - 160px - var(--mb-offset, 0px)), 600px);
 }
 
 .rb-menu-cat {
@@ -10200,7 +10200,7 @@ body.show-curtain::after {
 /* ── Layout picker panel ──────────────────────────────────────────────── */
 .rb-layout-panel {
   width: 320px;
-  max-height: min(460px, calc(100vh - 210px));
+  max-height: min(460px, calc(100vh - 210px - var(--mb-offset, 0px)));
 }
 
 .rb-layout-more {
@@ -11218,7 +11218,7 @@ body.show-curtain::after {
 }
 .rb-pic-color,
 .rb-pic-artistic {
-  max-height: min(520px, calc(100vh - 150px));
+  max-height: min(520px, calc(100vh - 150px - var(--mb-offset, 0px)));
   overflow-y: auto;
 }
 .rb-pic-artistic .rb-pic-grid-5 {
@@ -11252,7 +11252,7 @@ body.show-curtain::after {
   background-size: 8px 8px;
 }
 .rb-pic-border {
-  max-height: min(520px, calc(100vh - 150px));
+  max-height: min(520px, calc(100vh - 150px - var(--mb-offset, 0px)));
   overflow-y: auto;
 }
 .rb-pic-menu-items {
@@ -11344,7 +11344,7 @@ body.show-curtain::after {
   background: var(--hover);
 }
 .rb-pic-effects {
-  max-height: min(420px, calc(100vh - 150px));
+  max-height: min(420px, calc(100vh - 150px - var(--mb-offset, 0px)));
   overflow-y: auto;
 }
 /* the three reflection columns are wider than the room on either side of the

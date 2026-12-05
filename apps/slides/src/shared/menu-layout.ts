@@ -51,8 +51,7 @@ export const MENU_LAYOUT = [
         submenu: 'menuExport',
         items: ['export-pdf', 'export-images', 'export-images-jpg', 'export-video'],
       },
-      'file-move',
-      'file-rename',
+      // (Move… and Rename… acted on a file on disk: a Foundry document has no folder)
       '---',
       'always-read-only',
       '---',

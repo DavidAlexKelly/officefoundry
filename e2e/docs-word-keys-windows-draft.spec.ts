@@ -487,7 +487,6 @@ test('the Window menu holds Split, a tick that Control+Shift+C takes off', async
     } else await clickMenu(app, 'Window', 'Split')
     await expect(pane).toHaveCount(0)
     await expect.poll(async () => (await menuItem(app, 'Window', 'Split'))?.checked).toBe(false)
-
   } finally {
     await close(launched, dir, userDataDir)
   }
