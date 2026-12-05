@@ -162,6 +162,25 @@ output is rendered in a sandboxed frame with scripts off.
   suggestions, languages) and grammar checking, which needed an AI service,
   are not available.
 
+## What the desktop build had and the page does not
+
+A Foundry document is an object, not a file in a folder, and a page cannot
+reach other apps on the computer. So these are left out:
+
+- **File > Move… and Rename…**, **Open Recent**, and a templates folder on
+  disk that Save as Template fills and New from Template lists.
+- **Thesaurus and Translate** in Word, and **Translate** in PowerPoint: they
+  needed the system dictionary or a network service.
+- **Objects drawn by another app**: an embedded Word, Excel or PowerPoint
+  object in a slide shows as an icon, not as its content, and an embedded file
+  cannot be opened in its own app or edited there.
+- **Links to files on disk** (action settings, hyperlinks to another deck or a
+  local file) are kept in the document but cannot be followed from the page.
+- **Pasting from other apps** needs the browser's clipboard permission: the
+  browser asks the first time a paste reads the clipboard. Without it, a paste
+  sees only what the editor itself copied, but Ctrl+V into text works either
+  way.
+
 ## Using another host
 
 `@genoffice/host` exports `setHost(host)`. A custom entry can install any
