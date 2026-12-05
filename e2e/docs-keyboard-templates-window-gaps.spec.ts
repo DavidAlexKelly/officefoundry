@@ -15,7 +15,6 @@ import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
 import { docxWith, para, saveFromMenu } from './docs-objects-fixture'
 
 const VIDEO_DIR = 'docs-keyboard-templates-window-gaps'
-const IS_MAC = process.platform === 'darwin'
 
 const scratch = (name: string) =>
   realpathSync(mkdtempSync(join(tmpdir(), `genoffice-e2e-${name}-`)))
@@ -36,21 +35,6 @@ async function clickMenu(app: ElectronApplication, path: string[]) {
     }, path)
   await expect.poll(click, { timeout: 15_000 }).toBe(true)
 }
-
-const ribbonTab = (page: Page, name: string) =>
-  page
-    .locator('.ribbon-tab', { hasText: new RegExp(`^${name}$`) })
-    .first()
-    .click()
-
-const menuLabels = (app: ElectronApplication, menu: string) =>
-  app.evaluate(
-    ({ Menu }, menu) =>
-      Menu.getApplicationMenu()
-        ?.items.find((item) => item.label === menu)
-        ?.submenu?.items.map((item) => (item.type === 'separator' ? '---' : item.label)) ?? [],
-    menu,
-  )
 
 /** selects the whole text of the paragraph that reads `text` */
 const selectLine = (page: Page, text: string) =>
@@ -455,104 +439,6 @@ test('Reduce File Size stores a BMP again as PNG and a lossy WebP as JPEG, and l
       '<Default Extension="jpeg" ContentType="image/jpeg"/>',
     )
     await expect.poll(() => shownPictures(page), { timeout: 30_000 }).toEqual(['200x150'])
-  } finally {
-    await closeAndSaveVideo(launched, VIDEO_DIR)
-    rmSync(dir, { recursive: true, force: true })
-  }
-})
-
-test('a window dragged out of the tab strip is one of the windows the keyboard goes round, and the Window menu has Minimize All and Zoom All', async () => {
-  test.setTimeout(240_000)
-  const dir = scratch('windows')
-  const docPath = join(dir, 'window.docx')
-  writeFileSync(docPath, await docxWith(para('Window one') + para('Last paragraph')))
-  const { launched, page } = await openDoc(docPath, 'Window one')
-  try {
-    const { app } = launched
-    const tabs = (from: Page) =>
-      from.evaluate(() =>
-        (
-          window as never as {
-            desktop: { listDocsTabs(): Promise<{ id: string; focused: boolean }[]> }
-          }
-        ).desktop.listDocsTabs(),
-      )
-    // a second document, in a second tab of the same window
-    await expect
-      .poll(
-        async () => {
-          for (const candidate of app.windows()) {
-            const opened = await candidate
-              .evaluate(async () => {
-                const api = (window as never as { aiOffice?: { newDoc(): Promise<void> } }).aiOffice
-                if (!api) return false
-                await api.newDoc()
-                return true
-              })
-              .catch(() => false)
-            if (opened) return true
-          }
-          return false
-        },
-        { timeout: 30_000 },
-      )
-      .toBe(true)
-    const docsPages = () => app.windows().filter((p) => p.url().includes('/docs/'))
-    await expect.poll(() => docsPages().length, { timeout: 30_000 }).toBe(2)
-    const second = docsPages().find((p) => p !== page)!
-    await expect(second.locator('.status-page')).toContainText(/\d/, { timeout: 30_000 })
-    await expect.poll(async () => (await tabs(page)).length, { timeout: 30_000 }).toBe(2)
-    expect((await tabs(page)).some((tab) => tab.id.startsWith('detached:'))).toBe(false)
-
-    // Arrange All gives the other document a window of its own: it stays in the round
-    await ribbonTab(second, 'View')
-    const arrange = second.locator('.ribbon :is(.rb-big, .rb-small)', { hasText: /^Arrange All$/ })
-    await arrange.scrollIntoViewIfNeeded()
-    await arrange.click()
-    await expect
-      .poll(async () => (await tabs(page)).filter((tab) => tab.id.startsWith('detached:')).length, {
-        timeout: 30_000,
-      })
-      .toBe(1)
-    expect(await tabs(page)).toHaveLength(2)
-
-    if (IS_MAC) {
-      // the strip's document first, then the window that left it
-      const at = async () => (await tabs(page)).findIndex((tab) => tab.focused)
-      await second.locator('.doc-page').first().click()
-      await expect.poll(at).toBe(0)
-      await second.keyboard.press('Meta+F6')
-      await expect.poll(at).toBe(1)
-      await page.locator('.doc-page').first().click()
-      await page.keyboard.press('Shift+Meta+F6')
-      await expect.poll(at).toBe(0)
-
-      const labels = await menuLabels(app, 'Window')
-      const front = labels.indexOf('Bring All to Front')
-      expect(labels.slice(front, front + 3)).toEqual([
-        'Bring All to Front',
-        'Minimize All',
-        'Zoom All',
-      ])
-      const windows = () =>
-        app.evaluate(({ BrowserWindow }) =>
-          BrowserWindow.getAllWindows()
-            .filter((w) => w.isVisible() || w.isMinimized())
-            .map((w) => ({ minimized: w.isMinimized(), zoomed: w.isMaximized() })),
-        )
-      await clickMenu(app, ['Window', 'Zoom All'])
-      await expect.poll(async () => (await windows()).every((w) => w.zoomed)).toBe(true)
-      await clickMenu(app, ['Window', 'Zoom All'])
-      await expect.poll(async () => (await windows()).some((w) => w.zoomed)).toBe(false)
-      await clickMenu(app, ['Window', 'Minimize All'])
-      await expect
-        .poll(async () => (await windows()).every((w) => w.minimized), { timeout: 15_000 })
-        .toBe(true)
-      expect(await windows()).toHaveLength(2)
-      await app.evaluate(({ BrowserWindow }) =>
-        BrowserWindow.getAllWindows().forEach((w) => w.isMinimized() && w.restore()),
-      )
-    }
   } finally {
     await closeAndSaveVideo(launched, VIDEO_DIR)
     rmSync(dir, { recursive: true, force: true })

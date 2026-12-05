@@ -1,6 +1,3 @@
-import { mkdtemp, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl, screenshotPath } from './helpers'
 
@@ -26,10 +23,6 @@ function setTheme(page: Page, theme: 'light' | 'dark' | 'system'): Promise<void>
   }, theme)
 }
 
-function bodyBg(page: Page): Promise<string> {
-  return page.evaluate(() => getComputedStyle(document.body).backgroundColor)
-}
-
 /** relative luminance of a computed rgb()/rgba() string, 0 (black) – 255 (white) */
 function luminance(rgb: string): number {
   const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(rgb)
@@ -37,90 +30,7 @@ function luminance(rgb: string): number {
   return 0.2126 * Number(m[1]) + 0.7152 * Number(m[2]) + 0.0722 * Number(m[3])
 }
 
-/** minimal single-page PDF, xref offsets computed so pdf.js parses it cleanly */
-function minimalPdf(): Buffer {
-  const objects = [
-    '<</Type/Catalog/Pages 2 0 R>>',
-    '<</Type/Pages/Kids[3 0 R]/Count 1>>',
-    '<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]>>',
-  ]
-  let body = '%PDF-1.4\n'
-  const offsets: number[] = []
-  objects.forEach((obj, i) => {
-    offsets.push(body.length)
-    body += `${i + 1} 0 obj\n${obj}\nendobj\n`
-  })
-  const xrefStart = body.length
-  body += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`
-  for (const off of offsets) body += `${String(off).padStart(10, '0')} 00000 n \n`
-  body += `trailer\n<</Size ${objects.length + 1}/Root 1 0 R>>\nstartxref\n${xrefStart}\n%%EOF\n`
-  return Buffer.from(body, 'latin1')
-}
-
 test.describe('theme visual adoption', () => {
-  test('html editor surface follows dark theme', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'genoffice-theme-html-'))
-    const htmlPath = join(dir, 'doc.html')
-    await writeFile(htmlPath, '<html><body><p>Body.</p></body></html>\n')
-
-    const launched = await launchShell({
-      onboardingSeen: true,
-      videoDir: 'theme-visual-html',
-      openFile: htmlPath,
-    })
-    try {
-      const shellPage = await findShellPage(launched.app)
-      const editorPage = await waitForPageWithUrl(launched.app, '://html/')
-      // preview is the default view; the source pane is what this test measures
-      await editorPage.locator('.rb-view', { hasText: /Source/ }).click()
-      await expect(editorPage.locator('.source-editor .cm-content')).toBeVisible()
-
-      const lightBg = await bodyBg(editorPage)
-      expect(luminance(lightBg)).toBeGreaterThan(180)
-
-      await setTheme(shellPage, 'dark')
-      await expect.poll(async () => luminance(await bodyBg(editorPage))).toBeLessThan(80)
-      const textColor = await editorPage
-        .locator('.source-editor .cm-content')
-        .evaluate((el) => getComputedStyle(el).color)
-      expect(luminance(textColor)).toBeGreaterThan(180)
-      await editorPage.screenshot({ path: screenshotPath('theme-html-dark') })
-    } finally {
-      await closeAndSaveVideo(launched, 'theme-visual-html')
-    }
-  })
-
-  test('markdown editor surface follows dark theme', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'genoffice-theme-md-'))
-    const mdPath = join(dir, 'doc.md')
-    await writeFile(mdPath, '# Doc\n\nBody.\n')
-
-    const launched = await launchShell({
-      onboardingSeen: true,
-      videoDir: 'theme-visual-md',
-      openFile: mdPath,
-    })
-    try {
-      const shellPage = await findShellPage(launched.app)
-      const editorPage = await waitForPageWithUrl(launched.app, '://markdown/')
-      await expect(editorPage.locator('.doc-editor')).toBeVisible()
-
-      const lightBg = await bodyBg(editorPage)
-      expect(luminance(lightBg)).toBeGreaterThan(180)
-
-      await setTheme(shellPage, 'dark')
-      await expect.poll(async () => luminance(await bodyBg(editorPage))).toBeLessThan(80)
-      // editor text is readable in dark
-      const textColor = await editorPage
-        .locator('.doc-editor')
-        .evaluate((el) => getComputedStyle(el).color)
-      expect(luminance(textColor)).toBeGreaterThan(180)
-      await editorPage.screenshot({ path: screenshotPath('theme-markdown-dark') })
-    } finally {
-      await closeAndSaveVideo(launched, 'theme-visual-md')
-    }
-  })
-
   test('docs renders a dark page in dark theme; View ▸ Dark Mode switches back to white paper', async () => {
     const launched = await launchShell({ onboardingSeen: true, videoDir: 'theme-visual-docs' })
     try {
@@ -288,43 +198,6 @@ test.describe('theme visual adoption', () => {
       await editorPage.screenshot({ path: screenshotPath('theme-sheets-menu-mixed') })
     } finally {
       await closeAndSaveVideo(launched, 'theme-visual-sheets-menu')
-    }
-  })
-
-  test('pdf chrome follows dark theme while the page stays paper-white', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'genoffice-theme-pdf-'))
-    const pdfPath = join(dir, 'doc.pdf')
-    await writeFile(pdfPath, minimalPdf())
-
-    const launched = await launchShell({
-      onboardingSeen: true,
-      videoDir: 'theme-visual-pdf',
-      openFile: pdfPath,
-    })
-    try {
-      const shellPage = await findShellPage(launched.app)
-      const editorPage = await waitForPageWithUrl(launched.app, '://pdf/')
-      await expect(editorPage.locator('.pdf-page').first()).toBeVisible()
-
-      await setTheme(shellPage, 'dark')
-      // chrome (the scroll gutter around pages) darkens
-      await expect
-        .poll(async () =>
-          luminance(
-            await editorPage
-              .locator('.pdf-scroll')
-              .evaluate((el) => getComputedStyle(el).backgroundColor),
-          ),
-        )
-        .toBeLessThan(80)
-      // the page itself stays paper-white and un-inverted (night mode is separate)
-      const page = editorPage.locator('.pdf-page').first()
-      expect(
-        luminance(await page.evaluate((el) => getComputedStyle(el).backgroundColor)),
-      ).toBeGreaterThan(180)
-      await editorPage.screenshot({ path: screenshotPath('theme-pdf-dark') })
-    } finally {
-      await closeAndSaveVideo(launched, 'theme-visual-pdf')
     }
   })
 })

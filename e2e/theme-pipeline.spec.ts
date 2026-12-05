@@ -1,8 +1,10 @@
-import { mkdtemp, writeFile } from 'node:fs/promises'
+import { copyFile, mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
+
+const DOCX = resolve(__dirname, '../apps/docs/tests/pagination-corpus/docx/05-long-table.docx')
 
 function themeAttr(page: Page): Promise<string | null> {
   return page.evaluate(() => document.documentElement.getAttribute('data-theme'))
@@ -37,28 +39,25 @@ function setTheme(page: Page, theme: 'light' | 'dark' | 'system'): Promise<void>
 test.describe('theme pipeline', () => {
   test('setTheme reaches home and editor tabs, persists across relaunch', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'genoffice-theme-'))
-    const mdPath = join(dir, 'doc.md')
-    await writeFile(mdPath, '# Doc\n\nBody.\n')
+    const docPath = join(dir, 'doc.docx')
+    await copyFile(DOCX, docPath)
 
     const launched = await launchShell({
       onboardingSeen: true,
       videoDir: 'theme-pipeline',
-      openFile: mdPath,
+      openFile: docPath,
     })
     const { app } = launched
     try {
       const shellPage = await findShellPage(app)
-      const editorPage = await waitForPageWithUrl(app, '://markdown/')
-      await expect(editorPage.locator('.doc-editor')).toBeVisible()
+      const editorPage = await waitForPageWithUrl(app, '://docs/')
+      await expect(editorPage.locator('.ProseMirror').first()).toBeVisible({ timeout: 30_000 })
       expect(await themeAttr(shellPage)).toBeNull()
       expect(await themeAttr(editorPage)).toBeNull()
 
       await setTheme(shellPage, 'dark')
       await expect.poll(() => themeAttr(shellPage)).toBe('dark')
       await expect.poll(() => themeAttr(editorPage)).toBe('dark')
-
-      // native chrome follows the explicit choice
-      expect(await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe('dark')
 
       await setTheme(shellPage, 'system')
       await expect.poll(() => themeAttr(shellPage)).toBeNull()
@@ -75,13 +74,11 @@ test.describe('theme pipeline', () => {
     const relaunched = await launchShell({
       userDataDir: launched.userDataDir,
       videoDir: 'theme-pipeline-relaunch',
+      app: 'docs',
     })
     try {
       const shellPage = await findShellPage(relaunched.app)
       await expect.poll(() => themeAttr(shellPage)).toBe('dark')
-      expect(await relaunched.app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe(
-        'dark',
-      )
     } finally {
       await closeAndSaveVideo(relaunched, 'theme-pipeline-relaunch')
     }

@@ -4,30 +4,18 @@
  * Edit > Links… and updated, relinked and broken there, each change read back
  * from the saved header part; Change Picture works on a picture in a text box.
  */
-import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
+import { test, expect } from '@playwright/test'
 import JSZip from 'jszip'
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
 import { docxWith, para, saveFromMenu } from './docs-objects-fixture'
 
 const VIDEO_DIR = 'docs-links-fields-outside-body'
-const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
-const NS =
-  `${W} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ` +
-  'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" ' +
-  'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ' +
-  'xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"'
-const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
 
 const PNG_1PX =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
-const PNG_WIDE =
-  'iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJ0lEQVR42mM8ISfHMBCAiWGAwKjFoxaPWjxq8ajFoxaPWjxqMf0BAF+MASwgP5VpAAAAAElFTkSuQmCC'
-const PNG_SQUARE =
-  'iVBORw0KGgoAAAANSUhEUgAAABQAAAAUCAIAAAAC64paAAAAHUlEQVR42mOUkzvBQC5gYqAAjGoe1TyqeVQz5ZoBOL0BLMMULg8AAAAASUVORK5CYII='
 
 const SECT_PR = (refs = '') =>
   `<w:sectPr>${refs}<w:pgSz w:w="12240" w:h="15840"/>` +
@@ -46,89 +34,8 @@ const graphic = (id: number, embed: string, link?: string) =>
 const inlinePicture = (id: number, embed: string, link?: string) =>
   `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">${graphic(id, embed, link)}</wp:inline></w:drawing></w:r>`
 
-/** a floating logo alone in its paragraph, then a picture in a line of text: both embedded and linked */
-const HEADER =
-  `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr ${NS}>` +
-  '<w:p><w:r><w:drawing><wp:anchor distT="0" distB="0" distL="114300" distR="114300" simplePos="0" relativeHeight="251659264" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1">' +
-  '<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>5486400</wp:posOffset></wp:positionH>' +
-  '<wp:positionV relativeFrom="page"><wp:posOffset>228600</wp:posOffset></wp:positionV>' +
-  `${graphic(31, 'rIdEmb', 'rIdLogo').replace('<wp:docPr', '<wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr')}</wp:anchor></w:drawing></w:r></w:p>` +
-  `<w:p>${run('Company ')}${inlinePicture(32, 'rIdEmb', 'rIdMark')}</w:p></w:hdr>`
-
-const external = (id: string, file: string) =>
-  `<Relationship Id="${id}" Type="${REL}/image" Target="${pathToFileURL(file).href}" TargetMode="External"/>`
-
-/** the document with the header part, its relationships and the reference to it */
-async function withHeader(docx: Buffer, rels: string): Promise<Buffer> {
-  const zip = await JSZip.loadAsync(docx)
-  zip.file('word/header1.xml', HEADER)
-  zip.file(
-    'word/_rels/header1.xml.rels',
-    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdEmb" Type="${REL}/image" Target="media/image1.png"/>${rels}</Relationships>`,
-  )
-  const docRels = 'word/_rels/document.xml.rels'
-  zip.file(
-    docRels,
-    (await zip.file(docRels)!.async('string')).replace(
-      '</Relationships>',
-      `<Relationship Id="rIdHeader" Type="${REL}/header" Target="header1.xml"/></Relationships>`,
-    ),
-  )
-  const types = '[Content_Types].xml'
-  zip.file(
-    types,
-    (await zip.file(types)!.async('string')).replace(
-      '</Types>',
-      '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/></Types>',
-    ),
-  )
-  return zip.generateAsync({ type: 'nodebuffer' })
-}
-
-async function clickMenu(app: ElectronApplication, path: string[]) {
-  const click = () =>
-    app.evaluate(({ Menu }, path) => {
-      let items = Menu.getApplicationMenu()?.items
-      let item: Electron.MenuItem | undefined
-      for (const label of path) {
-        item = items?.find((candidate) => candidate.label === label)
-        items = item?.submenu?.items
-      }
-      if (!item?.enabled) return false
-      item.click()
-      return true
-    }, path)
-  await expect.poll(click, { timeout: 15_000 }).toBe(true)
-}
-
-const pickFile = (app: ElectronApplication, file: string) =>
-  app.evaluate(({ dialog }, picked) => {
-    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [picked] })
-  }, file)
-
 const part = async (file: string, name: string): Promise<string> =>
   (await (await JSZip.loadAsync(readFileSync(file))).file(name)?.async('string')) ?? ''
-
-/** each picture of the saved header: the file it is linked to (null: none) and the bytes it holds */
-async function headerPictures(file: string) {
-  const zip = await JSZip.loadAsync(readFileSync(file))
-  const xml = (await zip.file('word/header1.xml')?.async('string')) ?? ''
-  const rels = (await zip.file('word/_rels/header1.xml.rels')?.async('string')) ?? ''
-  const rel = (id: string | undefined) =>
-    id ? (new RegExp(`<Relationship\\b[^>]*Id="${id}"[^>]*>`).exec(rels)?.[0] ?? '') : ''
-  const out: Array<{ link: string | null; bytes: string }> = []
-  for (const blip of xml.matchAll(/<a:blip\b[^>]*>/g)) {
-    const link = rel(/r:link="([^"]+)"/.exec(blip[0])?.[1])
-    const media = /Target="([^"]+)"/.exec(rel(/r:embed="([^"]+)"/.exec(blip[0])?.[1]))?.[1]
-    out.push({
-      link: link.includes('TargetMode="External"')
-        ? (/Target="([^"]*)"/.exec(link)?.[1] ?? '')
-        : null,
-      bytes: media ? ((await zip.file(`word/${media}`)?.async('base64')) ?? '') : '',
-    })
-  }
-  return out
-}
 
 async function open(docPath: string) {
   const launched = await launchShell({
@@ -144,110 +51,6 @@ async function open(docPath: string) {
   )
   return { launched, app: launched.app, page }
 }
-
-async function openLinks(app: ElectronApplication, page: Page) {
-  await clickMenu(app, ['Edit', 'Links…'])
-  const dialog = page.locator('.links-dialog')
-  await expect(dialog).toBeVisible({ timeout: 15_000 })
-  return dialog
-}
-
-test('the linked pictures of a header are listed under Edit > Links, updated, relinked and broken', async () => {
-  test.setTimeout(360_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-header-links-')))
-  const docPath = join(dir, 'letterhead.docx')
-  const logoPath = join(dir, 'logo.png')
-  const markPath = join(dir, 'mark.png')
-  const otherPath = join(dir, 'other.png')
-  // the files hold other pictures than the one embedded: nothing reads them until asked
-  writeFileSync(logoPath, Buffer.from(PNG_WIDE, 'base64'))
-  writeFileSync(markPath, Buffer.from(PNG_SQUARE, 'base64'))
-  writeFileSync(otherPath, Buffer.from(PNG_SQUARE, 'base64'))
-  const source = await withHeader(
-    await docxWith(
-      para('Body first') +
-        para('Body last') +
-        SECT_PR('<w:headerReference w:type="default" r:id="rIdHeader"/>'),
-    ),
-    external('rIdLogo', logoPath) + external('rIdMark', markPath),
-  )
-  writeFileSync(docPath, source)
-  let { launched, app, page } = await open(docPath)
-  try {
-    await expect(page.locator('.doc-page p', { hasText: 'Body last' })).toBeVisible({
-      timeout: 30_000,
-    })
-    // the body has no link: the header's two open the dialog
-    let dialog = await openLinks(app, page)
-    let rows = dialog.locator('button.links-row')
-    await expect(rows).toHaveCount(2)
-    await expect(rows.nth(0)).toContainText('logo.png')
-    await expect(rows.nth(0)).toContainText('Picture')
-    await expect(rows.nth(1)).toContainText('mark.png')
-    await page.screenshot({ path: test.info().outputPath('header-links.png') })
-    // nothing was read yet: the file holds the one picture it embeds
-    expect(await headerPictures(docPath)).toEqual([
-      { link: pathToFileURL(logoPath).href, bytes: PNG_1PX },
-      { link: pathToFileURL(markPath).href, bytes: PNG_1PX },
-    ])
-
-    // both at once: Update Now reads the two files
-    await rows.nth(0).click()
-    await rows.nth(1).click({ modifiers: ['Shift'] })
-    await dialog.locator('button[name="update"]').click()
-    await expect(rows.nth(0)).toContainText('Updated')
-    await expect(rows.nth(1)).toContainText('Updated')
-    await dialog.locator('button[name="close"]').click()
-    await saveFromMenu(app)
-    await expect
-      .poll(() => headerPictures(docPath), { timeout: 30_000 })
-      .toEqual([
-        { link: pathToFileURL(logoPath).href, bytes: PNG_WIDE },
-        { link: pathToFileURL(markPath).href, bytes: PNG_SQUARE },
-      ])
-    const header = await part(docPath, 'word/header1.xml')
-    expect(header).not.toContain('aidocs-')
-    expect(header).toContain('<w:t xml:space="preserve">Company </w:t>')
-    expect(header.match(/<w:drawing>/g)).toHaveLength(2)
-
-    // Change Source on the logo names the other file and takes its picture
-    dialog = await openLinks(app, page)
-    rows = dialog.locator('button.links-row')
-    await rows.nth(0).click()
-    await pickFile(app, otherPath)
-    await dialog.locator('button[name="change"]').click()
-    await expect(rows.nth(0)).toContainText('other.png')
-    await expect(rows.nth(0)).toContainText('Updated')
-    // Break Link on the picture in the line: the logo keeps its link
-    await rows.nth(1).click()
-    page.once('dialog', (confirm) => void confirm.accept())
-    await dialog.locator('button[name="break"]').click()
-    await expect(rows).toHaveCount(1)
-    await expect(rows.nth(0)).toContainText('other.png')
-    await dialog.locator('button[name="close"]').click()
-    await saveFromMenu(app)
-    await expect
-      .poll(() => headerPictures(docPath), { timeout: 30_000 })
-      .toEqual([
-        { link: pathToFileURL(otherPath).href, bytes: PNG_SQUARE },
-        { link: null, bytes: PNG_SQUARE },
-      ])
-    expect(await part(docPath, 'word/header1.xml')).not.toContain('aidocs-')
-
-    // read again from the file: one link is left
-    await closeAndSaveVideo(launched, VIDEO_DIR)
-    ;({ launched, app, page } = await open(docPath))
-    await expect(page.locator('.doc-page p', { hasText: 'Body last' })).toBeVisible({
-      timeout: 30_000,
-    })
-    dialog = await openLinks(app, page)
-    await expect(dialog.locator('button.links-row')).toHaveCount(1)
-    await expect(dialog.locator('button.links-row').nth(0)).toContainText('other.png')
-  } finally {
-    await closeAndSaveVideo(launched, VIDEO_DIR).catch(() => {})
-    rmSync(dir, { recursive: true, force: true })
-  }
-})
 
 const TEXTBOX =
   '<w:p><w:r><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">' +

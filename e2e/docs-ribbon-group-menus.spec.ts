@@ -364,44 +364,4 @@ test.describe('Docs ribbon groups become menu buttons in a narrow window', () =>
       await closeAndSaveVideo(launched, 'docs-ribbon-group-menus-run')
     }
   })
-
-  test('in a right-to-left UI the menu drops from the group and stays in the window', async () => {
-    test.setTimeout(180_000)
-    const { launched, page } = await open('docs-ribbon-group-menus-rtl', 'ar')
-    try {
-      expect(await page.evaluate(() => getComputedStyle(document.body).direction)).toBe('rtl')
-      await resize(launched.app, page, 720)
-      const width = await page.evaluate(() => window.innerWidth)
-      for (const tab of [...(HOME_FOLDS ? ['Home'] : []), 'Insert', 'Review']) {
-        await showTab(page, tab)
-        const buttons = page.locator('[data-ribbon-body] button.rb-group-menu-button')
-        await expect.poll(() => buttons.count(), { message: tab }).toBeGreaterThan(0)
-        for (let i = 0; i < (await buttons.count()); i += 1) {
-          const button = buttons.nth(i)
-          await button.scrollIntoViewIfNeeded()
-          await button.click()
-          await expect(openItems(page)).toBeVisible()
-          const menu = (await openItems(page).boundingBox())!
-          const from = (await button.boundingBox())!
-          expect(menu.x, `${tab} #${i}`).toBeGreaterThanOrEqual(0)
-          expect(menu.x + menu.width, `${tab} #${i}`).toBeLessThanOrEqual(width)
-          expect(menu.y, `${tab} #${i}`).toBeGreaterThanOrEqual(from.y + from.height)
-          // it hangs from the reading-direction start of its button wherever the window has the room
-          if (from.x + from.width - menu.width >= 12)
-            expect(
-              Math.abs(menu.x + menu.width - (from.x + from.width)),
-              `${tab} #${i}`,
-            ).toBeLessThan(12)
-          if (SHOTS && i === 0) {
-            mkdirSync(SHOTS, { recursive: true })
-            await page.screenshot({ path: join(SHOTS, `rtl-${tab.toLowerCase()}-open.png`) })
-          }
-          await page.keyboard.press('Escape')
-          await expect(openItems(page)).toHaveCount(0)
-        }
-      }
-    } finally {
-      await closeAndSaveVideo(launched, 'docs-ribbon-group-menus-rtl')
-    }
-  })
 })

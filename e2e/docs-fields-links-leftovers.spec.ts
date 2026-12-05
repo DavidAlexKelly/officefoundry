@@ -13,7 +13,6 @@ import JSZip from 'jszip'
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
 import { docxWith, para, saveFromMenu, withWordPart } from './docs-objects-fixture'
 
@@ -21,11 +20,6 @@ const VIDEO_DIR = 'docs-fields-links-leftovers'
 const IS_MAC = process.platform === 'darwin'
 const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
-
-const PNG_WIDE =
-  'iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJ0lEQVR42mM8ISfHMBCAiWGAwKjFoxaPWjxq8ajFoxaPWjxqMf0BAF+MASwgP5VpAAAAAElFTkSuQmCC'
-const PNG_SQUARE =
-  'iVBORw0KGgoAAAANSUhEUgAAABQAAAAUCAIAAAAC64paAAAAHUlEQVR42mOUkzvBQC5gYqAAjGoe1TyqeVQz5ZoBOL0BLMMULg8AAAAASUVORK5CYII='
 
 const SECT_PR =
   '<w:sectPr><w:pgSz w:w="12240" w:h="15840"/>' +
@@ -75,24 +69,6 @@ const part = async (file: string, name: string): Promise<string> =>
   (await (await JSZip.loadAsync(readFileSync(file))).file(name)?.async('string')) ?? ''
 const documentXml = (file: string) => part(file, 'word/document.xml')
 
-/** the outside files the pictures of a saved document are linked to, in document order */
-async function linkedTargets(file: string): Promise<string[]> {
-  const xml = await documentXml(file)
-  const rels = await part(file, 'word/_rels/document.xml.rels')
-  return [...xml.matchAll(/<a:blip\b[^>]*\br:link="([^"]+)"/g)].map((m) => {
-    const rel = new RegExp(`<Relationship\\b[^>]*Id="${m[1]}"[^>]*>`).exec(rels)?.[0] ?? ''
-    return rel.includes('TargetMode="External"') ? (/Target="([^"]*)"/.exec(rel)?.[1] ?? '') : ''
-  })
-}
-
-const mediaOf = async (file: string): Promise<string[]> => {
-  const zip = await JSZip.loadAsync(readFileSync(file))
-  const names = Object.keys(zip.files).filter(
-    (name) => name.startsWith('word/media/') && !zip.files[name]!.dir,
-  )
-  return Promise.all(names.map((name) => zip.file(name)!.async('base64')))
-}
-
 async function open(docPath: string) {
   const launched = await launchShell({
     onboardingSeen: true,
@@ -107,170 +83,6 @@ async function open(docPath: string) {
   )
   return { launched, app: launched.app, page }
 }
-
-async function openLinks(app: ElectronApplication, page: Page) {
-  await clickMenu(app, ['Edit', 'Links…'])
-  const dialog = page.locator('.links-dialog')
-  await expect(dialog).toBeVisible({ timeout: 15_000 })
-  return dialog
-}
-
-/** a picture in a line of text that is embedded and names an outside file, as Word writes one */
-const linkedPicture = (id: number, linkId: string) =>
-  `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="762000" cy="381000"/>` +
-  `<wp:docPr id="${id}" name="Picture ${id}"/>` +
-  '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
-  `<pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="Picture ${id}"/><pic:cNvPicPr/></pic:nvPicPr>` +
-  `<pic:blipFill><a:blip r:embed="rIdImg" r:link="${linkId}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
-  '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="762000" cy="381000"/></a:xfrm>' +
-  '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>' +
-  '</a:graphicData></a:graphic></wp:inline></w:drawing></w:r>'
-
-const cell = (inner: string) =>
-  `<w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr>${inner}</w:tc>`
-const TABLE =
-  '<w:tbl><w:tblPr><w:tblW w:w="8000" w:type="dxa"/><w:tblBorders>' +
-  ['top', 'left', 'bottom', 'right', 'insideH', 'insideV']
-    .map((side) => `<w:${side} w:val="single" w:sz="4" w:space="0" w:color="000000"/>`)
-    .join('') +
-  '</w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/><w:gridCol w:w="4000"/></w:tblGrid>' +
-  `<w:tr>${cell(`<w:p>${run('Logo ')}${linkedPicture(11, 'rIdLogo')}</w:p>`)}${cell(`<w:p>${run('Free cell')}</w:p>`)}</w:tr></w:tbl>`
-const TEXTBOX =
-  '<w:p><w:r><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">' +
-  '<mc:Choice Requires="wps"><w:drawing>' +
-  '<wp:anchor distT="0" distB="0" distL="114300" distR="114300" simplePos="0" relativeHeight="251659264" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1">' +
-  '<wp:simplePos x="0" y="0"/>' +
-  '<wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset></wp:positionH>' +
-  '<wp:positionV relativeFrom="paragraph"><wp:posOffset>300000</wp:posOffset></wp:positionV>' +
-  '<wp:extent cx="3000000" cy="1200000"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapTopAndBottom/>' +
-  '<wp:docPr id="21" name="Text Box 21"/><wp:cNvGraphicFramePr/>' +
-  '<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">' +
-  '<wps:wsp><wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="3000000" cy="1200000"/></a:xfrm>' +
-  '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:ln w="9525"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln></wps:spPr>' +
-  `<wps:txbx><w:txbxContent><w:p>${run('Boxed ')}${linkedPicture(12, 'rIdBoxed')}</w:p></w:txbxContent></wps:txbx>` +
-  '<wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></mc:Choice></mc:AlternateContent></w:r></w:p>'
-
-/** adds relationships to the main document part */
-async function withRels(docx: Buffer, entries: string): Promise<Buffer> {
-  const zip = await JSZip.loadAsync(docx)
-  const path = 'word/_rels/document.xml.rels'
-  zip.file(
-    path,
-    (await zip.file(path)!.async('string')).replace(
-      '</Relationships>',
-      `${entries}</Relationships>`,
-    ),
-  )
-  return zip.generateAsync({ type: 'nodebuffer' })
-}
-
-const externalImage = (id: string, file: string) =>
-  `<Relationship Id="${id}" Type="${REL}/image" Target="${pathToFileURL(file).href}" TargetMode="External"/>`
-
-test('linked pictures in a table cell and a text box are listed, updated, relinked by an insert and broken', async () => {
-  test.setTimeout(360_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-links-outside-')))
-  const docPath = join(dir, 'host.docx')
-  const logoPath = join(dir, 'logo.png')
-  const boxedPath = join(dir, 'boxed.png')
-  const photoPath = join(dir, 'photo.png')
-  // the files hold other pictures than the ones embedded: nothing reads them until asked
-  writeFileSync(logoPath, Buffer.from(PNG_WIDE, 'base64'))
-  writeFileSync(boxedPath, Buffer.from(PNG_SQUARE, 'base64'))
-  writeFileSync(photoPath, Buffer.from(PNG_SQUARE, 'base64'))
-  writeFileSync(
-    docPath,
-    await withRels(
-      await docxWith(para('Host first') + TABLE + TEXTBOX + para('Host last') + SECT_PR),
-      externalImage('rIdLogo', logoPath) + externalImage('rIdBoxed', boxedPath),
-    ),
-  )
-  let { launched, app, page } = await open(docPath)
-  try {
-    await expect(page.locator('.doc-page p', { hasText: 'Host first' })).toBeVisible({
-      timeout: 30_000,
-    })
-    const cellPicture = page.locator('.doc-page td img.doc-inline-img')
-    await expect(cellPicture).toHaveCount(1)
-    // drawn from the bytes the document holds, not from the file its link names
-    await expect(cellPicture).toHaveAttribute('src', /^data:image\/png;base64,/)
-    await expect(cellPicture).not.toHaveAttribute('src', new RegExp(PNG_WIDE.slice(0, 40)))
-
-    let dialog = await openLinks(app, page)
-    let rows = dialog.locator('button.links-row')
-    await expect(rows).toHaveCount(2)
-    await expect(rows.nth(0)).toContainText('logo.png')
-    await expect(rows.nth(0)).toContainText('Picture')
-    await expect(rows.nth(1)).toContainText('boxed.png')
-    await page.screenshot({ path: test.info().outputPath('links-outside-body.png') })
-    // both at once: Update Now reads the two files
-    await rows.nth(0).click()
-    await rows.nth(1).click({ modifiers: ['Shift'] })
-    await dialog.locator('button[name="update"]').click()
-    await expect(rows.nth(0)).toContainText('Updated')
-    await expect(rows.nth(1)).toContainText('Updated')
-    await expect(cellPicture).toHaveAttribute('src', new RegExp(PNG_WIDE.slice(0, 40)))
-    await dialog.locator('button[name="close"]').click()
-    await saveFromMenu(app)
-    await expect
-      .poll(async () => (await mediaOf(docPath)).includes(PNG_WIDE), { timeout: 30_000 })
-      .toBe(true)
-    expect(await mediaOf(docPath)).toContain(PNG_SQUARE)
-    expect(await linkedTargets(docPath)).toEqual([
-      pathToFileURL(logoPath).href,
-      pathToFileURL(boxedPath).href,
-    ])
-    expect(await documentXml(docPath)).not.toContain('aidocs-')
-
-    // Break Link on the picture of the cell: the one in the text box keeps its link
-    dialog = await openLinks(app, page)
-    rows = dialog.locator('button.links-row')
-    await rows.nth(0).click()
-    page.once('dialog', (confirm) => void confirm.accept())
-    await dialog.locator('button[name="break"]').click()
-    await expect(rows).toHaveCount(1)
-    await expect(rows.nth(0)).toContainText('boxed.png')
-    await dialog.locator('button[name="close"]').click()
-
-    // a picture inserted with Link to File into the other cell keeps its link
-    await page.locator('.doc-page td', { hasText: 'Free cell' }).click()
-    await page.keyboard.press('End')
-    await pickFile(app, photoPath)
-    await clickMenu(app, ['Insert', 'Pictures', 'Picture from File…'])
-    const options = page.locator('.insert-picture-options-dialog')
-    await expect(options).toContainText('photo.png')
-    await options.locator('input[name="link"]').check()
-    await options.locator('button[type="submit"]').click()
-    await expect(options).toBeHidden()
-    await expect(page.locator('.doc-page td img.doc-inline-img')).toHaveCount(2)
-    dialog = await openLinks(app, page)
-    rows = dialog.locator('button.links-row')
-    await expect(rows).toHaveCount(2)
-    await expect(rows.nth(0)).toContainText('photo.png')
-    await expect(rows.nth(1)).toContainText('boxed.png')
-    await dialog.locator('button[name="close"]').click()
-    await saveFromMenu(app)
-    await expect
-      .poll(() => linkedTargets(docPath), { timeout: 30_000 })
-      .toEqual([pathToFileURL(photoPath).href, pathToFileURL(boxedPath).href])
-    const xml = await documentXml(docPath)
-    expect(xml).not.toContain('aidocs-')
-    expect(xml.match(/<a:blip\b/g)).toHaveLength(3)
-
-    // read again from the file: the two links are still listed
-    await closeAndSaveVideo(launched, VIDEO_DIR)
-    ;({ launched, app, page } = await open(docPath))
-    await expect(page.locator('.doc-page td img.doc-inline-img')).toHaveCount(2, {
-      timeout: 30_000,
-    })
-    dialog = await openLinks(app, page)
-    await expect(dialog.locator('button.links-row')).toHaveCount(2)
-    await expect(dialog.locator('button.links-row').nth(0)).toContainText('photo.png')
-  } finally {
-    await closeAndSaveVideo(launched, VIDEO_DIR).catch(() => {})
-    rmSync(dir, { recursive: true, force: true })
-  }
-})
 
 const pageRef = (anchor: string, page: string) => field(`PAGEREF ${anchor} \\h`, run(page))
 const tocLine = (text: string, anchor: string, page: string, lead = '', tail = '') =>

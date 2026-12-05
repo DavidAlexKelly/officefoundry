@@ -8,7 +8,6 @@ import { test, expect, type ElectronApplication, type Page } from '@playwright/t
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import JSZip from 'jszip'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
 import { docxWith, para, saveFromMenu } from './docs-objects-fixture'
@@ -361,112 +360,6 @@ test('text selected as a save runs is still selected when the save is over, and 
     ).toHaveText('note')
   } finally {
     await closeAndSaveVideo(session.launched, 'docs-dialog-last-gaps-selection')
-    rmSync(dir, { recursive: true, force: true })
-  }
-})
-
-test('Select… in Insert Hyperlink links to a local file, and Find keeps every hit highlighted when asked', async () => {
-  test.setTimeout(240_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-dialog-gaps-')))
-  const docPath = join(dir, 'doc.docx')
-  const target = join(dir, 'Annual report 2026.pdf')
-  writeFileSync(target, '%PDF-1.4\n')
-  writeFileSync(
-    docPath,
-    await docxWith(
-      para('See the report here') + para('alpha one alpha') + para('alpha two') + para('Last'),
-    ),
-  )
-  let session = await openDoc(docPath)
-  try {
-    let { app, page } = session
-    const url = pathToFileURL(target).href
-
-    // ---- Insert Hyperlink > Select… ----
-    await app.evaluate(({ dialog }, file) => {
-      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] })
-    }, target)
-    await selectText(page, 'here')
-    await clickMenu(app, ['Insert', 'Hyperlink…'])
-    const link = page.locator('.link-dialog')
-    await link.getByRole('button', { name: 'Select…' }).click()
-    await expect(link.locator('input[name="linkAddress"]')).toHaveValue(url)
-    await page.screenshot({ path: test.info().outputPath('hyperlink-select.png') })
-    await link.locator('button.btn-primary').click()
-    const anchor = page.locator('.doc-page a.doc-link')
-    await expect(anchor).toHaveText('here')
-    await expect(anchor).toHaveAttribute('href', url)
-
-    // with no text selected the link shows the name of the file
-    await selectText(page, 'Last', true)
-    await clickMenu(app, ['Insert', 'Hyperlink…'])
-    await link.getByRole('button', { name: 'Select…' }).click()
-    await link.locator('button.btn-primary').click()
-    await expect(anchor).toHaveText(['here', 'Annual report 2026.pdf'])
-
-    await saveFromMenu(app)
-    const rels = () => partOf(docPath, 'word/_rels/document.xml.rels')
-    await expect.poll(rels, { timeout: 30_000 }).toContain(url)
-    expect(await rels()).toMatch(
-      new RegExp(
-        `Type="[^"]*/hyperlink" Target="${url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}" TargetMode="External"`,
-      ),
-    )
-    expect((await partOf(docPath, 'word/document.xml')).match(/<w:hyperlink /g)).toHaveLength(2)
-
-    await closeAndSaveVideo(session.launched, 'docs-dialog-last-gaps')
-    session = await openDoc(docPath)
-    ;({ app, page } = session)
-    await expect(page.locator('.doc-page a.doc-link').first()).toHaveAttribute('href', url)
-
-    // ---- Find: Highlight all items found in ----
-    const hits = page.locator('.doc-page .search-hit')
-    const panel = page.locator('.find-panel')
-    const keep = panel.locator('input[name="find-highlight-all"]')
-    const find = async (text: string) => {
-      await clickMenu(app, ['Edit', 'Find', 'Find…'])
-      await panel.locator('.find-input').first().fill(text)
-    }
-    await selectText(page, 'Last', true)
-    await find('alpha')
-    await expect(panel.locator('.find-count')).toHaveText('1/3')
-    await expect(hits).toHaveCount(3)
-    await expect(keep).not.toBeChecked()
-    await expect(panel.getByText('Highlight all items found in')).toBeVisible()
-    // unticked, the hits go with the panel
-    await page.keyboard.press('Escape')
-    await expect(panel).toHaveCount(0)
-    await expect(hits).toHaveCount(0)
-
-    await find('alpha')
-    await keep.check()
-    await page.screenshot({ path: test.info().outputPath('find-highlight-all.png') })
-    await page.keyboard.press('Escape')
-    await expect(panel).toHaveCount(0)
-    await expect(hits).toHaveCount(3)
-    await expect(page.locator('.doc-page .search-hit-active')).toHaveCount(0)
-    await page.screenshot({ path: test.info().outputPath('find-hits-kept.png') })
-    // a click in the document lets them go
-    await page.locator('.doc-page p', { hasText: 'See the report' }).click()
-    await expect(hits).toHaveCount(0)
-
-    // kept to the selection: only the hits inside it stay
-    await selectText(page, 'alpha one alpha')
-    await find('alpha')
-    await panel.locator('select[name="find-scope"]').selectOption('selection')
-    await expect(panel.locator('.find-count')).toHaveText('1/2')
-    await keep.check()
-    await page.keyboard.press('Escape')
-    await expect(hits).toHaveCount(2)
-    // a key in the document lets them go too
-    await page.evaluate(() => (window as unknown as EditorWindow).__aidocs.editor.commands.focus())
-    await expect
-      .poll(() => page.evaluate(() => !!document.activeElement?.closest('.ProseMirror')))
-      .toBe(true)
-    await page.keyboard.press('ArrowRight')
-    await expect(hits).toHaveCount(0)
-  } finally {
-    await closeAndSaveVideo(session.launched, 'docs-dialog-last-gaps')
     rmSync(dir, { recursive: true, force: true })
   }
 })

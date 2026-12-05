@@ -91,9 +91,17 @@ export async function launchShell(options: LaunchOptions = {}): Promise<Launched
     colorScheme: 'light',
   })
   const fake = new FakeApp(context, { userDataDir, origin, settings: options.settings ?? {} })
-  await context.addInitScript(() => {
-    ;(window as { GENOFFICE_E2E?: object }).GENOFFICE_E2E = {}
-  })
+  await context.addInitScript(
+    ({ debugHooks }) => {
+      ;(window as { GENOFFICE_E2E?: object }).GENOFFICE_E2E = {}
+      // GENOFFICE_DEBUG_HOOKS=1: the desktop preload's switch for the built
+      // apps' debug hooks (Sheets' __genofficeDebug), set the same way here
+      if (debugHooks) (window as { __genofficeDebugHooks?: boolean }).__genofficeDebugHooks = true
+    },
+    {
+      debugHooks: (options.env?.GENOFFICE_DEBUG_HOOKS ?? process.env.GENOFFICE_DEBUG_HOOKS) === '1',
+    },
+  )
   await installFoundryMock(context, fake)
   await fake.installPickers()
   const page = context.pages()[0] ?? (await context.newPage())

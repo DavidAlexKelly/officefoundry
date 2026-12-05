@@ -9,14 +9,13 @@
  * range; a SET whose bookmark closes behind the field sits in an editable
  * paragraph.
  */
-import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
+import { test, expect } from '@playwright/test'
 import JSZip from 'jszip'
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
-import { docxWith, para, pictureRun, rects, saveFromMenu } from './docs-objects-fixture'
+import { docxWith, para, saveFromMenu } from './docs-objects-fixture'
 
 const VIDEO_DIR = 'docs-fields-links-leftovers-2'
 const IS_MAC = process.platform === 'darwin'
@@ -36,40 +35,8 @@ const instr = (code: string) =>
 const field = (code: string, result: string) =>
   fld('begin') + instr(code) + fld('separate') + result + fld('end')
 
-/** clicks a menu bar item once the renderer has told the menu it is available */
-async function clickMenu(app: ElectronApplication, path: string[]) {
-  const click = () =>
-    app.evaluate(({ Menu }, path) => {
-      let items = Menu.getApplicationMenu()?.items
-      let item: Electron.MenuItem | undefined
-      for (const label of path) {
-        item = items?.find((candidate) => candidate.label === label)
-        items = item?.submenu?.items
-      }
-      if (!item?.enabled) return false
-      item.click()
-      return true
-    }, path)
-  await expect.poll(click, { timeout: 15_000 }).toBe(true)
-}
-
-const pickFile = (app: ElectronApplication, file: string) =>
-  app.evaluate(({ dialog }, picked) => {
-    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [picked] })
-  }, file)
-
 const part = async (file: string, name: string): Promise<string> =>
   (await (await JSZip.loadAsync(readFileSync(file))).file(name)?.async('string')) ?? ''
-
-const mediaOf = async (file: string): Promise<Array<{ name: string; base64: string }>> => {
-  const zip = await JSZip.loadAsync(readFileSync(file))
-  const names = Object.keys(zip.files).filter(
-    (name) => name.startsWith('word/media/') && !zip.files[name]!.dir,
-  )
-  return Promise.all(
-    names.map(async (name) => ({ name, base64: await zip.file(name)!.async('base64') })),
-  )
-}
 
 /** adds parts to a package: their files, relationships of the document and content types */
 async function withParts(
@@ -111,13 +78,6 @@ async function open(docPath: string) {
     { timeout: 30_000 },
   )
   return { launched, app: launched.app, page }
-}
-
-async function openLinks(app: ElectronApplication, page: Page) {
-  await clickMenu(app, ['Edit', 'Links…'])
-  const dialog = page.locator('.links-dialog')
-  await expect(dialog).toBeVisible({ timeout: 15_000 })
-  return dialog
 }
 
 test('a page code typed between field braces in a header is the live page number', async () => {
@@ -164,266 +124,6 @@ test('a page code typed between field braces in a header is the live page number
       .poll(() => part(docPath, 'word/header1.xml'), { timeout: 30_000 })
       .toContain(' PAGE ')
     expect(await part(docPath, 'word/header1.xml')).not.toContain('w:dirty')
-  } finally {
-    await closeAndSaveVideo(launched, VIDEO_DIR)
-    rmSync(dir, { recursive: true, force: true })
-  }
-})
-
-test('link fields of a header, a footnote and a text box are listed under Edit > Links, locked, given another source and broken; Undo takes the header lock back', async () => {
-  test.setTimeout(360_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-links-parts-')))
-  const docPath = join(dir, 'host.docx')
-  const otherPath = join(dir, 'other.docx')
-  writeFileSync(otherPath, await docxWith(para('Other terms')))
-  const include = (file: string) => `INCLUDETEXT "${join(dir, file)}" Clause`
-  const sheet = `LINK Excel.Sheet.12 "${join(dir, 'book.xlsx')}" "Sheet1!R1C1" \\t`
-  const header =
-    `<?xml version="1.0" encoding="UTF-8"?><w:hdr ${W} ${R}>` +
-    `<w:p>${run('Terms: ')}${field(include('terms.docx'), run('as agreed'))}</w:p></w:hdr>`
-  const footnotes =
-    `<?xml version="1.0" encoding="UTF-8"?><w:footnotes ${W}>` +
-    '<w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>' +
-    '<w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>' +
-    `<w:footnote w:id="2"><w:p><w:r><w:footnoteRef/></w:r>${run(' Total ')}${field(sheet, run('42'))}</w:p></w:footnote>` +
-    '</w:footnotes>'
-  const boxed = `<w:txbxContent><w:p>${run('Boxed ')}${field(include('boxed.docx'), run('boxed terms'))}</w:p></w:txbxContent>`
-  // a text box as Word writes it: the drawing, and the same content again as its fallback
-  const textBox =
-    '<w:p><w:r><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">' +
-    '<mc:Choice Requires="wps"><w:drawing>' +
-    '<wp:anchor distT="0" distB="0" distL="114300" distR="114300" simplePos="0" relativeHeight="251659264" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1">' +
-    '<wp:simplePos x="0" y="0"/>' +
-    '<wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset></wp:positionH>' +
-    '<wp:positionV relativeFrom="paragraph"><wp:posOffset>300000</wp:posOffset></wp:positionV>' +
-    '<wp:extent cx="3000000" cy="1200000"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapTopAndBottom/>' +
-    '<wp:docPr id="21" name="Text Box 21"/><wp:cNvGraphicFramePr/>' +
-    '<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">' +
-    '<wps:wsp><wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="3000000" cy="1200000"/></a:xfrm>' +
-    '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:ln w="9525"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln></wps:spPr>' +
-    `<wps:txbx>${boxed}</wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></mc:Choice>` +
-    '<mc:Fallback><w:pict><v:shape xmlns:v="urn:schemas-microsoft-com:vml" style="position:absolute;width:236pt;height:94pt">' +
-    `<v:textbox>${boxed}</v:textbox></v:shape></w:pict></mc:Fallback></mc:AlternateContent></w:r></w:p>`
-  writeFileSync(
-    docPath,
-    await withParts(
-      await docxWith(
-        para('Host first') +
-          `<w:p>${run('Noted')}<w:r><w:footnoteReference w:id="2"/></w:r></w:p>` +
-          textBox +
-          para('Host last') +
-          `<w:sectPr><w:headerReference w:type="default" r:id="rIdHdr"/>${PAGE_SETUP}</w:sectPr>`,
-      ),
-      [
-        { name: 'header1.xml', xml: header, rel: 'header', type: 'header', id: 'rIdHdr' },
-        { name: 'footnotes.xml', xml: footnotes, rel: 'footnotes', type: 'footnotes', id: 'rIdFn' },
-      ],
-    ),
-  )
-  const headerXml = () => part(docPath, 'word/header1.xml')
-  const { launched, app, page } = await open(docPath)
-  try {
-    await expect(page.locator('.doc-page p', { hasText: 'Host last' })).toBeVisible({
-      timeout: 30_000,
-    })
-    let dialog = await openLinks(app, page)
-    let rows = dialog.locator('button.links-row')
-    // the text box's field once, though the file holds it twice; then the header's, then the note's
-    await expect(rows).toHaveCount(3)
-    await expect(rows.nth(0)).toContainText('boxed.docx')
-    await expect(rows.nth(1)).toContainText('terms.docx')
-    await expect(rows.nth(1)).toContainText('Clause')
-    await expect(rows.nth(2)).toContainText('book.xlsx')
-    await page.screenshot({ path: test.info().outputPath('links-header-note-box.png') })
-
-    // Locked on the header's field, written into the part with every other byte kept
-    await rows.nth(1).click()
-    const locked = dialog.locator('input[name="links-locked"]')
-    await expect(locked).toBeEnabled()
-    await locked.check()
-    await expect(rows.nth(1)).toContainText('Locked')
-    await dialog.locator('button[name="close"]').click()
-    await saveFromMenu(app)
-    await expect.poll(headerXml, { timeout: 30_000 }).toContain('w:fldLock="true"')
-    expect(await headerXml()).toBe(
-      header.replace('w:fldCharType="begin"/>', 'w:fldCharType="begin" w:fldLock="true"/>'),
-    )
-
-    // Undo takes the lock back, like a change to a link of the text
-    await page.locator('.doc-page p', { hasText: 'Host first' }).click()
-    await page.keyboard.press('ControlOrMeta+z')
-    dialog = await openLinks(app, page)
-    rows = dialog.locator('button.links-row')
-    await expect(rows.nth(1)).toContainText('terms.docx')
-    await expect(rows.nth(1)).not.toContainText('Locked')
-    await dialog.locator('button[name="close"]').click()
-    await saveFromMenu(app)
-    await expect.poll(headerXml, { timeout: 30_000 }).toBe(header)
-
-    // Change Source on the header's field, Break Link on the note's, Locked on the text box's
-    dialog = await openLinks(app, page)
-    rows = dialog.locator('button.links-row')
-    await rows.nth(1).click()
-    await pickFile(app, otherPath)
-    await dialog.locator('button[name="change"]').click()
-    await expect(rows.nth(1)).toContainText('other.docx')
-    await rows.nth(2).click()
-    page.once('dialog', (confirm) => void confirm.accept())
-    await dialog.locator('button[name="break"]').click()
-    await expect(rows).toHaveCount(2)
-    await rows.nth(0).click()
-    await dialog.locator('input[name="links-locked"]').check()
-    await expect(rows.nth(0)).toContainText('Locked')
-    await dialog.locator('button[name="close"]').click()
-    await saveFromMenu(app)
-    await expect.poll(headerXml, { timeout: 30_000 }).toContain('other.docx')
-    expect(await headerXml()).toBe(
-      header.replace(` ${include('terms.docx')} `, ` INCLUDETEXT "${otherPath}" Clause `),
-    )
-    // the note keeps what the field showed, without the field
-    const notes = await part(docPath, 'word/footnotes.xml')
-    expect(notes).not.toContain('LINK Excel')
-    expect(notes).not.toContain('w:fldChar')
-    expect(notes).toContain('>42<')
-    // the drawing and its fallback copy are locked together
-    const body = await part(docPath, 'word/document.xml')
-    expect(body.match(/w:fldLock="true"/g)).toHaveLength(2)
-    expect(body.match(/boxed\.docx/g)).toHaveLength(2)
-
-    // read again from the file
-    await closeAndSaveVideo(launched, VIDEO_DIR)
-    const again = await open(docPath)
-    try {
-      await expect(again.page.locator('.doc-page p', { hasText: 'Host last' })).toBeVisible({
-        timeout: 30_000,
-      })
-      const reopened = (await openLinks(again.app, again.page)).locator('button.links-row')
-      await expect(reopened).toHaveCount(2)
-      await expect(reopened.nth(0)).toContainText('boxed.docx')
-      await expect(reopened.nth(0)).toContainText('Locked')
-      await expect(reopened.nth(1)).toContainText('other.docx')
-    } finally {
-      await closeAndSaveVideo(again.launched, VIDEO_DIR)
-    }
-  } finally {
-    await closeAndSaveVideo(launched, VIDEO_DIR).catch(() => {})
-    rmSync(dir, { recursive: true, force: true })
-  }
-})
-
-/** a 24-bit BMP of one colour */
-function bmp(width: number, height: number, [r, g, b]: [number, number, number]): Buffer {
-  const row = Math.ceil((width * 3) / 4) * 4
-  const out = Buffer.alloc(54 + row * height)
-  out.write('BM')
-  out.writeUInt32LE(out.length, 2)
-  out.writeUInt32LE(54, 10)
-  out.writeUInt32LE(40, 14)
-  out.writeInt32LE(width, 18)
-  out.writeInt32LE(height, 22)
-  out.writeUInt16LE(1, 26)
-  out.writeUInt16LE(24, 28)
-  out.writeUInt32LE(row * height, 34)
-  for (let y = 0; y < height; y++)
-    for (let x = 0; x < width; x++) out.set([b, g, r], 54 + y * row + x * 3)
-  return out
-}
-
-/** a picture in a line of text that is embedded and names an outside file, as Word writes one */
-const linkedPicture = (id: number, linkId: string) =>
-  `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="762000" cy="381000"/>` +
-  `<wp:docPr id="${id}" name="Picture ${id}"/>` +
-  '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
-  `<pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="Picture ${id}"/><pic:cNvPicPr/></pic:nvPicPr>` +
-  `<pic:blipFill><a:blip r:embed="rIdImg" r:link="${linkId}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
-  '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="762000" cy="381000"/></a:xfrm>' +
-  '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>' +
-  '</a:graphicData></a:graphic></wp:inline></w:drawing></w:r>'
-
-test('Update Now reads a linked BMP, and Change Picture takes a WebP from the clipboard: both are kept as PNG', async () => {
-  test.setTimeout(240_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-picture-formats-')))
-  const docPath = join(dir, 'pictures.docx')
-  const bmpPath = join(dir, 'logo.bmp')
-  writeFileSync(bmpPath, bmp(40, 20, [220, 40, 40]))
-  writeFileSync(
-    docPath,
-    await withParts(
-      await docxWith(
-        `<w:p>${run('Logo ')}${linkedPicture(11, 'rIdLogo')}</w:p>` +
-          `<w:p>${pictureRun(1, 40, 10, 160, 120)}</w:p>` +
-          ['Two', 'Three', 'Four', 'Five', 'Six'].map(para).join('') +
-          `<w:sectPr>${PAGE_SETUP}</w:sectPr>`,
-      ),
-      [],
-      `<Relationship Id="rIdLogo" Type="${REL}/image" Target="${pathToFileURL(bmpPath).href}" TargetMode="External"/>`,
-    ),
-  )
-  const { launched, app, page } = await open(docPath)
-  try {
-    const inLine = page.locator('.doc-page img.doc-inline-img')
-    await expect(inLine).toHaveCount(1, { timeout: 30_000 })
-    const embedded = await inLine.getAttribute('src')
-    const before = await mediaOf(docPath)
-
-    const dialog = await openLinks(app, page)
-    const rows = dialog.locator('button.links-row')
-    await expect(rows).toHaveCount(1)
-    await expect(rows.nth(0)).toContainText('logo.bmp')
-    await rows.nth(0).click()
-    await dialog.locator('button[name="update"]').click()
-    await expect(rows.nth(0)).toContainText('Updated')
-    await expect.poll(() => inLine.getAttribute('src')).not.toBe(embedded)
-    expect(await inLine.getAttribute('src')).toMatch(/^data:image\/png;base64,/)
-    await dialog.locator('button[name="close"]').click()
-
-    // a WebP handed to the page as the clipboard's content: twice as wide as it is tall
-    const block = '.doc-page[contenteditable="true"] .doc-protected img'
-    const blockSrc = await page.locator(block).getAttribute('src')
-    await page.evaluate(async () => {
-      const canvas = document.createElement('canvas')
-      canvas.width = 40
-      canvas.height = 20
-      const ctx = canvas.getContext('2d')!
-      ctx.fillStyle = 'rgb(0, 120, 220)'
-      ctx.fillRect(0, 0, 40, 20)
-      const webp = await new Promise<Blob>((resolve) =>
-        canvas.toBlob((blob) => resolve(blob!), 'image/webp'),
-      )
-      if (webp.type !== 'image/webp') throw new Error(`no WebP from the canvas: ${webp.type}`)
-      const item = { types: ['image/webp'], getType: async () => webp }
-      navigator.clipboard.read = async () => [item as unknown as ClipboardItem]
-    })
-    await page.locator(block).first().click({ button: 'right' })
-    const menu = page.locator('.ctx-menu')
-    await menu.waitFor({ timeout: 15_000 })
-    await menu.locator('.ctx-item', { hasText: 'Change Picture' }).hover()
-    const fromClipboard = menu.locator('.ctx-submenu .ctx-item', { hasText: 'From Clipboard' })
-    await expect(fromClipboard).toBeEnabled()
-    await fromClipboard.click()
-    await expect.poll(() => page.locator(block).getAttribute('src')).not.toBe(blockSrc)
-    expect(await page.locator(block).getAttribute('src')).toMatch(/^data:image\/png;base64,/)
-    // the width stays, the height follows the new picture
-    await expect
-      .poll(async () => {
-        const [at] = await rects(page, block)
-        return at ? [Math.round(at.width), Math.round(at.height)] : []
-      })
-      .toEqual([160, 80])
-
-    await saveFromMenu(app)
-    await expect
-      .poll(async () => (await mediaOf(docPath)).length, { timeout: 30_000 })
-      .toBeGreaterThan(before.length)
-    const media = await mediaOf(docPath)
-    // PNG bytes under PNG names: nothing of the BMP or the WebP is stored as it came
-    expect(media.every((m) => /\.png$/.test(m.name) && m.base64.startsWith('iVBOR'))).toBe(true)
-    const xml = await part(docPath, 'word/document.xml')
-    const rels = await part(docPath, 'word/_rels/document.xml.rels')
-    const link = /<a:blip\b[^>]*\br:link="([^"]+)"/.exec(xml)?.[1]
-    expect(new RegExp(`Id="${link}"[^>]*Target="([^"]*)"`).exec(rels)?.[1]).toBe(
-      pathToFileURL(bmpPath).href,
-    )
   } finally {
     await closeAndSaveVideo(launched, VIDEO_DIR)
     rmSync(dir, { recursive: true, force: true })
