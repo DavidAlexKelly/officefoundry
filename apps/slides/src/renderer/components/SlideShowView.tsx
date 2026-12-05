@@ -13,7 +13,7 @@
  *   ⌘A arrow, E erases the ink, - and ⌘. end the show (PowerPoint for Mac)
  * - Right-click opens PowerPoint's show menu (next/previous/last viewed/see all slides/screen/end)
  */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type Konva from 'konva'
 import type { RenderNode, RenderSlide, ShapeRenderNode } from '@genoffice/pptx-render'
 import type {
@@ -273,8 +273,9 @@ export function SlideShowView({
     }
   }, [curIdx])
 
-  // Load the page's animations when the page changes/prefetch completes (forward = initial state, back/jump = finished state)
-  useEffect(() => {
+  // Load the page's animations when the page changes/prefetch completes (forward = initial state, back/jump = finished state).
+  // Before the first paint of the page: a shape that enters later must not show for a frame first.
+  useLayoutEffect(() => {
     player.load(showAnimations(allAnims?.[order[pos]!] ?? [], setup), navModeRef.current, true)
   }, [allAnims, pos, order, player.load, setup, lap]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -891,13 +892,16 @@ export function SlideShowView({
                     linkAt(e) || triggerAt(e) || objectActionAt(e, 'click') ? 'pointer' : ''
                 }}
               >
-                <AnimatedSlideStage
-                  slide={shownSlide!}
-                  images={images}
-                  width={fitW}
-                  states={player.states}
-                  stageRef={(st) => (stageRef.current = st)}
-                />
+                {/* nothing until the show's animations are known: without them every shape would show */}
+                {allAnims && (
+                  <AnimatedSlideStage
+                    slide={shownSlide!}
+                    images={images}
+                    width={fitW}
+                    states={player.states}
+                    stageRef={(st) => (stageRef.current = st)}
+                  />
+                )}
                 <ShowMediaLayer
                   key={order[pos]!}
                   slide={recordMode || setup?.showNarration === false ? shownSlide! : slide}

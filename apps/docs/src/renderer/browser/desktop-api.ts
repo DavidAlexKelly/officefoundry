@@ -16,6 +16,7 @@ import {
   MARKDOWN_MEDIA_DIR_TOKEN,
   type AutoSaveDefault,
   type DesktopApi,
+  type DocFileInfo,
   type DocTheme,
   type MenuCommand,
   type MergeDataSourceResponse,
@@ -147,6 +148,23 @@ export function getDocTheme(): DocTheme {
 
 // ---- documents ----
 
+/**
+ * File > Properties' General tab: the size of the document as the host holds it,
+ * from the last open or save in this tab. A host document has no folder and no
+ * creation time, so the path is the name alone and both times are that open or save.
+ */
+let fileFacts: (DocFileInfo & { id: string }) | null = null
+function rememberFile(id: string, name: string, size: number): void {
+  const now = Date.now()
+  fileFacts = {
+    id,
+    path: `/${name}`,
+    sizeBytes: size,
+    createdMs: fileFacts?.id === id ? fileFacts.createdMs : now,
+    modifiedMs: now,
+  }
+}
+
 /** one-shot URL serving the bytes, as the editor expects of OpenFileResult.dataUrl */
 function bytesUrl(bytes: Uint8Array, mime = DOCX_MIME): string {
   const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: mime }))
@@ -212,6 +230,7 @@ async function toOpenResult(
     return null
   }
   rememberRecent(doc.id)
+  rememberFile(doc.id, doc.name, doc.bytes.length)
   const draft = await host()
     .drafts.get(doc.id)
     .catch(() => null)
@@ -539,6 +558,7 @@ export function installBrowserDesktop(): void {
       })
       if (!result.ok) return { ok: false, error: result.canceled ? undefined : result.error }
       known.set(result.id, result.name)
+      rememberFile(result.id, result.name, bytes.length)
       await host()
         .drafts.delete(path)
         .catch(() => {})
@@ -705,7 +725,11 @@ export function installBrowserDesktop(): void {
     },
     renameDoc: async () => ({ ok: false, error: 'failed' }),
     moveDoc: async () => null,
-    fileInfo: async () => null,
+    fileInfo: async () => {
+      if (!fileFacts) return null
+      const { id: _id, ...info } = fileFacts
+      return info
+    },
     pickMergeDataSource: async (): Promise<MergeDataSourceResponse> => {
       const file = await pickLocalFile(['.xlsx', '.csv'])
       if (!file) return null
