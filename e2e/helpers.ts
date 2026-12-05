@@ -58,7 +58,10 @@ interface LaunchOptions {
   openFile?: string
   /** the editor to start when there is no openFile; with neither, the launch starts on the home screen (e2e/home) */
   app?: EditorApp
-  /** the desktop build's environment switches; none applies to a page */
+  /**
+   * the desktop build's environment switches; a page reads only
+   * GENOFFICE_NUMBER_LOCALE, as the browser's language
+   */
   env?: Record<string, string>
 }
 
@@ -88,7 +91,8 @@ export async function launchShell(options: LaunchOptions = {}): Promise<Launched
     viewport: WINDOW,
     acceptDownloads: true,
     permissions: ['clipboard-read', 'clipboard-write', 'local-fonts'],
-    locale: 'en-US',
+    // the region the number separators follow: the desktop read it from the system
+    locale: options.env?.GENOFFICE_NUMBER_LOCALE ?? 'en-US',
     colorScheme: 'light',
   })
   const fake = new FakeApp(context, { userDataDir, origin, settings: options.settings ?? {} })
@@ -176,6 +180,10 @@ function settingsAsPrefs(settings: Record<string, unknown>): Record<string, unkn
       updatedAt: Number(settings.autoSaveDefaultUpdatedAt ?? 0),
     }
   }
+  // the desktop's shared settings file held the app and document themes
+  if (typeof settings.theme === 'string') prefs['office-foundry:ui.theme'] = settings.theme
+  if (typeof settings.documentTheme === 'string')
+    prefs['office-foundry:ui.documentTheme'] = settings.documentTheme
   return prefs
 }
 

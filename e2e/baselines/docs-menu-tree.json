@@ -15,15 +15,8 @@
         "accelerator": "CmdOrCtrl+O"
       },
       {
-        "label": "Open Recent"
-      },
-      {
         "label": "",
         "type": "separator"
-      },
-      {
-        "label": "Close",
-        "accelerator": "CmdOrCtrl+W"
       },
       {
         "label": "Save",
@@ -35,14 +28,6 @@
       },
       {
         "label": "Save as Template…"
-      },
-      {
-        "label": "Move…",
-        "disabled": true
-      },
-      {
-        "label": "Rename…",
-        "disabled": true
       },
       {
         "label": "",
@@ -83,9 +68,6 @@
         "type": "separator"
       },
       {
-        "label": "Name with AI…"
-      },
-      {
         "label": "Export as PDF…"
       },
       {
@@ -96,13 +78,6 @@
       },
       {
         "label": "Export as Images…"
-      },
-      {
-        "label": "",
-        "type": "separator"
-      },
-      {
-        "label": "Back to Home"
       }
     ]
   },
@@ -125,12 +100,10 @@
       },
       {
         "label": "Cut",
-        "role": "cut",
         "disabled": true
       },
       {
         "label": "Copy",
-        "role": "copy",
         "disabled": true
       },
       {
@@ -138,8 +111,7 @@
         "type": "separator"
       },
       {
-        "label": "Paste",
-        "role": "paste"
+        "label": "Paste"
       },
       {
         "label": "Paste Special…",
@@ -165,8 +137,7 @@
         ]
       },
       {
-        "label": "Select All",
-        "role": "selectall"
+        "label": "Select All"
       },
       {
         "label": "",
@@ -394,17 +365,11 @@
         "checked": false
       },
       {
-        "label": "Enter Full Screen",
-        "role": "togglefullscreen"
+        "label": "Enter Full Screen"
       },
       {
         "label": "",
         "type": "separator"
-      },
-      {
-        "label": "AI Sidebar",
-        "type": "checkbox",
-        "checked": true
       },
       {
         "label": "Dark Mode",
@@ -412,20 +377,47 @@
         "checked": false
       },
       {
-        "label": "Interface Zoom In",
-        "accelerator": "CmdOrCtrl+Alt+="
-      },
-      {
-        "label": "Interface Zoom Out",
-        "accelerator": "CmdOrCtrl+Alt+-"
-      },
-      {
         "label": "",
         "type": "separator"
       },
       {
-        "label": "Reset Interface Zoom",
-        "accelerator": "CmdOrCtrl+Alt+0"
+        "label": "Theme",
+        "submenu": [
+          {
+            "label": "Light",
+            "type": "checkbox",
+            "checked": false
+          },
+          {
+            "label": "Dark",
+            "type": "checkbox",
+            "checked": false
+          },
+          {
+            "label": "Use System Setting",
+            "type": "checkbox",
+            "checked": true
+          },
+          {
+            "label": "",
+            "type": "separator"
+          },
+          {
+            "label": "Page Follows Theme",
+            "type": "checkbox",
+            "checked": true
+          },
+          {
+            "label": "Light Page",
+            "type": "checkbox",
+            "checked": false
+          },
+          {
+            "label": "Dark Page",
+            "type": "checkbox",
+            "checked": false
+          }
+        ]
       }
     ]
   },
@@ -797,9 +789,6 @@
             "accelerator": "Alt+CmdOrCtrl+L"
           },
           {
-            "label": "Editor"
-          },
-          {
             "label": "",
             "type": "separator"
           },
@@ -823,29 +812,7 @@
         ]
       },
       {
-        "label": "Thesaurus…",
-        "accelerator": "Ctrl+Alt+Cmd+R"
-      },
-      {
         "label": "Hyphenation…"
-      },
-      {
-        "label": "Translate",
-        "submenu": [
-          {
-            "label": "Translate Selection"
-          },
-          {
-            "label": "Translate Document"
-          },
-          {
-            "label": "",
-            "type": "separator"
-          },
-          {
-            "label": "Set Document Translation Language…"
-          }
-        ]
       },
       {
         "label": "Language…"
@@ -901,6 +868,10 @@
       },
       {
         "label": "Customize Keyboard…"
+      },
+      {
+        "label": "",
+        "type": "separator"
       }
     ]
   },
@@ -1078,16 +1049,6 @@
   {
     "label": "Window",
     "submenu": [
-      {
-        "label": "New Window"
-      },
-      {
-        "label": "Arrange All"
-      },
-      {
-        "label": "Merge All Windows",
-        "disabled": true
-      },
       {
         "label": "Split",
         "type": "checkbox",

@@ -460,15 +460,7 @@ html.genoffice-popover-open .ribbon-tabs {
   -webkit-app-region: no-drag;
 }
 
-/* standalone-window chrome insets; in a shell tab (mode=tab) the tab strip
-   above owns the traffic lights / caption buttons */
-.ribbon-tabs-mac {
-  padding-left: 84px;
-}
-
-.ribbon-tabs-win {
-  padding-right: 150px;
-}
+/* no insets for window controls: the page runs in a browser tab, which has none */
 
 .ribbon-tabs > button:not(.qa-btn) {
   -webkit-app-region: no-drag;

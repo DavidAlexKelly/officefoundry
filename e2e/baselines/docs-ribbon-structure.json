@@ -1,31 +1,6 @@
 {
   "Home": [
     {
-      "group": "Genspark AI",
-      "controls": [
-        {
-          "name": "Genspark AI",
-          "tag": "button"
-        },
-        {
-          "name": "AI Summarize",
-          "tag": "button"
-        },
-        {
-          "name": "AI Polish",
-          "tag": "button"
-        },
-        {
-          "name": "AI Format",
-          "tag": "button"
-        },
-        {
-          "name": "AI Mind Map",
-          "tag": "button"
-        }
-      ]
-    },
-    {
       "group": "Convert",
       "controls": [
         {
@@ -849,15 +824,7 @@
       "group": "Proofing",
       "controls": [
         {
-          "name": "Editor",
-          "tag": "button"
-        },
-        {
           "name": "Spelling",
-          "tag": "button"
-        },
-        {
-          "name": "Thesaurus",
           "tag": "button"
         },
         {
@@ -869,10 +836,6 @@
     {
       "group": "Language",
       "controls": [
-        {
-          "name": "Translate",
-          "tag": "button"
-        },
         {
           "name": "Language",
           "tag": "button"
@@ -908,11 +871,6 @@
         },
         {
           "name": "Show Comments",
-          "tag": "button",
-          "disabled": true
-        },
-        {
-          "name": "AI Resolve Comments",
           "tag": "button",
           "disabled": true
         }
@@ -962,11 +920,6 @@
         {
           "name": "Next Change",
           "tag": "button"
-        },
-        {
-          "name": "AI Revision Summary",
-          "tag": "button",
-          "disabled": true
         }
       ]
     },
@@ -1090,24 +1043,7 @@
       "group": "Window",
       "controls": [
         {
-          "name": "New Tab",
-          "tag": "button"
-        },
-        {
-          "name": "Arrange All",
-          "tag": "button"
-        },
-        {
-          "name": "Merge All Windows",
-          "tag": "button",
-          "disabled": true
-        },
-        {
           "name": "Split",
-          "tag": "button"
-        },
-        {
-          "name": "Switch Tabs",
           "tag": "button"
         }
       ]
@@ -1117,33 +1053,6 @@
       "controls": [
         {
           "name": "Dark Mode",
-          "tag": "button"
-        }
-      ]
-    }
-  ],
-  "Zotero": [
-    {
-      "group": "Zotero",
-      "controls": [
-        {
-          "name": "Add/Edit Citation",
-          "tag": "button"
-        },
-        {
-          "name": "Add/Edit Bibliography",
-          "tag": "button"
-        },
-        {
-          "name": "Document Preferences",
-          "tag": "button"
-        },
-        {
-          "name": "Refresh",
-          "tag": "button"
-        },
-        {
-          "name": "Unlink Citations",
           "tag": "button"
         }
       ]

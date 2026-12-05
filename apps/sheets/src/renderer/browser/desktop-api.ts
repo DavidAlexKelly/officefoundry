@@ -94,9 +94,6 @@ function channel<T>() {
 
 const menuActions = channel<MenuAction>()
 const recoveryPrompts = channel<RecoveryPromptPayload>()
-const themeChanges = channel<UiTheme>()
-const docThemeChanges = channel<DocTheme>()
-const autoSaveChanges = channel<AutoSaveDefault>()
 
 // under the e2e suite: the menu actions the desktop main process sent the window
 exposeSendForTests((channel, action) => {
@@ -114,19 +111,22 @@ const PREF_THEME = 'ui.theme'
 const PREF_DOC_THEME = 'ui.documentTheme'
 const PREF_AUTOSAVE = 'sheets.autoSaveDefault'
 
+function watchPref<T>(key: string, handler: (value: T) => void): () => void {
+  const off = getHost().prefs.subscribe(key, (value) => handler(value as T))
+  return () => void off()
+}
+
 export function getUiTheme(): UiTheme {
   return getHost().prefs.get<UiTheme>(PREF_THEME, 'system')
 }
 export function setUiTheme(theme: UiTheme): void {
   getHost().prefs.set(PREF_THEME, theme)
-  themeChanges.emit(theme)
 }
 export function getDocTheme(): DocTheme {
   return getHost().prefs.get<DocTheme>(PREF_DOC_THEME, 'follow')
 }
 export function setDocTheme(theme: DocTheme): void {
   getHost().prefs.set(PREF_DOC_THEME, theme)
-  docThemeChanges.emit(theme)
 }
 
 // ---- documents and sessions ---------------------------------------------------
@@ -370,9 +370,10 @@ export function createBrowserDesktopApi(): DesktopApi {
     getNumberLocale: async () => navigator.language,
     onLanguageChanged: () => () => undefined,
     getTheme: async () => getUiTheme(),
-    onThemeChanged: (handler) => themeChanges.on(handler),
+    // the host's preferences reach every tab of the suite: a change made in another one applies here
+    onThemeChanged: (handler) => watchPref<UiTheme>(PREF_THEME, handler),
     getDocumentTheme: async () => getDocTheme(),
-    onDocumentThemeChanged: (handler) => docThemeChanges.on(handler),
+    onDocumentThemeChanged: (handler) => watchPref<DocTheme>(PREF_DOC_THEME, handler),
     // the unit Docs' Preferences pick applies across the suite, as the desktop shell's did
     getMeasurementUnit: async () =>
       measurementUnitState(host.prefs.get(MEASUREMENT_UNIT_PREF, null)),
@@ -381,7 +382,7 @@ export function createBrowserDesktopApi(): DesktopApi {
     getAutoSaveDefault: async () =>
       host.prefs.get<AutoSaveDefault>(PREF_AUTOSAVE, { on: false, updatedAt: 0 }),
     getCsvImportLimit: async () => 256,
-    onAutoSaveDefaultChanged: (handler) => autoSaveChanges.on(handler),
+    onAutoSaveDefaultChanged: (handler) => watchPref<AutoSaveDefault>(PREF_AUTOSAVE, handler),
     onChromePressed: () => () => undefined,
     async selectWorkbook() {
       await initialDocument()
