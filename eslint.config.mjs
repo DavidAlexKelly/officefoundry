@@ -18,6 +18,10 @@ export default tseslint.config(
       'scripts/drivers/**',
       'apps/*/build/**',
       'packages/*/src/vendor/**',
+      // the end-to-end suite's reports and outputs
+      'e2e/playwright-report/**',
+      'e2e/test-results/**',
+      'e2e/artifacts/**',
       // Browser-side extractor fragments are function-body slices (top-level
       // return), not modules; they are injected as raw text.
     ],
