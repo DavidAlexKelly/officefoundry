@@ -26,8 +26,8 @@ import { EventEmitter } from 'node:events'
 import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { extname, join, resolve } from 'node:path'
-import { FakeApp, type FakeElectronApplication } from './fake-electron'
+import { join, resolve } from 'node:path'
+import { appForPath, FakeApp, type FakeElectronApplication } from './fake-electron'
 import { installFoundryMock } from './foundry-mock'
 import { staticServer } from './static-server'
 
@@ -38,39 +38,8 @@ export type EditorApp = 'docs' | 'sheets' | 'slides'
 /** what the desktop shell's tab had around the editor: the editor itself fills the window here */
 export const WINDOW = { width: 1360, height: 860 }
 
-const APP_BY_EXT: Record<string, EditorApp> = {
-  '.docx': 'docs',
-  '.dotx': 'docs',
-  '.docm': 'docs',
-  '.dotm': 'docs',
-  '.doc': 'docs',
-  '.dot': 'docs',
-  '.rtf': 'docs',
-  '.odt': 'docs',
-  '.ott': 'docs',
-  '.txt': 'docs',
-  '.htm': 'docs',
-  '.html': 'docs',
-  '.hwp': 'docs',
-  '.hwpx': 'docs',
-  '.pdf': 'docs',
-  '.xlsx': 'sheets',
-  '.xlsm': 'sheets',
-  '.xltx': 'sheets',
-  '.xls': 'sheets',
-  '.csv': 'sheets',
-  '.tsv': 'sheets',
-  '.ods': 'sheets',
-  '.pptx': 'slides',
-  '.pptm': 'slides',
-  '.potx': 'slides',
-  '.ppsx': 'slides',
-  '.ppt': 'slides',
-  '.odp': 'slides',
-}
-
 export function appForFile(path: string): EditorApp {
-  return APP_BY_EXT[extname(path).toLowerCase()] ?? 'docs'
+  return appForPath(path) as EditorApp
 }
 
 interface LaunchOptions {
@@ -160,6 +129,8 @@ export async function waitForPageWithUrl(
 ): Promise<Page> {
   const fake = app as unknown as FakeApp
   const deadline = Date.now() + timeoutMs
+  // a document the home screen's API opened takes over the page: wait for it
+  if (fake.navigation) await fake.navigation
   for (;;) {
     const hit = fake.pageMatching(urlPart)
     if (hit) return hit

@@ -26,7 +26,9 @@ test('slides chrome darkens while the slide canvas stays paper-white', async () 
   const launched = await launchShell({ onboardingSeen: true, videoDir: 'theme-visual-slides' })
   try {
     const shellPage = await findShellPage(launched.app)
-    await shellPage.locator('.quick-card', { hasText: 'AI Slides' }).click()
+    await shellPage.evaluate(() =>
+      (window as unknown as { aiOffice: { newSlide(): Promise<void> } }).aiOffice.newSlide(),
+    )
     const editorPage = await waitForPageWithUrl(launched.app, '://slides/')
     await editorPage.waitForSelector('.stage-wrap canvas', { timeout: 20_000 })
 

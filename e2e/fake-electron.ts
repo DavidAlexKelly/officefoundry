@@ -26,6 +26,7 @@ import { EventEmitter } from 'node:events'
 import { existsSync, readFileSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
+import { crc32, deflateSync } from 'node:zlib'
 import { basename, dirname, join } from 'node:path'
 
 export type FakeElectronApplication = import('@playwright/test').ElectronApplication
@@ -70,6 +71,12 @@ export class FakeApp {
   readonly documents = new Map<string, { path: string; name: string }>()
   /** files the page picked, by name: a Save As of the same name goes back where it came from */
   private readonly picked = new Map<string, string>()
+  /** downloads being stored, by the name the page gave them */
+  private readonly downloads = new Map<string, Promise<void>>()
+  /** the page load the desktop home screen's API started, until it is done */
+  navigation: Promise<void> | null = null
+  /** the UI theme the home screen's API last set */
+  private theme = 'system'
   readonly saves: string[] = []
   readonly externalOpens: string[] = []
   private readonly paths: Record<string, string>
@@ -170,6 +177,60 @@ export class FakeApp {
    * the box and the spec clicks it).
    */
   async installPickers(): Promise<void> {
+    // the desktop home screen's window.aiOffice: a new document or an opened
+    // file takes over the launch's page, as the desktop opened it in a tab
+    await this.ctx.exposeBinding('__e2eShell', (source, op: string, arg?: string) => {
+      if (op === 'setTheme') return this.setTheme(String(arg))
+      if (op === 'getTheme') return this.theme
+      const app = { newDoc: 'docs', newSheet: 'sheets', newSlide: 'slides' }[op]
+      let url: string | null = null
+      if (app) url = `${this.origin}/${app}/index.html`
+      else if (op === 'openPath' && arg && existsSync(arg)) {
+        const pk = encodeURIComponent(this.adoptDocument(arg))
+        url = `${this.origin}/${appForPath(arg)}/index.html?document=${pk}`
+      }
+      if (!url) return false
+      const page = source.page
+      // after the call returns, so the spec's evaluate is not torn down with the page
+      this.navigation = new Promise<void>((resolve) => setTimeout(resolve, 0))
+        .then(() => page.goto(url))
+        .then(
+          () => undefined,
+          () => undefined,
+        )
+      return true
+    })
+    await this.ctx.addInitScript(() => {
+      const w = window as unknown as {
+        aiOffice?: Record<string, unknown>
+        __e2eShell: (op: string, arg?: string) => Promise<boolean>
+      }
+      w.aiOffice ??= {
+        newDoc: () => w.__e2eShell('newDoc').then(() => undefined),
+        newSheet: () => w.__e2eShell('newSheet').then(() => undefined),
+        newSlide: () => w.__e2eShell('newSlide').then(() => undefined),
+        openPath: (path: string) => w.__e2eShell('openPath', path),
+        setTheme: (theme: string) => w.__e2eShell('setTheme', theme).then(() => undefined),
+        getTheme: () => w.__e2eShell('getTheme'),
+      }
+    })
+    // an export resolves in the page once its download is stored
+    await this.ctx.exposeBinding('__e2eDownloaded', async (_source, name: string) => {
+      const deadline = Date.now() + 15_000
+      while (!this.downloads.has(name) && Date.now() < deadline)
+        await new Promise((resolve) => setTimeout(resolve, 50))
+      const job = this.downloads.get(name)
+      this.downloads.delete(name)
+      await job?.catch(() => undefined)
+    })
+    await this.ctx.addInitScript(() => {
+      const w = window as unknown as {
+        GENOFFICE_E2E?: Record<string, unknown>
+        __e2eDownloaded: (name: string) => Promise<unknown>
+      }
+      w.GENOFFICE_E2E ??= {}
+      w.GENOFFICE_E2E.downloaded = (name: string) => w.__e2eDownloaded(name)
+    })
     await this.ctx.exposeBinding(
       '__e2eMessageBox',
       async (_source, options: Record<string, unknown>) => {
@@ -224,7 +285,11 @@ export class FakeApp {
     const marked = page as Page & { __e2eWatched?: boolean }
     if (marked.__e2eWatched) return
     marked.__e2eWatched = true
-    page.on('dialog', (dialog) => void this.answerDialog(dialog))
+    page.on('dialog', (dialog) => {
+      // a spec that listens for the dialog itself answers it
+      if ((page as unknown as EventEmitter).listenerCount('dialog') > 1) return
+      void this.answerDialog(dialog)
+    })
     page.on('download', (download) => void this.saveDownload(download))
     page.on('filechooser', async (chooser) => {
       if (!this.stubbed('showOpenDialog')) return
@@ -256,7 +321,37 @@ export class FakeApp {
     }
   }
 
-  private async saveDownload(download: Download): Promise<void> {
+  /**
+   * The desktop home screen's theme switch: the editors' `ui.theme` preference
+   * (the Foundry host's store), told to every open page as another tab's change.
+   */
+  private async setTheme(theme: string): Promise<boolean> {
+    this.theme = theme
+    const key = 'office-foundry:ui.theme'
+    const value = JSON.stringify(theme)
+    await Promise.all(
+      this.pages().map((page) =>
+        page
+          .evaluate(
+            ({ key, value }) => {
+              localStorage.setItem(key, value)
+              window.dispatchEvent(new StorageEvent('storage', { key, newValue: value }))
+            },
+            { key, value },
+          )
+          .catch(() => undefined),
+      ),
+    )
+    return true
+  }
+
+  private saveDownload(download: Download): Promise<void> {
+    const job = this.storeDownload(download)
+    this.downloads.set(download.suggestedFilename(), job)
+    return job.catch(() => undefined)
+  }
+
+  private async storeDownload(download: Download): Promise<void> {
     const target = await this.saveAsTarget(download.suggestedFilename())
     if (!target) return void (await download.cancel())
     await download.saveAs(target)
@@ -447,6 +542,8 @@ export class FakeApp {
         createFromBuffer: (buffer: Buffer) => image(buffer.toString('base64')),
         createFromDataURL: (url: string) => image(url.split(',')[1] ?? null),
         createEmpty: () => image(null),
+        createFromBitmap: (bitmap: Buffer, size: { width: number; height: number }) =>
+          image(pngFromBgra(bitmap, size.width, size.height).toString('base64')),
       },
       dialog: fake.dialog,
       nativeTheme: {
@@ -644,15 +741,88 @@ async function writeClipboard(
   page: Page,
   data: { text?: string; html?: string; png?: string | null },
 ): Promise<void> {
-  await page.evaluate(async ({ text, html, png }) => {
-    const parts: Record<string, Blob> = {}
-    if (text !== undefined) parts['text/plain'] = new Blob([text], { type: 'text/plain' })
-    if (html !== undefined) parts['text/html'] = new Blob([html], { type: 'text/html' })
-    if (png) {
-      const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0))
-      parts['image/png'] = new Blob([bytes], { type: 'image/png' })
+  await page.evaluate(
+    async ({ text, html, png }) => {
+      const parts: Record<string, Blob> = {}
+      if (text !== undefined) parts['text/plain'] = new Blob([text], { type: 'text/plain' })
+      if (html !== undefined) parts['text/html'] = new Blob([html], { type: 'text/html' })
+      if (png) {
+        const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0))
+        parts['image/png'] = new Blob([bytes], { type: 'image/png' })
+      }
+      if (!Object.keys(parts).length) parts['text/plain'] = new Blob([''], { type: 'text/plain' })
+      await navigator.clipboard.write([new ClipboardItem(parts)])
+    },
+    { text: data.text, html: data.html, png: data.png },
+  )
+}
+
+const APP_BY_EXT: Record<string, string> = {
+  docx: 'docs',
+  docm: 'docs',
+  dotx: 'docs',
+  dotm: 'docs',
+  doc: 'docs',
+  dot: 'docs',
+  rtf: 'docs',
+  odt: 'docs',
+  ott: 'docs',
+  txt: 'docs',
+  htm: 'docs',
+  html: 'docs',
+  hwp: 'docs',
+  hwpx: 'docs',
+  pdf: 'docs',
+  xlsx: 'sheets',
+  xlsm: 'sheets',
+  xltx: 'sheets',
+  xls: 'sheets',
+  csv: 'sheets',
+  tsv: 'sheets',
+  ods: 'sheets',
+  pptx: 'slides',
+  pptm: 'slides',
+  potx: 'slides',
+  ppsx: 'slides',
+  ppt: 'slides',
+  odp: 'slides',
+}
+
+/** the editor a file opens in */
+export function appForPath(path: string): string {
+  return APP_BY_EXT[path.split('.').pop()?.toLowerCase() ?? ''] ?? 'docs'
+}
+
+/** a PNG of a BGRA bitmap, as Electron's nativeImage.createFromBitmap takes */
+function pngFromBgra(bitmap: Buffer, width: number, height: number): Buffer {
+  const raw = Buffer.alloc((width * 4 + 1) * height)
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const from = (y * width + x) * 4
+      const to = y * (width * 4 + 1) + 1 + x * 4
+      raw[to] = bitmap[from + 2]
+      raw[to + 1] = bitmap[from + 1]
+      raw[to + 2] = bitmap[from]
+      raw[to + 3] = bitmap[from + 3]
     }
-    if (!Object.keys(parts).length) parts['text/plain'] = new Blob([''], { type: 'text/plain' })
-    await navigator.clipboard.write([new ClipboardItem(parts)])
-  }, data)
+  }
+  const chunk = (type: string, data: Buffer) => {
+    const length = Buffer.alloc(4)
+    length.writeUInt32BE(data.length)
+    const body = Buffer.concat([Buffer.from(type, 'ascii'), data])
+    const crc = Buffer.alloc(4)
+    crc.writeUInt32BE(crc32(body))
+    return Buffer.concat([length, body, crc])
+  }
+  const header = Buffer.alloc(13)
+  header.writeUInt32BE(width, 0)
+  header.writeUInt32BE(height, 4)
+  header[8] = 8
+  header[9] = 6
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', header),
+    chunk('IDAT', deflateSync(raw)),
+    chunk('IEND', Buffer.alloc(0)),
+  ])
 }

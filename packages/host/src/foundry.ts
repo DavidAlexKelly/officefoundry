@@ -1,4 +1,5 @@
 import { createIndexedDbDraftStore, createLocalPrefStore } from './stores'
+import { downloadSettledForTests } from './e2e'
 import type {
   ExportRequest,
   HostDocument,
@@ -182,6 +183,7 @@ export function createFoundryHost(config: FoundryConfig): OfficeHost {
       // exports (PDF, images, CSV) are downloads; they are not new versions
       const { downloadBytes } = await import('./local')
       downloadBytes(request.name, request.bytes, request.mime)
+      await downloadSettledForTests(request.name)
       return { ok: true, id: '', name: request.name }
     },
     async userName(): Promise<string> {

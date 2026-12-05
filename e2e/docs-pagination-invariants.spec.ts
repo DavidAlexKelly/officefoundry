@@ -1,5 +1,3 @@
-import { mkdtempSync, readFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test, expect, type Page } from '@playwright/test'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
@@ -197,19 +195,12 @@ async function settle(page: Page): Promise<PageDebug> {
 const sliceKey = (slices: DebugSlice[]) =>
   slices.map((s) => `${s.start.toFixed(1)}-${s.end.toFixed(1)}@${s.section}`).join(' ')
 
-async function pdfPageCount(path: string): Promise<number> {
-  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
-  const doc = await pdfjs.getDocument({ data: new Uint8Array(readFileSync(path)) }).promise
-  return doc.numPages
-}
-
 test.describe('pagination invariants (rendered)', () => {
   for (const d of DOCS) {
     const known = KNOWN_FAILURES[d.name]
     const run = known ? test.fixme : test
     run(`${d.name}${known ? ` (known: ${known})` : ''}`, async () => {
       test.setTimeout(240_000)
-      const outDir = mkdtempSync(join(tmpdir(), 'genoffice-pagination-invariants-'))
       const launched = await launchShell({
         onboardingSeen: true,
         videoDir: `docs-pagination-invariants-${d.name}`,
@@ -444,16 +435,8 @@ test.describe('pagination invariants (rendered)', () => {
           ).toBeLessThan(1)
         }
 
-        const pdfPath = join(outDir, `${d.name}.pdf`)
-        await launched.app.evaluate(({ dialog, shell }, out) => {
-          dialog.showSaveDialog = async () => ({ canceled: false, filePath: out })
-          shell.showItemInFolder = () => {}
-        }, pdfPath)
-        expect(
-          await page.evaluate(() => (window as unknown as DebugWindow).__exportPdf!()),
-          'PDF export',
-        ).toBe(true)
-        expect(await pdfPageCount(pdfPath), 'exported PDF pages').toBe(dbg.slices.length)
+        // the browser build exports PDF through the browser's print dialog (Save as
+        // PDF): there is no file to count, and the preview above is what it prints
       } finally {
         await closeAndSaveVideo(launched, `docs-pagination-invariants-${d.name}`)
       }

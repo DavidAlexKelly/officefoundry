@@ -65,6 +65,7 @@ test('a file that is not really a PDF ends on the could-not-open alert', async (
   try {
     const alert = await launched.page.waitForEvent('dialog', { timeout: 120_000 })
     expect(alert.message()).toContain('broken.pdf')
+    await alert.accept()
   } finally {
     await closeAndSaveVideo(launched, 'docs-open-pdf-broken')
   }

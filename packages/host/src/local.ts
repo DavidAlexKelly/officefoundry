@@ -1,4 +1,5 @@
 import { createIndexedDbDraftStore, createLocalPrefStore } from './stores'
+import { downloadSettledForTests } from './e2e'
 import type {
   ExportRequest,
   HostDocument,
@@ -115,6 +116,7 @@ export function createLocalHost(): OfficeHost {
       }
     }
     downloadBytes(name, bytes, mime)
+    await downloadSettledForTests(name)
     return { ok: true, id: localId(name), name }
   }
 

@@ -21,6 +21,7 @@ export interface E2eMenuItem {
 interface E2eSeam {
   menu?: () => E2eMenuItem[]
   send?: (channel: string, ...args: unknown[]) => void
+  downloaded?: (name: string) => Promise<unknown>
 }
 
 function seam(): E2eSeam | null {
@@ -39,4 +40,19 @@ export function exposeMenuForTests(menu: () => E2eMenuItem[]): void {
 export function exposeSendForTests(send: (channel: string, ...args: unknown[]) => void): void {
   const target = seam()
   if (target) target.send = send
+}
+
+/**
+ * Under the suite: wait until the suite has stored the download of `name` the
+ * page just started, so an export resolves once its file exists, as a desktop
+ * export resolved once its file was written. Nothing to wait for otherwise.
+ */
+export async function downloadSettledForTests(name: string): Promise<void> {
+  const downloaded = seam()?.downloaded
+  if (typeof downloaded !== 'function') return
+  try {
+    await downloaded(name)
+  } catch {
+    // the suite's own failure shows in the spec
+  }
 }
