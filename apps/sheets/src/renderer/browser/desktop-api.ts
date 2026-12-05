@@ -144,8 +144,13 @@ interface SessionMeta {
 
 const sessions = new Map<string, SessionMeta>()
 /** documents queued to open (the host's initial document, a dropped file) */
-const queued: HostDocument[] = []
+const queued: QueuedDocument[] = []
 let initialChecked = false
+/** the page's own new workbook, opened when there is no document to show */
+let blankQueued = false
+
+/** a document to open; `newBlank` is a new workbook no file holds yet */
+type QueuedDocument = HostDocument & { newBlank?: true }
 const transfers = new Map<string, { sessionId: string; edits: WorkbookCellEdit[] }>()
 
 const WORKBOOK_ACCEPT = ['.xlsx', '.xlsm', '.xltx', '.xltm', '.xls', '.csv', '.tsv', '.ods', '.ots']
@@ -185,7 +190,7 @@ async function askRecovery(name: string, savedAt: number): Promise<boolean> {
   })
 }
 
-async function openDocument(doc: HostDocument): Promise<WorkbookFile> {
+async function openDocument(doc: QueuedDocument): Promise<WorkbookFile> {
   const ext = doc.name.slice(doc.name.lastIndexOf('.') + 1).toLowerCase()
   const draftKey = draftKeyOf(doc)
   let request: OpenRequest = { name: doc.name, bytes: doc.bytes }
@@ -201,12 +206,13 @@ async function openDocument(doc: HostDocument): Promise<WorkbookFile> {
   }
   const file = await call('open', request)
   sessions.set(file.sessionId, {
-    hostId: doc.readOnly ? null : doc.id,
+    hostId: doc.readOnly || doc.newBlank ? null : doc.id,
     name: doc.name,
-    needsSaveAs: file.needsSaveAs === true || doc.readOnly === true,
+    needsSaveAs: file.needsSaveAs === true || doc.readOnly === true || doc.newBlank === true,
     csv: ext === 'csv' && !restored,
     draftKey,
   })
+  if (doc.newBlank) return { ...file, needsSaveAs: true, unsavedNew: true }
   return restored ? { ...file, restoredFromRecovery: true, name: doc.name, path: doc.name } : file
 }
 
@@ -509,6 +515,12 @@ export function createBrowserDesktopApi(): DesktopApi {
     consumeNewBlankWorkbook: async () => false,
     async hasQueuedWorkbook() {
       await initialDocument()
+      // nothing to open: a new workbook, as the desktop's New spreadsheet made
+      // one (its first Save is a Save As; until then AutoSave keeps a draft)
+      if (queued.length === 0 && !blankQueued) {
+        blankQueued = true
+        queued.push({ id: 'new', name: 'Book1.xlsx', bytes: new Uint8Array(0), newBlank: true })
+      }
       return queued.length > 0
     },
     getUserDisplayName: () => host.userName(),
