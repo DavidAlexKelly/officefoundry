@@ -232,8 +232,10 @@ export class FakeApp {
       const native = window.open.bind(window)
       window.open = ((url?: string | URL, target?: string, features?: string) => {
         const href = url instanceof URL ? url.href : String(url ?? '')
-        // the app's own popups (the slide show's audience window) open for real
-        if (/^(https?|mailto):/i.test(href) && !/\bpopup\b/.test(features ?? '')) {
+        // the app's own tabs and popups (a compare result, the slide show's
+        // audience window) open for real; links to other sites go to the shell
+        const own = new URL(href, location.href).origin === location.origin
+        if (!own && /^(https?|mailto):/i.test(href) && !/\bpopup\b/.test(features ?? '')) {
           void w.__e2eOpenExternal(href)
           return null
         }
@@ -289,6 +291,29 @@ export class FakeApp {
       }
       w.GENOFFICE_E2E ??= {}
       w.GENOFFICE_E2E.messageBox = (options: unknown) => w.__e2eMessageBox(options)
+    })
+    // a name the page asks for (Save Current Theme) where the desktop showed a
+    // save dialog: a spec's showSaveDialog answers it; otherwise the page's own box shows
+    await this.ctx.exposeBinding(
+      '__e2ePromptName',
+      async (_source, options: { defaultValue: string; extension?: string }) => {
+        if (!this.stubbed('showSaveDialog')) return undefined
+        const file = options.extension
+          ? `${options.defaultValue}.${options.extension}`
+          : options.defaultValue
+        const answer = (await this.dialog.showSaveDialog(undefined, { defaultPath: file })) as
+          { canceled?: boolean; filePath?: string } | undefined
+        if (!answer || answer.canceled || !answer.filePath) return null
+        return basename(answer.filePath).replace(/\.[^.]*$/, '')
+      },
+    )
+    await this.ctx.addInitScript(() => {
+      const w = window as unknown as {
+        GENOFFICE_E2E?: Record<string, unknown>
+        __e2ePromptName: (options: unknown) => Promise<unknown>
+      }
+      w.GENOFFICE_E2E ??= {}
+      w.GENOFFICE_E2E.promptName = (options: unknown) => w.__e2ePromptName(options)
     })
     await this.ctx.exposeBinding('__e2ePickFile', async (_source, accept: string[]) => {
       const answer = (await this.dialog.showOpenDialog(undefined, {

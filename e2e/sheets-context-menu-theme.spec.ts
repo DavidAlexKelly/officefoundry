@@ -2,7 +2,9 @@
 import { test, expect } from '@playwright/test'
 import { createRequire } from 'node:module'
 // the esbuild Vite ships with: the suite adds no bundler of its own
-const { build } = createRequire(require.resolve('vite'))('esbuild') as typeof import('esbuild')
+const { build } = createRequire(require.resolve('vite'))('esbuild') as {
+  build(options: Record<string, unknown>): Promise<unknown>
+}
 import { createServer, type Server } from 'node:http'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'

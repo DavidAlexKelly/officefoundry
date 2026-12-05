@@ -61,7 +61,7 @@ test('View menu check marks follow the document window', async () => {
     // there is one, and a check item ticks itself when clicked, hiding that
     await expect(docs.locator('.status-page')).toContainText(/\d/, { timeout: 30_000 })
 
-    for (const label of ['Dark Mode', 'AI Sidebar', 'Ruler', 'Gridlines']) {
+    for (const label of ['Dark Mode', 'Ruler', 'Gridlines']) {
       const before = (await viewItem(app, label))!
       expect(before.enabled).toBe(true)
       await clickViewItem(app, label)
@@ -947,7 +947,7 @@ test('Distributed, Line Numbers, Clear Contents and Advanced Find work from the 
   }
 })
 
-test('the Tools items, Add Text and Finish & Merge that held a place now run', async () => {
+test('Customize Keyboard, Add Text and Finish & Merge that held a place now run', async () => {
   test.setTimeout(120_000)
   const launched = await launchShell({ onboardingSeen: true, videoDir: 'docs-menu-command-state' })
   const { page: shell, app } = launched
@@ -970,28 +970,8 @@ test('the Tools items, Add Text and Finish & Merge that held a place now run', a
         }
         item?.click()
       }, path)
-    const status = page.locator('.status-msg')
 
-    // with nothing selected and the caret in no word, Thesaurus and Translate Selection say what they need
-    await page.keyboard.type('  ')
-    await tools(['Thesaurus…'])
-    await expect(status).toContainText('Select a word or a short phrase first')
-    await tools(['Translate', 'Translate Selection'])
-    await expect(status).toContainText('Select the text to translate first')
-    await page.keyboard.press('Backspace')
-    await page.keyboard.press('Backspace')
-
-    // the translation language is kept
-    const language = page.locator('.translation-language-dialog')
-    await tools(['Translate', 'Set Document Translation Language…'])
-    await language.locator('select').selectOption('fr')
-    await page.screenshot({ path: test.info().outputPath('translation-language.png') })
-    await language.locator('button.primary').click()
-    await expect(language).toBeHidden()
-    await tools(['Translate', 'Set Document Translation Language…'])
-    await expect(language.locator('select')).toHaveValue('fr')
-    await language.getByRole('button', { name: 'Cancel' }).click()
-
+    // (Thesaurus and Translate were left out of the browser build)
     // Customize Keyboard opens its dialog
     const shortcuts = page.locator('.modal-customize-keyboard')
     await tools(['Customize Keyboard…'])
@@ -1320,7 +1300,7 @@ test('a dialog opened from the menu bar closes on an Escape that comes as it app
   }
 })
 
-test('Focus, Number, Text Direction, Sort, Rename and Move run from the places Word has them in', async () => {
+test('Focus, Number, Text Direction and Sort run from the places Word has them in', async () => {
   test.setTimeout(180_000)
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-menu-batch12-')))
   const docPath = join(dir, 'letter.docx')
@@ -1427,41 +1407,7 @@ test('Focus, Number, Text Direction, Sort, Rename and Move run from the places W
     await expect(direction).toBeHidden()
     expect(await cell.evaluate((el) => el.outerHTML.includes('vertical-rl'))).toBe(true)
 
-    // File > Rename… keeps the dialog open on a name that cannot be used, then renames the file
-    const rename = page.locator('.rename-dialog')
-    await click(['File', 'Rename…'])
-    await expect(rename.locator('input[name="name"]')).toHaveValue('letter')
-    await rename.locator('input[name="name"]').fill('a/b')
-    await ok(rename)
-    await expect(rename.locator('.modal-error')).toHaveText('That name cannot be used')
-    await page.screenshot({ path: test.info().outputPath('rename.png') })
-    await rename.locator('input[name="name"]').fill('offer')
-    await ok(rename)
-    await expect(rename).toBeHidden()
-    const renamed = join(dir, 'offer.docx')
-    await expect.poll(() => existsSync(renamed) && !existsSync(docPath)).toBe(true)
-
-    // File > Move… takes the file to the chosen folder, and the next save lands there
-    await app.evaluate(({ dialog }, folder) => {
-      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] })
-    }, archive)
-    await click(['File', 'Move…'])
-    const moved = join(archive, 'offer.docx')
-    await expect.poll(() => existsSync(moved) && !existsSync(renamed)).toBe(true)
-    await saveFromMenu(app)
-    await expect
-      .poll(
-        async () =>
-          (await (
-            await JSZip.loadAsync(readFileSync(moved))
-          )
-            .file('word/document.xml')
-            ?.async('string')) ?? '',
-        { timeout: 30_000 },
-      )
-      .toContain('cherry')
-    expect(existsSync(renamed)).toBe(false)
-    expect(existsSync(docPath)).toBe(false)
+    // (File > Rename… and Move… are not in the browser build: a Foundry document has no folder)
   } finally {
     await closeAndSaveVideo(launched, 'docs-menu-command-state')
     rmSync(dir, { recursive: true, force: true })

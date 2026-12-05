@@ -7,7 +7,11 @@
 import { getHost } from '@genoffice/host'
 import { exposeSendForTests } from '@genoffice/host/e2e'
 import { reportCommandState } from './menu-state'
-import { MEASUREMENT_UNIT_CHANNELS } from '@genoffice/ui/measurement'
+import {
+  MEASUREMENT_UNIT_CHANNELS,
+  MEASUREMENT_UNIT_PREF,
+  measurementUnitState,
+} from '@genoffice/ui/measurement'
 import { putFile } from '@genoffice/host/memfs'
 import carlitoRegular from '@genoffice/ui/fonts/Carlito-Regular.ttf?url'
 import carlitoBold from '@genoffice/ui/fonts/Carlito-Bold.ttf?url'
@@ -64,7 +68,13 @@ function registerShellChannels(): void {
   ipcMain.handle('app:get-auto-save-default', (): AutoSaveDefault =>
     prefs.get<AutoSaveDefault>(PREF_AUTOSAVE, { on: false, updatedAt: 0 }),
   )
-  ipcMain.handle(MEASUREMENT_UNIT_CHANNELS.get, () => null)
+  // the unit Docs' Preferences pick applies across the suite, as the desktop shell's did
+  ipcMain.handle(MEASUREMENT_UNIT_CHANNELS.get, () =>
+    measurementUnitState(prefs.get(MEASUREMENT_UNIT_PREF, null)),
+  )
+  prefs.subscribe(MEASUREMENT_UNIT_PREF, (value) =>
+    webContents.fromId(1)?.send(MEASUREMENT_UNIT_CHANNELS.changed, measurementUnitState(value)),
+  )
   // the commands' checked and enabled state, for the page's menu bar
   ipcMain.on('slides:command-state', (_event: unknown, value: unknown) => reportCommandState(value))
 }

@@ -315,6 +315,7 @@ export const en = {
     'Theme fonts changed; written to the document on save (styles that reference theme fonts take effect in Word)',
   appThemeColorsApplied: 'Theme colors "{name}" applied; written to the document on save',
   appThemeSaved: 'Theme "{name}" saved',
+  appThemeSaveName: 'Save the current theme as:',
   appThemeFileNoTheme: '{name} has no theme',
   appStyleSetReset: 'Styles are back to what the document had when it was opened',
   appStyleSetSaved: 'Style set "{name}" saved on this computer',

@@ -23,8 +23,9 @@
  */
 import { chromium, type BrowserContext, type Page } from '@playwright/test'
 import { EventEmitter } from 'node:events'
-import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp } from 'node:fs/promises'
+import { existsSync, readFileSync } from 'node:fs'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { appForPath, FakeApp, type FakeElectronApplication } from './fake-electron'
@@ -86,20 +87,66 @@ export async function launchShell(options: LaunchOptions = {}): Promise<Launched
     executablePath: executablePath(),
     viewport: WINDOW,
     acceptDownloads: true,
-    permissions: ['clipboard-read', 'clipboard-write'],
+    permissions: ['clipboard-read', 'clipboard-write', 'local-fonts'],
     locale: 'en-US',
     colorScheme: 'light',
   })
   const fake = new FakeApp(context, { userDataDir, origin, settings: options.settings ?? {} })
+  // prefs the desktop kept as files in userData: the file seeds the pref at launch,
+  // and every write of the pref goes back to the file, so a spec can use either
+  const prefFiles: Record<string, string | null> = {}
+  for (const [key, file] of Object.entries(PREF_FILES)) {
+    const path = join(userDataDir, file)
+    prefFiles[key] = existsSync(path) ? readFileSync(path, 'utf8') : null
+  }
+  await context.exposeBinding(
+    '__e2ePrefFile',
+    async (_source, key: string, value: string | null) => {
+      const file = PREF_FILES[key]
+      if (!file) return
+      const path = join(userDataDir, file)
+      if (value === null) await rm(path, { force: true })
+      else await writeFile(path, value)
+    },
+  )
   await context.addInitScript(
-    ({ debugHooks }) => {
+    ({ debugHooks, prefs, prefFiles, launch }) => {
       ;(window as { GENOFFICE_E2E?: object }).GENOFFICE_E2E = {}
+      // desktop app-settings.json keys the browser keeps as host prefs, seeded once
+      for (const [key, value] of Object.entries(prefs)) {
+        if (localStorage.getItem(key) === null) localStorage.setItem(key, JSON.stringify(value))
+      }
+      const mirror = (
+        window as unknown as {
+          __e2ePrefFile: (key: string, value: string | null) => Promise<void>
+        }
+      ).__e2ePrefFile
+      const seeded = `e2e-seeded:${launch}`
+      if (localStorage.getItem(seeded) === null) {
+        for (const [key, value] of Object.entries(prefFiles)) {
+          if (value !== null) localStorage.setItem(key, value)
+        }
+        localStorage.setItem(seeded, '1')
+      }
+      const setItem = Storage.prototype.setItem
+      const removeItem = Storage.prototype.removeItem
+      Storage.prototype.setItem = function (key: string, value: string) {
+        setItem.call(this, key, value)
+        if (this === localStorage && key in prefFiles) void mirror(key, value)
+      }
+      Storage.prototype.removeItem = function (key: string) {
+        removeItem.call(this, key)
+        if (this === localStorage && key in prefFiles) void mirror(key, null)
+      }
       // GENOFFICE_DEBUG_HOOKS=1: the desktop preload's switch for the built
       // apps' debug hooks (Sheets' __genofficeDebug), set the same way here
       if (debugHooks) (window as { __genofficeDebugHooks?: boolean }).__genofficeDebugHooks = true
     },
     {
       debugHooks: (options.env?.GENOFFICE_DEBUG_HOOKS ?? process.env.GENOFFICE_DEBUG_HOOKS) === '1',
+      prefs: settingsAsPrefs(options.settings ?? {}),
+      prefFiles,
+      launch: randomUUID(),
     },
   )
   await installFoundryMock(context, fake)
@@ -115,9 +162,26 @@ export async function launchShell(options: LaunchOptions = {}): Promise<Launched
 }
 
 /** Close the launch. The desktop build saved a video here; the page build records none. */
+/** host prefs (localStorage keys) the desktop kept as files in userData */
+const PREF_FILES: Record<string, string> = {
+  'office-foundry:docs.keyOverrides': 'docs-keyboard.json',
+}
+
+/** the desktop settings the browser builds read from host prefs (localStorage) */
+function settingsAsPrefs(settings: Record<string, unknown>): Record<string, unknown> {
+  const prefs: Record<string, unknown> = {}
+  if (typeof settings.autoSaveDefault === 'boolean') {
+    prefs['office-foundry:docs.autoSaveDefault'] = {
+      on: settings.autoSaveDefault,
+      updatedAt: Number(settings.autoSaveDefaultUpdatedAt ?? 0),
+    }
+  }
+  return prefs
+}
+
 export async function closeAndSaveVideo(
   launched: LaunchedApp,
-  _name: string,
+  _name?: string,
 ): Promise<string | undefined> {
   await launched.app.close()
   return undefined

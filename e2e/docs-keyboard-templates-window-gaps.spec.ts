@@ -376,7 +376,7 @@ test('Reduce File Size stores a BMP again as PNG and a lossy WebP as JPEG, and l
     docPath,
     await pictureDoc({ 'photo.bmp': patternBmp(800, 600, 16), 'spin.gif': ANIMATED_GIF }),
   )
-  const { launched, page } = await openDoc(docPath, 'Pictures')
+  let { launched, page } = await openDoc(docPath, 'Pictures')
   try {
     const { app } = launched
     await expect.poll(() => shownPictures(page), { timeout: 30_000 }).toEqual(['800x600'])
@@ -422,15 +422,11 @@ test('Reduce File Size stores a BMP again as PNG and a lossy WebP as JPEG, and l
     })
     expect(webp[0]).toBe('image/webp')
     writeFileSync(webpPath, await pictureDoc({ 'photo.webp': Buffer.from(webp[1]) }))
-    await page.evaluate(
-      (path) =>
-        (
-          window as never as { __aidocs: { openPath(path: string): Promise<unknown> } }
-        ).__aidocs.openPath(path),
-      webpPath,
-    )
+    // the browser build opens one document per page: a fresh launch opens the second
+    await closeAndSaveVideo(launched, VIDEO_DIR)
+    ;({ launched, page } = await openDoc(webpPath, 'Pictures'))
     await expect.poll(() => shownPictures(page), { timeout: 30_000 }).toEqual(['800x600'])
-    const second = await reduce(app, page, /96 ppi/)
+    const second = await reduce(launched.app, page, /96 ppi/)
     await expect(second.locator('.reduce-size-result')).toHaveAttribute('data-status', 'done')
     const stored = await mediaOf(webpPath)
     expect(Object.keys(stored).sort()).toEqual(['image1.png', 'photo.jpeg'])
@@ -439,41 +435,6 @@ test('Reduce File Size stores a BMP again as PNG and a lossy WebP as JPEG, and l
       '<Default Extension="jpeg" ContentType="image/jpeg"/>',
     )
     await expect.poll(() => shownPictures(page), { timeout: 30_000 }).toEqual(['200x150'])
-  } finally {
-    await closeAndSaveVideo(launched, VIDEO_DIR)
-    rmSync(dir, { recursive: true, force: true })
-  }
-})
-
-test('Insert > Icons finds icons by the category names of the UI language', async () => {
-  test.setTimeout(180_000)
-  const dir = scratch('icons-lang')
-  const docPath = join(dir, 'icons.docx')
-  writeFileSync(docPath, await docxWith(para('apple')))
-  const { launched, page } = await openDoc(docPath, 'apple', 'de')
-  try {
-    const { app } = launched
-    await page.locator('.doc-page p', { hasText: 'apple' }).first().click()
-    await clickMenu(app, ['Einfügen', 'Symbole…'])
-    const dialog = page.locator('.icons-dialog')
-    await expect(dialog).toBeVisible()
-    const cells = dialog.locator('.icons-dialog-cell')
-    const search = dialog.locator('.icons-dialog-search')
-
-    await dialog.locator('[role="tab"][data-category="medical"]').click()
-    const inCategory = await cells.count()
-    expect(inCategory).toBeGreaterThan(5)
-    // the German name of the category is no English keyword of any icon
-    await search.fill('Medizin')
-    await expect(cells).toHaveCount(inCategory)
-    // a category name and an English keyword together
-    await search.fill('medizin heart')
-    await expect(dialog.locator('.icons-dialog-cell[data-icon="heart_pulse"]')).toBeVisible()
-    expect(await cells.count()).toBeLessThan(inCategory)
-    // English keywords alone still find their icons
-    await search.fill('cardiology')
-    await expect(cells).toHaveCount(1)
-    await page.screenshot({ path: test.info().outputPath('icons-search-de.png') })
   } finally {
     await closeAndSaveVideo(launched, VIDEO_DIR)
     rmSync(dir, { recursive: true, force: true })

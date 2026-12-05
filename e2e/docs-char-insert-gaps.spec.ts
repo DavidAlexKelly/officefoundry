@@ -373,7 +373,7 @@ test('Font Substitution: the stand-in for a missing font is picked, and Convert 
       return Math.abs(Math.round(drawn / zoom) - Math.round(inFamily))
     }, family)
 
-  /** the listed fonts this computer has: the chooser also offers Office fonts it may lack */
+  /** the listed fonts the page can draw: the chooser also offers Office fonts it may lack */
   const installed = (chooser: Locator) =>
     chooser.evaluate(async (select: HTMLSelectElement) => {
       const out: string[] = []
@@ -383,7 +383,11 @@ test('Font Substitution: the stand-in for a missing font is picked, and Convert 
           await new FontFace('e2e-probe', `local("${value.replace(/["\\]/g, '')}")`).load()
           out.push(value)
         } catch {
-          /* not on this computer */
+          // not on this computer; the browser build also offers the fonts it ships
+          const loaded = await document.fonts
+            .load(`16px "${value.replace(/["\\]/g, '')}"`)
+            .catch(() => [])
+          if (loaded.length > 0) out.push(value)
         }
       }
       return out

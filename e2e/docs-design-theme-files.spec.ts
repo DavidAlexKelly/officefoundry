@@ -8,7 +8,6 @@ import { test, expect, type ElectronApplication, type Page } from '@playwright/t
 import JSZip from 'jszip'
 import {
   copyFileSync,
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -106,7 +105,7 @@ async function open(userDataDir: string, docPath: string): Promise<LaunchedApp> 
     openFile: docPath,
     userDataDir,
   })
-  const page = await waitForPageWithUrl(launched.app, '://docs/')
+  const page = await waitForPageWithUrl(launched.app, '/docs/')
   await expect(page.locator('.doc-page :is(h1, p)', { hasText: 'Overview' }).first()).toBeVisible({
     timeout: 30_000,
   })
@@ -161,7 +160,7 @@ test('Design > Themes > Save Current Theme writes a theme file, lists it under C
   let launched = await open(userDataDir, docPath)
   try {
     let { app } = launched
-    let page = await waitForPageWithUrl(app, '://docs/')
+    let page = await waitForPageWithUrl(app, '/docs/')
     await expect.poll(() => look(page)).toMatchObject(OFFICE)
 
     await openThemes(page)
@@ -185,16 +184,14 @@ test('Design > Themes > Save Current Theme writes a theme file, lists it under C
     await page.getByTestId('theme-colors-blueWarm').click()
     await expect.poll(() => look(page)).toMatchObject(MINE)
 
-    // the save dialog starts in the themes folder, under the theme's name
-    const themesDir = await app.evaluate(({ app, dialog }) => {
+    // the name is asked for, starting from the theme's own name
+    await app.evaluate(({ dialog }) => {
       const state = globalThis as unknown as { themeSaveAsked?: string }
-      const dir = `${app.getPath('userData')}/Themes`
       dialog.showSaveDialog = (async (...args: unknown[]) => {
         const options = args[args.length - 1] as { defaultPath?: string }
         state.themeSaveAsked = options.defaultPath
-        return { canceled: false, filePath: `${dir}/Mine` }
+        return { canceled: false, filePath: 'Mine' }
       }) as typeof dialog.showSaveDialog
-      return dir
     })
     await openThemes(page)
     await gallery(page).getByTestId('theme-save').press('Enter')
@@ -203,28 +200,24 @@ test('Design > Themes > Save Current Theme writes a theme file, lists it under C
       await app.evaluate(
         () => (globalThis as unknown as { themeSaveAsked?: string }).themeSaveAsked,
       ),
-    ).toBe(join(themesDir, 'Facet.thmx'))
-    const thmxPath = join(themesDir, 'Mine.thmx')
-    const thmx = await JSZip.loadAsync(readFileSync(thmxPath))
-    expect(
-      Object.keys(thmx.files)
-        .filter((name) => !name.endsWith('/'))
-        .sort(),
-    ).toEqual([
-      '[Content_Types].xml',
-      '_rels/.rels',
-      'theme/theme/_rels/themeManager.xml.rels',
-      'theme/theme/theme1.xml',
-      'theme/theme/themeManager.xml',
-    ])
-    expect(themeFacts(await thmx.file('theme/theme/theme1.xml')!.async('string'))).toEqual({
+    ).toBe('Facet.thmx')
+    // the browser build keeps saved themes with the user's preferences
+    const savedXml = await page.evaluate(() => {
+      const themes = JSON.parse(
+        localStorage.getItem('office-foundry:docs.savedThemes') ?? '[]',
+      ) as {
+        name: string
+        xml: string
+      }[]
+      return themes.find((theme) => theme.name === 'Mine')?.xml ?? ''
+    })
+    expect(themeFacts(savedXml)).toEqual({
       name: 'Mine',
       colors: 'Blue Warm',
       accent1: '4A66AC',
       minor: 'Trebuchet MS',
       facetFormat: true,
     })
-    keep(thmxPath, 'Mine.thmx')
 
     // saving a theme is not an edit of the document: the pick before it is still the last step
     await openThemes(page)
@@ -245,7 +238,7 @@ test('Design > Themes > Save Current Theme writes a theme file, lists it under C
     await closeAndSaveVideo(launched, `${VIDEO_DIR}-save`)
     launched = await open(userDataDir, otherPath)
     app = launched.app
-    page = await waitForPageWithUrl(app, '://docs/')
+    page = await waitForPageWithUrl(app, '/docs/')
     const before = await look(page)
     expect(before).toMatchObject({ ...OFFICE, bodyFace: 'Aptos' })
     await openThemes(page)
@@ -273,7 +266,7 @@ test('Design > Themes > Save Current Theme writes a theme file, lists it under C
     await closeAndSaveVideo(launched, `${VIDEO_DIR}-apply`)
     launched = await open(userDataDir, otherPath)
     app = launched.app
-    page = await waitForPageWithUrl(app, '://docs/')
+    page = await waitForPageWithUrl(app, '/docs/')
     await expect.poll(() => look(page)).toEqual(live)
 
     // right-click > Delete takes the card and its file away
@@ -282,7 +275,9 @@ test('Design > Themes > Save Current Theme writes a theme file, lists it under C
     await page.getByTestId('theme-delete').click()
     await expect(gallery(page).locator('.theme-card')).toHaveCount(29)
     await expect(gallery(page).locator('.layout-menu-head')).toHaveCount(0)
-    await expect.poll(() => existsSync(thmxPath)).toBe(false)
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem('office-foundry:docs.savedThemes')))
+      .toBe('[]')
     await expect.poll(() => look(page)).toEqual(live)
   } finally {
     await closeAndSaveVideo(launched, `${VIDEO_DIR}-reopen`)
@@ -314,7 +309,7 @@ test('Design > Themes > Browse for Themes takes the theme of a theme file or a d
   let launched = await open(userDataDir, docPath)
   try {
     let { app } = launched
-    let page = await waitForPageWithUrl(app, '://docs/')
+    let page = await waitForPageWithUrl(app, '/docs/')
     await expect.poll(() => look(page)).toMatchObject(OFFICE)
     const before = await look(page)
     const browse = async (file: string | null) => {
@@ -397,7 +392,7 @@ test('Design > Themes > Browse for Themes takes the theme of a theme file or a d
     await closeAndSaveVideo(launched, `${VIDEO_DIR}-browse`)
     launched = await open(userDataDir, docPath)
     app = launched.app
-    page = await waitForPageWithUrl(app, '://docs/')
+    page = await waitForPageWithUrl(app, '/docs/')
     await expect.poll(() => look(page)).toEqual(live)
     // reopened on Facet, that is now the theme Reset goes back to
     await openThemes(page)

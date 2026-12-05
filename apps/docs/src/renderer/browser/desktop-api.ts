@@ -9,8 +9,9 @@ import {
   type HostDocument,
   type OfficeHost,
 } from '@genoffice/host'
-import { COMMANDS, type CommandId, type CommandMenuState } from '../../shared/commands'
-import type { KeyOverrides } from '../../shared/keybindings'
+import { COMMANDS, type CommandDef, type CommandMenuState } from '../../shared/commands'
+import { bindingId, type KeyOverrides } from '../../shared/keybindings'
+import { DOCS_MENU, type MenuNode } from '../../shared/menu-layout'
 import {
   MARKDOWN_MEDIA_DIR_TOKEN,
   type AutoSaveDefault,
@@ -28,6 +29,8 @@ import { docImportKindForPath } from '../../shared/open-file'
 import { readMergeDataSource } from './merge-data-source'
 import { MENU_STRINGS, type MenuStringKey } from '../menu-bar/menu-strings'
 import { t } from '../i18n/locale'
+import { promptName } from '@genoffice/ui/message-box'
+import { MEASUREMENT_UNIT_PREF, measurementUnitState } from '@genoffice/ui/measurement'
 import {
   convertPdfToDocxInWorker,
   PDF_IMPORT_MAX_BYTES,
@@ -109,7 +112,7 @@ export function requestPastePlain(): void {
 const PREF = {
   theme: 'ui.theme',
   docTheme: 'ui.documentTheme',
-  unit: 'ui.measurementUnit',
+  unit: MEASUREMENT_UNIT_PREF,
   autoSave: 'docs.autoSaveDefault',
   keyOverrides: 'docs.keyOverrides',
   themes: 'docs.savedThemes',
@@ -423,6 +426,36 @@ function menuLabel(key: string | undefined, id: string): string {
   return (key && MENU_STRINGS[key as MenuStringKey]) || id
 }
 
+/** every runnable command of the menu bar, filed under its top menu, for Customize Keyboard */
+function keyCatalog(): { id: string; label: string; menu: string; path: string }[] {
+  const out: { id: string; label: string; menu: string; path: string }[] = []
+  const walk = (nodes: readonly MenuNode[], menu: string, trail: string[]) => {
+    for (const node of nodes) {
+      if (node === '---' || (typeof node === 'object' && ('slot' in node || 'role' in node)))
+        continue
+      if (typeof node === 'object' && 'submenu' in node) {
+        walk(node.items, menu, [...trail, menuLabel(node.submenu, node.submenu)])
+        continue
+      }
+      const cmd = typeof node === 'string' ? node : node.cmd
+      const def: CommandDef = COMMANDS[cmd]
+      if (def.role || def.planned) continue
+      // Repeat's menu key is its greyed-out wording
+      const labelKey = cmd === 'repeat' ? 'menuRepeat' : def.menuKey
+      const label = menuLabel(typeof node === 'string' ? labelKey : node.label, cmd)
+      const id = bindingId(cmd, typeof node === 'string' ? undefined : node.payload)
+      out.push({ id, label, menu, path: [...trail, label].join(' \u25B8 ') })
+    }
+  }
+  for (const top of DOCS_MENU) {
+    const name = menuLabel(top.label, top.label)
+    walk(top.items, name, [name])
+  }
+  const help = menuLabel('menuHelp', 'Help')
+  walk(['shortcuts'], help, [help])
+  return out
+}
+
 let installed = false
 
 export function installBrowserDesktop(): void {
@@ -438,12 +471,13 @@ export function installBrowserDesktop(): void {
     onThemeChanged: (handler) => watchPref<UiTheme>(PREF.theme, handler),
     getDocumentTheme: async () => getDocTheme(),
     onDocumentThemeChanged: (handler) => watchPref<DocTheme>(PREF.docTheme, handler),
-    getMeasurementUnit: async () => ({ unit: pref(PREF.unit, null) }),
+    getMeasurementUnit: async () => measurementUnitState(pref(PREF.unit, null)),
     setMeasurementUnit: async (unit) => {
       host().prefs.set(PREF.unit, unit)
-      return { unit }
+      return measurementUnitState(unit)
     },
-    onMeasurementUnitChanged: (handler) => watchPref(PREF.unit, (unit) => handler({ unit })),
+    onMeasurementUnitChanged: (handler) =>
+      watchPref(PREF.unit, (unit) => handler(measurementUnitState(unit))),
     getAutoSaveDefault: async () =>
       pref<AutoSaveDefault>(PREF.autoSave, { on: false, updatedAt: 0 }),
     onAutoSaveDefaultChanged: (handler) => watchPref<AutoSaveDefault>(PREF.autoSave, handler),
@@ -457,7 +491,10 @@ export function installBrowserDesktop(): void {
     openDocxPath: async () => null,
     confirmDocumentReplace: async () => true,
     openDocxDecrypt: async () => ({ ok: false, reason: 'unsupported' }),
-    convertAltChunkHtml: async () => null,
+    convertAltChunkHtml: async (html) => {
+      const { altChunkHtmlToDocx } = await import('./alt-chunk-html')
+      return altChunkHtmlToDocx(html).catch(() => null)
+    },
     setDocPassword: async () => ({ ok: false }),
     docPasswordIntentRevision: async () => 0,
     discardDocPasswordIntents: async () => ({ ok: true }),
@@ -569,9 +606,22 @@ export function installBrowserDesktop(): void {
     listTemplates: async () => [],
     listThemes: async () => pref<SavedThemeEntry[]>(PREF.themes, []),
     saveTheme: async (defaultName, themeXml) => {
-      const name = defaultName.replace(/\.(thmx|xml)$/i, '') || 'Theme'
+      // the desktop asked through a save dialog in the themes folder; here the
+      // gallery is the folder, and the name is asked in the page
+      const stem = defaultName.replace(/\.(thmx|xml)$/i, '') || 'Theme'
+      const name = await promptName({
+        message: t('appThemeSaveName'),
+        defaultValue: stem,
+        okLabel: t('appSave'),
+        cancelLabel: t('appCancel'),
+        extension: 'thmx',
+      })
+      if (!name) return { ok: false }
+      // the theme goes by the name it is saved under, as a theme Word saves does
+      const { buildThmx, readThemeFileXml } = await import('@genoffice/docx-engine')
+      const xml = (await readThemeFileXml(await buildThmx(themeXml, name))) ?? themeXml
       const themes = pref<SavedThemeEntry[]>(PREF.themes, []).filter((t) => t.name !== name)
-      host().prefs.set(PREF.themes, [...themes, { name, xml: themeXml }])
+      host().prefs.set(PREF.themes, [...themes, { name, xml }])
       return { ok: true, path: name }
     },
     deleteTheme: async (name) => {
@@ -778,13 +828,7 @@ export function installBrowserDesktop(): void {
       lastCommandState = state
       commandStates.emit(state)
     },
-    keyCatalog: async () =>
-      (Object.entries(COMMANDS) as [CommandId, { menuKey?: string; planned?: true }][])
-        .filter(([, def]) => def.menuKey && !def.planned)
-        .map(([id, def]) => {
-          const label = menuLabel(def.menuKey, id).replace(/…$/, '')
-          return { id, label, menu: '', path: label }
-        }),
+    keyCatalog: async () => keyCatalog(),
     getKeyOverrides: async () => pref<KeyOverrides>(PREF.keyOverrides, {}),
     setKeyOverrides: async (overrides) => {
       host().prefs.set(PREF.keyOverrides, overrides)

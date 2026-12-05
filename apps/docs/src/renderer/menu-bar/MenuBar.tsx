@@ -88,6 +88,19 @@ interface ItemModel {
   separator?: boolean
 }
 
+/** commands with an item of their own in the menu bar, which is where their chord shows */
+const OWN_MENU_ITEM: ReadonlySet<string> = (() => {
+  const ids = new Set<string>(['shortcuts'])
+  const walk = (nodes: readonly MenuNode[]) => {
+    for (const node of nodes) {
+      if (typeof node === 'string') ids.add(node)
+      else if ('submenu' in node) walk(node.items)
+    }
+  }
+  for (const top of DOCS_MENU) walk(top.items)
+  return ids
+})()
+
 function modelOf(
   nodes: readonly MenuNode[],
   state: CommandMenuState,
@@ -113,11 +126,21 @@ function modelOf(
       if (id === 'redo') text = redoText
       if (id === 'repeat' && state.repeat)
         text = state.repeat === 'redo' ? redoText : label('menuRepeat')
+      // a command listed a second time under another label leaves the chord to its own item
       const own = labelKey ? undefined : def.accelerator
-      const builtIn = typeof own === 'object' ? own[IS_MAC ? 'mac' : 'other'] : own
-      const accelerator = def.role
-        ? undefined
-        : menuAccelerator(overrides, bindingId(id, payload), builtIn)
+      const builtIn =
+        id === 'paste-match-style'
+          ? IS_MAC
+            ? 'CmdOrCtrl+Alt+Shift+V'
+            : 'CmdOrCtrl+Shift+V'
+          : typeof own === 'object'
+            ? own[IS_MAC ? 'mac' : 'other']
+            : own
+      const showsChord = !labelKey || !!payload || !OWN_MENU_ITEM.has(id)
+      const accelerator =
+        (def.role && id !== 'paste-match-style') || !showsChord
+          ? undefined
+          : menuAccelerator(overrides, bindingId(id, payload), builtIn)
       items.push({
         key: `${id}:${payload ?? ''}:${index}`,
         label: text,
@@ -262,6 +285,7 @@ export function MenuBar(): ReactNode {
       key: 'preferences',
       label: label('menuPreferences'),
       accelerator: shownChord('CmdOrCtrl+,'),
+      chord: 'CmdOrCtrl+,',
       run: () => dispatchMenuCommand('preferences'),
     },
   ]
@@ -303,6 +327,14 @@ export function MenuBar(): ReactNode {
     if (top.label === 'menuView')
       items.push({ key: 'sep-theme', label: '', separator: true }, themeMenu)
     return { label: label(top.label), items }
+  })
+  // Help, which the desktop added after the shared layout
+  tops.push({
+    label: label('menuHelp'),
+    items: modelOf(['shortcuts'], state, overrides, {
+      'zoom-presets': zoomPresets,
+      'settings-off-mac': settings,
+    }),
   })
 
   latest.current = tops

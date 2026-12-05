@@ -1,4 +1,5 @@
 import { getHost, type HostDocument } from '@genoffice/host'
+import { MEASUREMENT_UNIT_PREF, measurementUnitState } from '@genoffice/ui/measurement'
 import { exposeSendForTests } from '@genoffice/host/e2e'
 import { showMessageBox } from '@genoffice/ui/message-box'
 import { tBrowser } from '../i18n/strings-browser'
@@ -372,6 +373,11 @@ export function createBrowserDesktopApi(): DesktopApi {
     onThemeChanged: (handler) => themeChanges.on(handler),
     getDocumentTheme: async () => getDocTheme(),
     onDocumentThemeChanged: (handler) => docThemeChanges.on(handler),
+    // the unit Docs' Preferences pick applies across the suite, as the desktop shell's did
+    getMeasurementUnit: async () =>
+      measurementUnitState(host.prefs.get(MEASUREMENT_UNIT_PREF, null)),
+    onMeasurementUnitChanged: (handler) =>
+      host.prefs.subscribe(MEASUREMENT_UNIT_PREF, (value) => handler(measurementUnitState(value))),
     getAutoSaveDefault: async () =>
       host.prefs.get<AutoSaveDefault>(PREF_AUTOSAVE, { on: false, updatedAt: 0 }),
     getCsvImportLimit: async () => 256,

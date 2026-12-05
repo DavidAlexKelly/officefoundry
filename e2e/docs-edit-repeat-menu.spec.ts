@@ -323,29 +323,7 @@ test("File, Edit and Tools carry Word's remaining items at Word's place", async 
     })
     expect(spelling[hideSpelling + 2].type).toBe('separator')
 
-    // Open Recent ends in a separator and More…, which opens the Open dialog
-    const recent = await menuItems(app, ['File', 'Open Recent'])
-    expect(recent.at(-2)?.type).toBe('separator')
-    expect(recent.at(-1)).toMatchObject({
-      label: 'More…',
-      enabled: true,
-      accelerator: 'Shift+CmdOrCtrl+O',
-    })
-    await app.evaluate(({ dialog }, file) => {
-      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] })
-    }, otherPath)
-    await clickMenu(app, ['File', 'Open Recent', 'More…'])
-    await expect
-      .poll(
-        async () => {
-          for (const win of app.windows())
-            if ((await win.locator('.doc-page p', { hasText: 'opened through More' }).count()) > 0)
-              return true
-          return false
-        },
-        { timeout: 30_000 },
-      )
-      .toBe(true)
+    // (Open Recent is not in the browser build: Foundry picks the document)
   } finally {
     await closeAndSaveVideo(launched, VIDEO_DIR)
     rmSync(dir, { recursive: true, force: true })

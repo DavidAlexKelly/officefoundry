@@ -22,10 +22,27 @@ export type ClipboardPayload = { html: string; text: string; image: Blob | null 
 /** A paste-special choice: one of the paste modes, or the bitmap flavor. */
 export type PasteChoice = PasteMode | 'picture'
 
+/**
+ * The clipboard's items, with its HTML as it was copied: the browser otherwise
+ * sanitizes HTML on the way in and drops its <head>, where the application that
+ * copied it names itself. The paste path cleans HTML itself, as it did the
+ * desktop clipboard's.
+ */
+async function readClipboardItems(): Promise<ClipboardItems> {
+  const read = navigator.clipboard.read as (options?: {
+    unsanitized?: string[]
+  }) => Promise<ClipboardItems>
+  try {
+    return await read.call(navigator.clipboard, { unsanitized: ['text/html'] })
+  } catch {
+    return navigator.clipboard.read()
+  }
+}
+
 export async function readClipboardPayload(): Promise<ClipboardPayload> {
   const payload: ClipboardPayload = { html: '', text: '', image: null }
   try {
-    for (const item of await navigator.clipboard.read()) {
+    for (const item of await readClipboardItems()) {
       if (!payload.text && item.types.includes('text/plain')) {
         payload.text = await (await item.getType('text/plain')).text()
       }
