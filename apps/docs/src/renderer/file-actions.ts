@@ -1733,7 +1733,7 @@ async function saveOnce(
           ? {
               ...prev,
               filePath: savedPath,
-              fileName: savedPath?.split(/[\\/]/).pop() ?? prev.fileName,
+              fileName: savedFileName(savedPath, prev.fileName),
             }
           : prev,
       )
@@ -1794,7 +1794,7 @@ async function saveOnce(
             ...prev,
             parsed: reparsed,
             filePath: savedPath,
-            fileName: savedPath?.split(/[\\/]/).pop() ?? prev.fileName,
+            fileName: savedFileName(savedPath, prev.fileName),
           }
         : prev,
     )
@@ -2016,6 +2016,12 @@ function deferExportToPreview(ctx: FileActionContext, outPath?: string): Promise
 // through), so the defer path returns without await and the flag clears
 // while the export is parked; the pending ref keeps the export exclusive
 // in the meantime, and the resume call claims (clears) it before re-entering.
+/** the name a saved document shows: the host's name for an id, else the path's last part */
+function savedFileName(savedPath: string | undefined | null, fallback: string): string {
+  if (!savedPath) return fallback
+  return window.desktop.displayName?.(savedPath) ?? savedPath.split(/[\\/]/).pop() ?? fallback
+}
+
 let printJobActive = false
 
 /** Resolves true only when a PDF was written to disk. */

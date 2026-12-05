@@ -441,6 +441,10 @@ export function App() {
     if (slides.length) void syncPrivateFonts()
   }, [slides])
   const [path, setPath] = useState<string | null>(null)
+  // The browser tab names the open deck (the desktop set the window title in main)
+  useEffect(() => {
+    if (path) document.title = baseName(path)
+  }, [path])
   // Deck references catalog fonts that are missing locally → one-click download banner
   const [missingFonts, setMissingFonts] = useState<string[]>([])
   const [fontBannerBusy, setFontBannerBusy] = useState(false)

@@ -47,11 +47,8 @@ for (const { ext, url, channel } of KINDS) {
         .poll(async () => (await stat(filePath)).size, { timeout: 15_000 })
         .toBeGreaterThan(0)
       expect((await readFile(filePath)).subarray(0, 2).toString()).toBe('PK')
-      // the tab still shows the file, not an untitled document
-      const shellPage = await waitForPageWithUrl(app, 'shell/out')
-      await expect(shellPage.locator('.tab-bar .tab-item:not(.tab-home)')).toContainText(
-        `empty.${ext}`,
-      )
+      // the page (the desktop's tab) still names the file, not an untitled document
+      await expect(editor).toHaveTitle(new RegExp(`empty\\.${ext}`))
     } finally {
       await closeAndSaveVideo(launched, `open-empty-${ext}`)
     }

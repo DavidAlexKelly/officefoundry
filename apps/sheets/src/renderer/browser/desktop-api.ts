@@ -213,6 +213,9 @@ async function openDocument(doc: QueuedDocument): Promise<WorkbookFile> {
     draftKey,
   })
   if (doc.newBlank) return { ...file, needsSaveAs: true, unsavedNew: true }
+  // a 0-byte .xlsx is an empty workbook, not a corrupt one: like the desktop,
+  // Save writes it back even with no edits (the restore path)
+  if (doc.bytes.byteLength === 0 && ext === 'xlsx') return { ...file, restoredFromRecovery: true }
   return restored ? { ...file, restoredFromRecovery: true, name: doc.name, path: doc.name } : file
 }
 

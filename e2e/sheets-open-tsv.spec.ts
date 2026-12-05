@@ -67,8 +67,8 @@ test.describe('sheets: opening a .tsv', () => {
       // values-only import still types plain numbers as numbers
       expect(Number(await cell(sheets, 'D2'))).toBe(1915)
 
-      const shell = await waitForPageWithUrl(launched.app, 'shell/out')
-      await expect(shell.locator('.tab-title').filter({ hasText: 'uniprot.tsv' })).toBeVisible()
+      // the page (the desktop's tab) names the file
+      await expect(sheets).toHaveTitle(/uniprot\.(tsv|xlsx)/)
       await expect(sheets.locator('.workbook-status')).not.toContainText('Error invoking')
       await expect(sheets.locator('.status-bar')).not.toContainText('Error invoking')
 

@@ -690,6 +690,7 @@ export function installBrowserDesktop(): void {
 
     print: () => browserPrint(),
     printsWholePreview: true,
+    displayName: (path) => known.get(path),
     exportPdf: async (defaultName) => {
       const name = `${defaultName.replace(/\.[^.]*$/, '') || 'Document'}.pdf`
       const restore = sizePrintedPages()

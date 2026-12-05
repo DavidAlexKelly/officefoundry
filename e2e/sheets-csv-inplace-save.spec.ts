@@ -44,8 +44,8 @@ test.describe('sheets: a CSV keeps its identity through Save', () => {
       await expect(
         sheets.locator('.csv-empty-notice').getByRole('button', { name: /^Open Workbook/ }),
       ).toBeVisible()
-      const shell = await waitForPageWithUrl(launched.app, 'shell/out')
-      await expect(shell.locator('.tab-title').filter({ hasText: 'empty.csv' })).toBeVisible()
+      // the page (the desktop's tab) names the file
+      await expect(sheets).toHaveTitle(/empty\.csv/)
       await expect(sheets.locator('.workbook-status')).not.toContainText('Error invoking')
       await expect(sheets.locator('.status-bar')).not.toContainText('Error invoking')
     } finally {
