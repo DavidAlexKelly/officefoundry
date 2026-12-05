@@ -518,7 +518,7 @@ test('the Window menu is Word’s, Split and the window chords work, and a secon
     if (IS_MAC) {
       const second = app
         .windows()
-        .filter((candidate) => candidate.url().includes('://docs/'))
+        .filter((candidate) => candidate.url().includes('/docs/'))
         .at(-1)!
       await second.locator('.doc-page').first().click()
       await second.keyboard.press('Meta+F6')

@@ -407,7 +407,7 @@ test('the menu bar shows the shortcut the open document assigns, and not in anot
         { timeout: 30_000 },
       )
       .toBe(true)
-    const docsPages = () => app.windows().filter((p) => p.url().includes('://docs/'))
+    const docsPages = () => app.windows().filter((p) => p.url().includes('/docs/'))
     await expect.poll(() => docsPages().length, { timeout: 30_000 }).toBe(2)
     const second = docsPages().find((p) => p !== page)!
     await expect(second.locator('.status-page')).toContainText(/\d/, { timeout: 30_000 })

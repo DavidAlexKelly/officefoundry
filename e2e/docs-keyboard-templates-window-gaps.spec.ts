@@ -497,7 +497,7 @@ test('a window dragged out of the tab strip is one of the windows the keyboard g
         { timeout: 30_000 },
       )
       .toBe(true)
-    const docsPages = () => app.windows().filter((p) => p.url().includes('://docs/'))
+    const docsPages = () => app.windows().filter((p) => p.url().includes('/docs/'))
     await expect.poll(() => docsPages().length, { timeout: 30_000 }).toBe(2)
     const second = docsPages().find((p) => p !== page)!
     await expect(second.locator('.status-page')).toContainText(/\d/, { timeout: 30_000 })

@@ -169,7 +169,7 @@ test('Paste link: a copy from a saved document goes in as a LINK field that Edit
         { timeout: 30_000 },
       )
       .toBe(true)
-    const docsPages = () => app.windows().filter((p) => p.url().includes('://docs/'))
+    const docsPages = () => app.windows().filter((p) => p.url().includes('/docs/'))
     await expect.poll(() => docsPages().length, { timeout: 30_000 }).toBe(2)
     const host = docsPages().find((p) => p !== source)!
     await expect(host.locator('.status-page')).toContainText(/\d/, { timeout: 30_000 })
@@ -630,7 +630,7 @@ test('Combine Documents: the original side has a label, taken by its tracked cha
           for (const candidate of app.windows()) {
             if (candidate === page) continue
             const href = await candidate.evaluate(() => window.location.href).catch(() => '')
-            if (!href.includes('://docs/')) continue
+            if (!href.includes('/docs/')) continue
             if (
               (await candidate
                 .locator('.doc-page .doc-ins')

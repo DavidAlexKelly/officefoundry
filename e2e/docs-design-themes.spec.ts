@@ -400,7 +400,7 @@ test('Design > style sets: Save as a New Style Set survives a restart, applies, 
     await clickMenu(app, ['File', 'New Document'])
     const blank = async (): Promise<Page | null> => {
       for (const candidate of app.windows()) {
-        if (!candidate.url().includes('://docs/')) continue
+        if (!candidate.url().includes('/docs/')) continue
         const empty = await candidate
           .evaluate(() => {
             const paper = document.querySelector('.doc-page[contenteditable="true"]')

@@ -295,7 +295,7 @@ test("the table's Borders and Shading, Toggle Drawing and Set as Default run", a
     // the blank document, wherever it opened: 160 twips after each paragraph, double spacing
     const blankSpacing = async () => {
       for (const candidate of app.windows()) {
-        if (!candidate.url().includes('://docs/')) continue
+        if (!candidate.url().includes('/docs/')) continue
         const found = await candidate
           .evaluate(() => {
             const paper = document.querySelector('.doc-page[contenteditable="true"]')

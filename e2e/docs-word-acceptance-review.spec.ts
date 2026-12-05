@@ -110,7 +110,7 @@ async function comparedPage(app: ElectronApplication, from: Page): Promise<Page>
         for (const candidate of app.windows()) {
           if (candidate === from) continue
           const href = await candidate.evaluate(() => window.location.href).catch(() => '')
-          if (!href.includes('://docs/')) continue
+          if (!href.includes('/docs/')) continue
           const marks = await candidate
             .locator('.doc-page .doc-ins')
             .count()

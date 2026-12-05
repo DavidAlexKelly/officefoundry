@@ -434,7 +434,7 @@ test('Arrange All gives every open document a window and tiles them over the scr
         { timeout: 30_000 },
       )
       .toBe(true)
-    const docsPages = () => app.windows().filter((p) => p.url().includes('://docs/'))
+    const docsPages = () => app.windows().filter((p) => p.url().includes('/docs/'))
     await expect.poll(() => docsPages().length, { timeout: 30_000 }).toBe(2)
     const second = docsPages().find((p) => p !== first)!
     await expect(second.locator('.status-page')).toContainText(/\d/, { timeout: 30_000 })

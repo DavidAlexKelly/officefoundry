@@ -234,7 +234,7 @@ test('sheets: typing works when a spare view opens the next workbook', async () 
     const spareId = await waitForSpareViewReady(launched.app)
     const sheets = launched.app
       .windows()
-      .find((page) => page !== firstSheets && page.url().includes('://sheets/'))!
+      .find((page) => page !== firstSheets && page.url().includes('/sheets/'))!
     await openFromHome(launched.app, launched.page, secondXlsx)
     await sheets.waitForFunction(
       () =>
