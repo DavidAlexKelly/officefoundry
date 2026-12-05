@@ -7,7 +7,8 @@ import { createRoot } from 'react-dom/client'
 import { htmlDir, htmlLang, type Lang } from '@genoffice/i18n'
 import { App } from './App'
 import { installCanvasKerning } from './canvas-kerning'
-import { AudienceView } from './components/AudienceView'
+import { AudienceWindow } from './components/AudienceWindow'
+import { MenuBar } from './menu-bar/MenuBar'
 import { LocaleProvider, setModuleLang } from './i18n/locale'
 import type { UiTheme } from '../shared/ipc'
 import '@genoffice/ui/tokens.css'
@@ -19,6 +20,8 @@ import '@genoffice/ui/markdown.css'
 import './styles.css'
 import { installScreenTips } from '@genoffice/ui'
 import { startSlidesBackend } from '../browser/backend'
+import { connectAudience } from '../browser/show-windows'
+import { audienceSessionFrom } from '../shared/show-link'
 import { connectMeasurementUnit } from './measurement-unit'
 
 installCanvasKerning()
@@ -32,8 +35,10 @@ for (const variant of ['', 'bold ', 'italic ', 'italic bold ']) {
   document.fonts?.load?.(`${variant}16px 'Carlito GO'`).catch(() => {})
 }
 
-// the page never opens an audience window: presenter view runs in this page
-const mode: string | null = null
+// ?audience=<session id>: Presenter View's audience window, opened by the
+// presenter's page (src/browser/show-windows.ts); it shows the show only
+const audienceSession = audienceSessionFrom(window.location.search)
+const mode: 'audience' | null = audienceSession ? 'audience' : null
 
 function applyTheme(theme: UiTheme): void {
   if (theme === 'system') document.documentElement.removeAttribute('data-theme')
@@ -42,7 +47,8 @@ function applyTheme(theme: UiTheme): void {
 
 async function bootstrap(): Promise<void> {
   // the document model and window.slidesApi, in this page (src/browser)
-  await startSlidesBackend()
+  await startSlidesBackend({ audience: mode === 'audience' })
+  if (audienceSession) connectAudience(audienceSession)
   let lang: Lang = 'en'
   let theme: UiTheme = 'system'
   try {
@@ -72,7 +78,14 @@ async function bootstrap(): Promise<void> {
   createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
       <LocaleProvider initial={lang}>
-        {mode === 'audience' ? <AudienceView /> : <App />}
+        {mode === 'audience' ? (
+          <AudienceWindow />
+        ) : (
+          <div className="slides-frame">
+            <MenuBar />
+            <App />
+          </div>
+        )}
       </LocaleProvider>
     </React.StrictMode>,
   )

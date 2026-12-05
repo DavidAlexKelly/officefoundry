@@ -25,9 +25,23 @@ export interface MessageBoxReturnValue {
 
 let chain: Promise<unknown> = Promise.resolve()
 
+/**
+ * Under the end-to-end suite (e2e/, which defines window.GENOFFICE_E2E before
+ * the page loads) a box is answered by the suite's stand-in for Electron's
+ * dialog.showMessageBox, as the desktop build's native boxes were.
+ */
+function suiteAnswer(options: MessageBoxOptions): Promise<MessageBoxReturnValue> | null {
+  const seam = (window as { GENOFFICE_E2E?: { messageBox?: unknown } }).GENOFFICE_E2E
+  if (typeof seam?.messageBox !== 'function') return null
+  const answer = seam.messageBox as (
+    options: MessageBoxOptions,
+  ) => Promise<MessageBoxReturnValue | null>
+  return answer({ ...options }).then((value) => value ?? openBox(options))
+}
+
 export function showMessageBox(options: MessageBoxOptions): Promise<MessageBoxReturnValue> {
   // one box at a time, like a modal system dialog
-  const next = chain.then(() => openBox(options))
+  const next = chain.then(() => suiteAnswer(options) ?? openBox(options))
   chain = next.catch(() => undefined)
   return next
 }
@@ -127,5 +141,98 @@ export function pickLocalFiles(accept: readonly string[], multiple: boolean): Pr
     input.addEventListener('cancel', () => finish([]))
     document.body.append(input)
     input.click()
+  })
+}
+
+export interface PromptNameOptions {
+  message: string
+  /** the name the box starts with, selected */
+  defaultValue: string
+  okLabel?: string
+  cancelLabel?: string
+  /** the file type the name is for, e.g. `thmx`: what a desktop save dialog would add */
+  extension?: string
+}
+
+/**
+ * A name asked for in the page, where the desktop build asked through a save
+ * dialog: resolves with the trimmed name, or null when cancelled. Under the
+ * end-to-end suite the suite's stand-in for that save dialog answers it.
+ */
+export function promptName(options: PromptNameOptions): Promise<string | null> {
+  const seam = (window as { GENOFFICE_E2E?: { promptName?: unknown } }).GENOFFICE_E2E
+  const answer =
+    typeof seam?.promptName === 'function'
+      ? (seam.promptName as (options: PromptNameOptions) => Promise<string | null | undefined>)
+      : null
+  const next = chain.then(async () => {
+    const suite = answer ? await answer({ ...options }) : undefined
+    return suite === undefined ? openPrompt(options) : suite
+  })
+  chain = next.catch(() => undefined)
+  return next
+}
+
+function openPrompt(options: PromptNameOptions): Promise<string | null> {
+  return new Promise((resolve) => {
+    const previousFocus = document.activeElement as HTMLElement | null
+    const backdrop = document.createElement('div')
+    backdrop.className = 'mbx-backdrop'
+    const box = document.createElement('form')
+    box.className = 'mbx mbx-question mbx-prompt'
+    box.setAttribute('role', 'dialog')
+    box.setAttribute('aria-modal', 'true')
+    const message = document.createElement('label')
+    message.className = 'mbx-message'
+    message.textContent = options.message
+    const input = document.createElement('input')
+    input.type = 'text'
+    input.className = 'mbx-input'
+    input.name = 'name'
+    input.value = options.defaultValue
+    input.setAttribute('aria-label', options.message)
+    message.append(input)
+    box.append(message)
+    const row = document.createElement('div')
+    row.className = 'mbx-buttons'
+    const ok = document.createElement('button')
+    ok.type = 'submit'
+    ok.className = 'mbx-button mbx-default'
+    ok.textContent = options.okLabel ?? 'Save'
+    const cancel = document.createElement('button')
+    cancel.type = 'button'
+    cancel.className = 'mbx-button'
+    cancel.textContent = options.cancelLabel ?? 'Cancel'
+    row.append(ok, cancel)
+    box.append(row)
+    backdrop.append(box)
+    const finish = (value: string | null) => {
+      document.removeEventListener('keydown', onKey, true)
+      backdrop.remove()
+      previousFocus?.focus?.()
+      resolve(value)
+    }
+    const sync = () => {
+      ok.disabled = !input.value.trim()
+    }
+    input.addEventListener('input', sync)
+    sync()
+    box.addEventListener('submit', (event) => {
+      event.preventDefault()
+      const value = input.value.trim()
+      if (value) finish(value)
+    })
+    cancel.addEventListener('click', () => finish(null))
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        finish(null)
+      }
+      event.stopPropagation()
+    }
+    document.addEventListener('keydown', onKey, true)
+    document.body.append(backdrop)
+    input.focus()
+    input.select()
   })
 }

@@ -315,6 +315,7 @@ export const en = {
     'Theme fonts changed; written to the document on save (styles that reference theme fonts take effect in Word)',
   appThemeColorsApplied: 'Theme colors "{name}" applied; written to the document on save',
   appThemeSaved: 'Theme "{name}" saved',
+  appThemeSaveName: 'Save the current theme as:',
   appThemeFileNoTheme: '{name} has no theme',
   appStyleSetReset: 'Styles are back to what the document had when it was opened',
   appStyleSetSaved: 'Style set "{name}" saved on this computer',
@@ -350,6 +351,12 @@ export const en = {
   appRedoNamed: 'Redo {name}',
   appUndoTyping: 'Typing',
   appStartOpening: 'Opening…',
+  appPdfImportTooLarge: '{name} is too large to open. PDF files up to {max} MB can be opened.',
+  appPdfImportTooManyPages:
+    '{name} has too many pages to open. PDF files up to {max} pages can be opened.',
+  appPdfImportPassword:
+    '{name} is password protected. Password-protected PDF files cannot be opened.',
+  appPdfImportFailed: '{name}: this PDF file could not be converted.',
   appDocPwdTitle: 'Password Protected',
   appDocPwdBody: '"{name}" is password protected. Enter the password to open it.',
   appDocPwdLabel: 'Password',

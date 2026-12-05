@@ -1,12 +1,21 @@
 /**
- * The documents the Docs app opens. `.odt`/`.ott`, legacy Word `.doc`/`.dot`
- * and `.hwp`/`.hwpx` arrive through the import filter, which converts a copy —
- * the same route the shell takes — so the standalone argv route, the
+ * The documents the Docs app opens. `.odt`/`.ott`, legacy Word `.doc`/`.dot`,
+ * `.hwp`/`.hwpx` and `.pdf` arrive through the import filter, which converts
+ * a copy — the same route the shell takes — so the standalone argv route, the
  * external-open guard and the open dialog's picker filter all read this one
  * list instead of drifting apart.
  */
 
-export const OPENABLE_DOC_EXTENSIONS = ['docx', 'odt', 'ott', 'doc', 'dot', 'hwpx', 'hwp'] as const
+export const OPENABLE_DOC_EXTENSIONS = [
+  'docx',
+  'odt',
+  'ott',
+  'doc',
+  'dot',
+  'hwpx',
+  'hwp',
+  'pdf',
+] as const
 
 const OPENABLE_DOC_PATTERN = new RegExp(`\\.(${OPENABLE_DOC_EXTENSIONS.join('|')})$`, 'i')
 
@@ -15,12 +24,12 @@ export function isOpenableDocPath(path: string): boolean {
 }
 
 /** Which import filter converts a non-native openable document. */
-export type DocImportKind = 'odf' | 'word97' | 'hwp'
+export type DocImportKind = 'odf' | 'word97' | 'hwp' | 'pdf'
 
 /**
  * The import filter an openable document needs: legacy Word 97-2003
- * `.doc`/`.dot` through doc2docx, ODF text through odf2ooxml; native
- * `.docx` returns null (no conversion on open).
+ * `.doc`/`.dot` through doc2docx, ODF text through odf2ooxml, PDF through
+ * pdf2docx; native `.docx` returns null (no conversion on open).
  */
 export function docImportKindForPath(path: string): DocImportKind | null {
   const extension = path
@@ -30,6 +39,7 @@ export function docImportKindForPath(path: string): DocImportKind | null {
   if (extension === 'odt' || extension === 'ott') return 'odf'
   if (extension === 'doc' || extension === 'dot') return 'word97'
   if (extension === 'hwp' || extension === 'hwpx') return 'hwp'
+  if (extension === 'pdf') return 'pdf'
   return null
 }
 

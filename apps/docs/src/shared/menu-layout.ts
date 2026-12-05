@@ -64,8 +64,7 @@ const WORD_MENU = [
       'save',
       'save-as',
       'file-save-as-template',
-      'file-move',
-      'file-rename',
+      // (Move… and Rename… acted on a file on disk: a Foundry document has no folder)
       '---',
       'file-always-read-only',
       '---',

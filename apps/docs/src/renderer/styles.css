@@ -475,13 +475,7 @@ html.genoffice-popover-open .ribbon-tabs {
   -webkit-app-region: no-drag;
 }
 
-.ribbon-tabs-mac {
-  padding-left: 84px; /* room for traffic lights */
-}
-
-.ribbon-tabs-win {
-  padding-right: 150px; /* room for windows caption buttons overlay */
-}
+/* no insets for window controls: the page runs in a browser tab, which has none */
 
 .ribbon-file {
   max-width: 30%;

@@ -441,6 +441,10 @@ export function App() {
     if (slides.length) void syncPrivateFonts()
   }, [slides])
   const [path, setPath] = useState<string | null>(null)
+  // The browser tab names the open deck (the desktop set the window title in main)
+  useEffect(() => {
+    if (path) document.title = baseName(path)
+  }, [path])
   // Deck references catalog fonts that are missing locally → one-click download banner
   const [missingFonts, setMissingFonts] = useState<string[]>([])
   const [fontBannerBusy, setFontBannerBusy] = useState(false)
@@ -4980,6 +4984,12 @@ export function App() {
                       onMouseDownCapture={() => {
                         // Focus leaves the rail so slide-level Delete/cut/copy stop applying
                         if (slideRailHasFocus()) (document.activeElement as HTMLElement).blur()
+                      }}
+                      onContextMenu={(e) => {
+                        // the grey margin beside the slide: the slide's own menu, as PowerPoint
+                        if (e.target !== e.currentTarget && e.target !== zoomBoxRef.current) return
+                        e.preventDefault()
+                        if (!readOnly) onCanvasContextMenu(null, e.clientX, e.clientY)
                       }}
                     >
                       {/* transform: scale() doesn't grow layout, so the scroll range ignores the

@@ -443,6 +443,17 @@ export interface DesktopApi {
     images: MarkdownImage[],
     outPath?: string,
   ): Promise<{ ok: boolean; path?: string; error?: string; imagesDropped?: number }>
+  /**
+   * The browser build: a PDF is the print dialog's Save as PDF of the whole
+   * pagination preview, each page on a sheet of its own size, in one job.
+   * printPdfBuffer and saveMergedPdf are not offered then.
+   */
+  printsWholePreview?: boolean
+  /**
+   * The name of the document a path stands for, when the path is not a file
+   * path: a host's document id (the browser build's Foundry objects).
+   */
+  displayName?(path: string): string | undefined
   /** Mixed paper-size export: produce a set of PDF bytes (base64) at given sizes per the current print layout */
   printPdfBuffer(
     pageWidthTwips: number,

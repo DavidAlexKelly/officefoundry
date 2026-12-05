@@ -26,9 +26,7 @@ import {
   showMessageBox as drawMessageBox,
   type MessageBoxOptions,
   type MessageBoxReturnValue,
-} from './message-box'
-
-/* eslint-disable @typescript-eslint/no-explicit-any -- IPC payloads are untyped at this layer, as in Electron */
+} from '@genoffice/ui/message-box'
 
 // ── web contents: the page ───────────────────────────────────────────────
 
@@ -91,12 +89,26 @@ export class PageContents {
   cut(): void {
     document.execCommand('cut')
   }
+  /**
+   * A script cannot make the browser paste: what the clipboard holds goes into
+   * the focused text as a typed edit, which the editor's undo keeps.
+   */
   paste(): void {
-    document.execCommand('paste')
+    void pasteIntoFocus(false)
   }
   pasteAndMatchStyle(): void {
-    document.execCommand('paste')
+    void pasteIntoFocus(true)
   }
+}
+
+async function pasteIntoFocus(plain: boolean): Promise<void> {
+  const target = document.activeElement
+  await clipboard.syncFromSystem()
+  if (document.activeElement !== target) return
+  const html = plain ? '' : clipboard.readHTML()
+  const text = clipboard.readText()
+  if (html) document.execCommand('insertHTML', false, html)
+  else if (text) document.execCommand('insertText', false, text)
 }
 
 export type WebContents = PageContents
@@ -205,7 +217,8 @@ export interface IpcMain {
 
 export const ipcMain: IpcMain = {
   handle(channel: string, handler: InvokeHandler): void {
-    if (handlers.has(channel)) throw new Error(`Attempted to register a second handler for '${channel}'`)
+    if (handlers.has(channel))
+      throw new Error(`Attempted to register a second handler for '${channel}'`)
     handlers.set(channel, handler)
   },
   handleOnce(channel: string, handler: InvokeHandler): void {
@@ -405,7 +418,8 @@ async function showOpenDialog(a: unknown, b?: unknown): Promise<OpenDialogReturn
   const files = await pickLocalFiles(extensions, properties.includes('multiSelections'))
   if (!files.length) return { canceled: true, filePaths: [] }
   const filePaths: string[] = []
-  for (const file of files) filePaths.push(adoptLocalFile(file.name, new Uint8Array(await file.arrayBuffer())))
+  for (const file of files)
+    filePaths.push(adoptLocalFile(file.name, new Uint8Array(await file.arrayBuffer())))
   return { canceled: false, filePaths }
 }
 
@@ -441,6 +455,57 @@ let lastImage: NativeImage | null = null
 let lastText = ''
 let lastHtml = ''
 
+/**
+ * What the system clipboard held when the page's own copy was last made: while it
+ * still holds that, the page's copy (with its custom formats) is what a paste
+ * reads; once it holds something else, another app or tab copied after us.
+ * Only text and whether there is a picture are compared: the browser re-encodes
+ * pictures and rewrites markup on the way through.
+ */
+let systemBaseline: string | null = null
+/** settles once the baseline of the latest copy is known */
+let baselineReady: Promise<void> = Promise.resolve()
+
+interface SystemClip {
+  signature: string
+  text: string
+  html: string
+  png: Uint8Array | null
+}
+
+const signatureOf = (text: string, hasImage: boolean): string =>
+  `${hasImage ? 'image' : ''}|${text}`
+
+async function readSystemClipboard(): Promise<SystemClip | null> {
+  if (typeof navigator === 'undefined' || !navigator.clipboard?.read) return null
+  try {
+    const items = await navigator.clipboard.read()
+    let text = ''
+    let html = ''
+    let png: Uint8Array | null = null
+    for (const item of items) {
+      if (!text && item.types.includes('text/plain'))
+        text = await (await item.getType('text/plain')).text()
+      if (!html && item.types.includes('text/html'))
+        html = await (await item.getType('text/html')).text()
+      if (!png && item.types.includes('image/png'))
+        png = new Uint8Array(await (await item.getType('image/png')).arrayBuffer())
+    }
+    return { signature: signatureOf(text, !!png), text, html, png }
+  } catch {
+    // no permission, or the page does not have the focus: keep what the page holds
+    return null
+  }
+}
+
+function rememberSystemWrite(write: Promise<void> | undefined): void {
+  // a write that fails leaves the system clipboard as it was: that then stands for our copy
+  const written = write ? write.then(() => true).catch(() => false) : Promise.resolve(false)
+  baselineReady = written.then(async (ok) => {
+    systemBaseline = ok ? null : ((await readSystemClipboard())?.signature ?? null)
+  })
+}
+
 export const clipboard = {
   readText(): string {
     return lastText
@@ -449,39 +514,71 @@ export const clipboard = {
     return lastHtml
   },
   writeText(text: string): void {
+    customFormats.clear()
+    lastImage = null
     lastText = text
-    void navigator.clipboard?.writeText(text).catch(() => undefined)
+    lastHtml = ''
+    rememberSystemWrite(navigator.clipboard?.writeText(text))
   },
   readBuffer(format: string): Buffer {
     return Buffer.from(customFormats.get(format) ?? new Uint8Array())
   },
+  /** a format only this page reads: the system clipboard keeps what it holds, which stands for this copy */
   writeBuffer(format: string, bytes: Uint8Array): void {
     customFormats.set(format, Uint8Array.from(bytes))
+    rememberSystemWrite(undefined)
   },
   readImage(): NativeImage {
     return lastImage ?? nativeImage.createEmpty()
   },
   availableFormats(): string[] {
-    return [...customFormats.keys(), ...(lastImage ? ['image/png'] : []), ...(lastText ? ['text/plain'] : [])]
+    return [
+      ...customFormats.keys(),
+      ...(lastImage ? ['image/png'] : []),
+      ...(lastText ? ['text/plain'] : []),
+    ]
   },
   write(data: { text?: string; html?: string; image?: NativeImage }): void {
     customFormats.clear()
-    lastImage = data.image ?? null
+    lastImage = data.image && !data.image.isEmpty() ? data.image : null
     lastText = data.text ?? ''
     lastHtml = data.html ?? ''
     const items: Record<string, Blob> = {}
     if (data.html) items['text/html'] = new Blob([data.html], { type: 'text/html' })
     if (data.text) items['text/plain'] = new Blob([data.text], { type: 'text/plain' })
-    if (data.image && !data.image.isEmpty())
-      items['image/png'] = new Blob([data.image.toPNG() as BlobPart], { type: 'image/png' })
-    if (Object.keys(items).length && typeof ClipboardItem !== 'undefined')
-      void navigator.clipboard?.write([new ClipboardItem(items)]).catch(() => undefined)
+    if (lastImage)
+      items['image/png'] = new Blob([lastImage.toPNG() as BlobPart], { type: 'image/png' })
+    const write =
+      Object.keys(items).length && typeof ClipboardItem !== 'undefined'
+        ? navigator.clipboard?.write([new ClipboardItem(items)])
+        : undefined
+    rememberSystemWrite(write)
   },
   clear(): void {
     customFormats.clear()
     lastImage = null
     lastText = ''
     lastHtml = ''
+    rememberSystemWrite(navigator.clipboard?.writeText(''))
+  },
+  /**
+   * Before a paste reads the clipboard: what another app or tab copied since the
+   * page's own copy replaces it. Reading needs the page's focus and the
+   * browser's clipboard permission; without them the page's copy stays.
+   */
+  async syncFromSystem(): Promise<void> {
+    await baselineReady
+    const system = await readSystemClipboard()
+    if (!system) return
+    // no baseline: the system clipboard holds what the page last wrote to it
+    const ours = systemBaseline ?? signatureOf(lastText, !!lastImage)
+    if (system.signature === ours) return
+    if (!system.text && !system.png) return
+    customFormats.clear()
+    lastText = system.text
+    lastHtml = system.html
+    lastImage = system.png ? nativeImage.createFromBuffer(Buffer.from(system.png)) : null
+    systemBaseline = system.signature
   },
 }
 
@@ -511,7 +608,13 @@ function imageSize(bytes: Uint8Array): { width: number; height: number } {
       }
       const marker = b[at + 1]!
       const length = (b[at + 2]! << 8) | b[at + 3]!
-      if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      if (
+        marker >= 0xc0 &&
+        marker <= 0xcf &&
+        marker !== 0xc4 &&
+        marker !== 0xc8 &&
+        marker !== 0xcc
+      ) {
         return { height: (b[at + 5]! << 8) | b[at + 6]!, width: (b[at + 7]! << 8) | b[at + 8]! }
       }
       at += 2 + length
@@ -521,8 +624,12 @@ function imageSize(bytes: Uint8Array): { width: number; height: number } {
   if (b.length > 30 && b[0] === 0x52 && b[1] === 0x49 && b[8] === 0x57 && b[9] === 0x45) {
     const chunk = String.fromCharCode(b[12]!, b[13]!, b[14]!, b[15]!)
     if (chunk === 'VP8X')
-      return { width: 1 + (b[24]! | (b[25]! << 8) | (b[26]! << 16)), height: 1 + (b[27]! | (b[28]! << 8) | (b[29]! << 16)) }
-    if (chunk === 'VP8 ') return { width: (b[26]! | (b[27]! << 8)) & 0x3fff, height: (b[28]! | (b[29]! << 8)) & 0x3fff }
+      return {
+        width: 1 + (b[24]! | (b[25]! << 8) | (b[26]! << 16)),
+        height: 1 + (b[27]! | (b[28]! << 8) | (b[29]! << 16)),
+      }
+    if (chunk === 'VP8 ')
+      return { width: (b[26]! | (b[27]! << 8)) & 0x3fff, height: (b[28]! | (b[29]! << 8)) & 0x3fff }
     if (chunk === 'VP8L') {
       const bits = b[21]! | (b[22]! << 8) | (b[23]! << 16) | (b[24]! << 24)
       return { width: (bits & 0x3fff) + 1, height: ((bits >> 14) & 0x3fff) + 1 }

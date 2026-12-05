@@ -583,6 +583,31 @@ export function App({
 }): React.JSX.Element {
   const adapterRef = useRef(new InMemoryWorkbookAdapter(initialSnapshot))
   const univerRef = useRef<UniverRuntime | null>(null)
+
+  /** the built-app e2e hooks (GENOFFICE_DEBUG_HOOKS=1): Univer's Facade and focus state */
+  const exposeDebugHooks = (): void => {
+    if ((window as unknown as Record<string, unknown>).__genofficeDebugHooks === true) {
+      ;(window as unknown as Record<string, unknown>).__genofficeDebug = {
+        univerAPI: univerRef.current?.univerAPI,
+        findReplaceService: univerRef.current?.univer.__getInjector().get(IFindReplaceService),
+        // ground truth for typing-into-the-adopted-spare failures: the
+        // shortcut gate is these context bits plus the focused unit, and a
+        // null focusedUnit is exactly the state where character keys die
+        // while Enter/arrows keep working
+        focusContext: () => {
+          const injector = univerRef.current?.univer.__getInjector()
+          const active = document.activeElement as HTMLElement | null
+          return {
+            focusedUnitId:
+              injector?.get(IUniverInstanceService).getFocusedUnit()?.getUnitId() ?? null,
+            activeWorkbookId: univerRef.current?.univerAPI.getActiveWorkbook()?.getId() ?? null,
+            activeUComp: active?.dataset?.uComp ?? null,
+            docHasFocus: document.hasFocus(),
+          }
+        },
+      }
+    }
+  }
   const lazyWorkbookRef = useRef<LazyWorkbookState | null>(null)
   /**
    * The cells the reader withheld from the model, read once per open (see the
@@ -1536,6 +1561,8 @@ export function App({
         runtime.univerAPI.getCurrentLifecycleStage() ===
         runtime.univerAPI.Enum.LifecycleStages.Steady
     }
+    // a new workbook has no file behind it: the hooks are there from the start
+    exposeDebugHooks()
     // a throwing construction must not poison the injector's depth counter
     installInjectorResolutionGuard(runtime)
     // find-bar reveals share scrollToCell's broken freeze offset (r135)
@@ -4168,27 +4195,7 @@ export function App({
     // Built-app e2e hook, off by default: the preload exposes
     // __genofficeDebugHooks only when GENOFFICE_DEBUG_HOOKS=1 (scroll/freeze
     // drivers read Univer's render state through the Facade).
-    if ((window as unknown as Record<string, unknown>).__genofficeDebugHooks === true) {
-      ;(window as unknown as Record<string, unknown>).__genofficeDebug = {
-        univerAPI: univerRef.current?.univerAPI,
-        findReplaceService: univerRef.current?.univer.__getInjector().get(IFindReplaceService),
-        // ground truth for typing-into-the-adopted-spare failures: the
-        // shortcut gate is these context bits plus the focused unit, and a
-        // null focusedUnit is exactly the state where character keys die
-        // while Enter/arrows keep working
-        focusContext: () => {
-          const injector = univerRef.current?.univer.__getInjector()
-          const active = document.activeElement as HTMLElement | null
-          return {
-            focusedUnitId:
-              injector?.get(IUniverInstanceService).getFocusedUnit()?.getUnitId() ?? null,
-            activeWorkbookId: univerRef.current?.univerAPI.getActiveWorkbook()?.getId() ?? null,
-            activeUComp: active?.dataset?.uComp ?? null,
-            docHasFocus: document.hasFocus(),
-          }
-        },
-      }
-    }
+    exposeDebugHooks()
     setRevision(0)
     setPreview(null)
     lazyPreviewRef.current = null

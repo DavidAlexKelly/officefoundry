@@ -179,3 +179,16 @@ export const MEASUREMENT_UNIT_CHANNELS = {
   set: 'app:set-measurement-unit',
   changed: 'app:measurement-unit-changed',
 } as const
+
+/** the host pref the browser builds keep the app-wide unit under */
+export const MEASUREMENT_UNIT_PREF = 'ui.measurementUnit'
+
+/** the app-wide unit as the editors follow it, from what the pref holds (null: follow the language) */
+export function measurementUnitState(
+  stored: unknown,
+  locale = globalThis.navigator?.language ?? 'en-US',
+): MeasurementUnitState {
+  return isMeasurementUnit(stored)
+    ? { unit: stored, explicit: true }
+    : { unit: defaultMeasurementUnit(locale), explicit: false }
+}

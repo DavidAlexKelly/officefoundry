@@ -13,10 +13,8 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 
 import { join, dirname, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
-import { builtinModules, createRequire } from 'node:module'
+import { builtinModules } from 'node:module'
 import { licenseText } from './license-text.mjs'
-
-const require = createRequire(import.meta.url)
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const BUILTIN = new Set(builtinModules)

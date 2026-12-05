@@ -372,7 +372,7 @@ export const COMMANDS = {
   'export-images': { menuKey: 'menuExportImages' },
   'word-count': { menuKey: 'menuWordCount' },
   'autocorrect-options': { menuKey: 'menuAutoCorrect' },
-  preferences: {},
+  preferences: { accelerator: 'CmdOrCtrl+,' },
   'table-insert-cells': { menuKey: 'menuTableCells' },
   'table-insert-rows-above': { menuKey: 'menuTableRowsAbove' },
   'table-insert-rows-below': { menuKey: 'menuTableRowsBelow' },

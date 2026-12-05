@@ -1,4 +1,8 @@
 import { getHost, type HostDocument } from '@genoffice/host'
+import { MEASUREMENT_UNIT_PREF, measurementUnitState } from '@genoffice/ui/measurement'
+import { exposeSendForTests } from '@genoffice/host/e2e'
+import { showMessageBox } from '@genoffice/ui/message-box'
+import { tBrowser } from '../i18n/strings-browser'
 import type {
   AutoSaveDefault,
   DesktopApi,
@@ -90,9 +94,11 @@ function channel<T>() {
 
 const menuActions = channel<MenuAction>()
 const recoveryPrompts = channel<RecoveryPromptPayload>()
-const themeChanges = channel<UiTheme>()
-const docThemeChanges = channel<DocTheme>()
-const autoSaveChanges = channel<AutoSaveDefault>()
+
+// under the e2e suite: the menu actions the desktop main process sent the window
+exposeSendForTests((channel, action) => {
+  if (channel === 'menu:action') sendMenuAction(action as MenuAction)
+})
 
 /** the File commands the desktop menu bar sent: the page's own menu and keys send them now */
 export function sendMenuAction(action: MenuAction): void {
@@ -105,19 +111,22 @@ const PREF_THEME = 'ui.theme'
 const PREF_DOC_THEME = 'ui.documentTheme'
 const PREF_AUTOSAVE = 'sheets.autoSaveDefault'
 
+function watchPref<T>(key: string, handler: (value: T) => void): () => void {
+  const off = getHost().prefs.subscribe(key, (value) => handler(value as T))
+  return () => void off()
+}
+
 export function getUiTheme(): UiTheme {
   return getHost().prefs.get<UiTheme>(PREF_THEME, 'system')
 }
 export function setUiTheme(theme: UiTheme): void {
   getHost().prefs.set(PREF_THEME, theme)
-  themeChanges.emit(theme)
 }
 export function getDocTheme(): DocTheme {
   return getHost().prefs.get<DocTheme>(PREF_DOC_THEME, 'follow')
 }
 export function setDocTheme(theme: DocTheme): void {
   getHost().prefs.set(PREF_DOC_THEME, theme)
-  docThemeChanges.emit(theme)
 }
 
 // ---- documents and sessions ---------------------------------------------------
@@ -136,8 +145,13 @@ interface SessionMeta {
 
 const sessions = new Map<string, SessionMeta>()
 /** documents queued to open (the host's initial document, a dropped file) */
-const queued: HostDocument[] = []
+const queued: QueuedDocument[] = []
 let initialChecked = false
+/** the page's own new workbook, opened when there is no document to show */
+let blankQueued = false
+
+/** a document to open; `newBlank` is a new workbook no file holds yet */
+type QueuedDocument = HostDocument & { newBlank?: true }
 const transfers = new Map<string, { sessionId: string; edits: WorkbookCellEdit[] }>()
 
 const WORKBOOK_ACCEPT = ['.xlsx', '.xlsm', '.xltx', '.xltm', '.xls', '.csv', '.tsv', '.ods', '.ots']
@@ -177,7 +191,7 @@ async function askRecovery(name: string, savedAt: number): Promise<boolean> {
   })
 }
 
-async function openDocument(doc: HostDocument): Promise<WorkbookFile> {
+async function openDocument(doc: QueuedDocument): Promise<WorkbookFile> {
   const ext = doc.name.slice(doc.name.lastIndexOf('.') + 1).toLowerCase()
   const draftKey = draftKeyOf(doc)
   let request: OpenRequest = { name: doc.name, bytes: doc.bytes }
@@ -193,12 +207,16 @@ async function openDocument(doc: HostDocument): Promise<WorkbookFile> {
   }
   const file = await call('open', request)
   sessions.set(file.sessionId, {
-    hostId: doc.readOnly ? null : doc.id,
+    hostId: doc.readOnly || doc.newBlank ? null : doc.id,
     name: doc.name,
-    needsSaveAs: file.needsSaveAs === true || doc.readOnly === true,
+    needsSaveAs: file.needsSaveAs === true || doc.readOnly === true || doc.newBlank === true,
     csv: ext === 'csv' && !restored,
     draftKey,
   })
+  if (doc.newBlank) return { ...file, needsSaveAs: true, unsavedNew: true }
+  // a 0-byte .xlsx is an empty workbook, not a corrupt one: like the desktop,
+  // Save writes it back even with no edits (the restore path)
+  if (doc.bytes.byteLength === 0 && ext === 'xlsx') return { ...file, restoredFromRecovery: true }
   return restored ? { ...file, restoredFromRecovery: true, name: doc.name, path: doc.name } : file
 }
 
@@ -352,13 +370,19 @@ export function createBrowserDesktopApi(): DesktopApi {
     getNumberLocale: async () => navigator.language,
     onLanguageChanged: () => () => undefined,
     getTheme: async () => getUiTheme(),
-    onThemeChanged: (handler) => themeChanges.on(handler),
+    // the host's preferences reach every tab of the suite: a change made in another one applies here
+    onThemeChanged: (handler) => watchPref<UiTheme>(PREF_THEME, handler),
     getDocumentTheme: async () => getDocTheme(),
-    onDocumentThemeChanged: (handler) => docThemeChanges.on(handler),
+    onDocumentThemeChanged: (handler) => watchPref<DocTheme>(PREF_DOC_THEME, handler),
+    // the unit Docs' Preferences pick applies across the suite, as the desktop shell's did
+    getMeasurementUnit: async () =>
+      measurementUnitState(host.prefs.get(MEASUREMENT_UNIT_PREF, null)),
+    onMeasurementUnitChanged: (handler) =>
+      host.prefs.subscribe(MEASUREMENT_UNIT_PREF, (value) => handler(measurementUnitState(value))),
     getAutoSaveDefault: async () =>
       host.prefs.get<AutoSaveDefault>(PREF_AUTOSAVE, { on: false, updatedAt: 0 }),
     getCsvImportLimit: async () => 256,
-    onAutoSaveDefaultChanged: (handler) => autoSaveChanges.on(handler),
+    onAutoSaveDefaultChanged: (handler) => watchPref<AutoSaveDefault>(PREF_AUTOSAVE, handler),
     onChromePressed: () => () => undefined,
     async selectWorkbook() {
       await initialDocument()
@@ -442,6 +466,19 @@ export function createBrowserDesktopApi(): DesktopApi {
     },
     listPrinters: async () => [],
     async exportCsv(request) {
+      if (request.hasFormulas) {
+        // Excel's CSV warning: offer keeping the formulas in an .xlsx first
+        const { response } = await showMessageBox({
+          type: 'warning',
+          message: tBrowser('csvFormulaLossMsg'),
+          detail: tBrowser('csvFormulaLossDetail'),
+          buttons: [tBrowser('csvKeepXlsxBtn'), tBrowser('csvContinueBtn'), tBrowser('btnCancel')],
+          defaultId: 0,
+          cancelId: 2,
+        })
+        if (response === 0) return { canceled: true, saveAsXlsxInstead: true }
+        if (response === 2) return { canceled: true }
+      }
       const name = /\.csv$/i.test(request.fileName) ? request.fileName : `${request.fileName}.csv`
       const result = await host.exportFile({
         name,
@@ -451,12 +488,17 @@ export function createBrowserDesktopApi(): DesktopApi {
       if (!result.ok) return { canceled: true }
       return { canceled: false, path: result.name }
     },
-    confirmCsvSave: async () =>
-      window.confirm(
-        'Saving as CSV keeps only the values of the active sheet. Press OK to keep the CSV format, or Cancel to save a copy as an Excel workbook instead.',
-      )
-        ? 'csv'
-        : 'xlsx',
+    async confirmCsvSave() {
+      const { response } = await showMessageBox({
+        type: 'question',
+        message: tBrowser('csvKeepFormatMsg'),
+        detail: tBrowser('csvKeepFormatDetail'),
+        buttons: [tBrowser('csvContinueBtn'), tBrowser('csvKeepXlsxBtn'), tBrowser('btnCancel')],
+        defaultId: 0,
+        cancelId: 2,
+      })
+      return response === 0 ? 'csv' : response === 1 ? 'xlsx' : 'cancel'
+    },
     async closeWorkbook(sessionId) {
       sessions.delete(sessionId)
       await call('close', sessionId)
@@ -483,6 +525,12 @@ export function createBrowserDesktopApi(): DesktopApi {
     consumeNewBlankWorkbook: async () => false,
     async hasQueuedWorkbook() {
       await initialDocument()
+      // nothing to open: a new workbook, as the desktop's New spreadsheet made
+      // one (its first Save is a Save As; until then AutoSave keeps a draft)
+      if (queued.length === 0 && !blankQueued) {
+        blankQueued = true
+        queued.push({ id: 'new', name: 'Book1.xlsx', bytes: new Uint8Array(0), newBlank: true })
+      }
       return queued.length > 0
     },
     getUserDisplayName: () => host.userName(),

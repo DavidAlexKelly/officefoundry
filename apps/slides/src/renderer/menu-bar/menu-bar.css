@@ -1,0 +1,130 @@
+/* the in-page menu bar (the desktop build had a native one); chrome colors come from tokens.css */
+
+/* what the bar takes off the window's height: ribbon drops size themselves with it */
+.slides-frame {
+  --mb-offset: 27px;
+}
+
+.mb-bar {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  height: 26px;
+  padding: 0 6px;
+  background: var(--chrome-bg);
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text);
+  font: 13px/1 var(--gs-font-sans, system-ui, sans-serif);
+  user-select: none;
+  position: relative;
+  z-index: 1000;
+}
+
+.mb-top {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  border-radius: 4px;
+  cursor: default;
+}
+
+.mb-top:hover,
+.mb-top.is-open {
+  background: var(--hover);
+}
+
+.mb-menu {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  min-width: 220px;
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+  padding: 4px 0;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: var(--shadow-menu);
+}
+
+.mb-menu .mb-menu {
+  top: -5px;
+  left: 100%;
+  overflow: visible;
+}
+
+.mb-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 18px 1fr auto;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 12px 5px 6px;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.mb-item:hover,
+.mb-item.is-open {
+  background: var(--hover);
+}
+
+.mb-item.is-disabled {
+  color: var(--text-dim);
+}
+
+.mb-item.is-disabled:hover {
+  background: transparent;
+}
+
+.mb-check {
+  text-align: center;
+}
+
+.mb-accel {
+  padding-left: 24px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.mb-sep {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--border-subtle);
+}
+
+/* the bar sits above the editor, which takes the rest of the window */
+.slides-frame {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.slides-frame > .app {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+
+@media print {
+  .slides-frame > .mb-bar {
+    display: none;
+  }
+}
+
+/*
+ * The desktop's menu bar was the window's own, outside the page. Here it is
+ * the top 27px of the page (26px and its border): the editor's full-window
+ * views start below it, and a running show covers it.
+ */
+.slides-frame .master-view,
+.slides-frame .reorder-view {
+  top: 27px;
+}
+
+.slides-frame .slideshow,
+.slides-frame .presenter {
+  z-index: 1001;
+}

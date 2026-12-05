@@ -1733,7 +1733,7 @@ async function saveOnce(
           ? {
               ...prev,
               filePath: savedPath,
-              fileName: savedPath?.split(/[\\/]/).pop() ?? prev.fileName,
+              fileName: savedFileName(savedPath, prev.fileName),
             }
           : prev,
       )
@@ -1794,7 +1794,7 @@ async function saveOnce(
             ...prev,
             parsed: reparsed,
             filePath: savedPath,
-            fileName: savedPath?.split(/[\\/]/).pop() ?? prev.fileName,
+            fileName: savedFileName(savedPath, prev.fileName),
           }
         : prev,
     )
@@ -2016,6 +2016,12 @@ function deferExportToPreview(ctx: FileActionContext, outPath?: string): Promise
 // through), so the defer path returns without await and the flag clears
 // while the export is parked; the pending ref keeps the export exclusive
 // in the meantime, and the resume call claims (clears) it before re-entering.
+/** the name a saved document shows: the host's name for an id, else the path's last part */
+function savedFileName(savedPath: string | undefined | null, fallback: string): string {
+  if (!savedPath) return fallback
+  return window.desktop.displayName?.(savedPath) ?? savedPath.split(/[\\/]/).pop() ?? fallback
+}
+
 let printJobActive = false
 
 /** Resolves true only when a PDF was written to disk. */
@@ -2052,7 +2058,11 @@ export async function exportPdf(ctx: FileActionContext, outPath?: string): Promi
       // repeated failed jobs can take down the renderer). Chunk through the
       // group-merge path so each print job stays small.
       const PRINT_CHUNK = 10
-      if (pvPages.length > PRINT_CHUNK) groups = chunkPrintGroups(groups, PRINT_CHUNK)
+      // the browser prints the whole preview in one job, every page at its own size
+      const wholePreview = window.desktop.printsWholePreview === true
+      if (wholePreview) groups = groups.slice(0, 1)
+      if (pvPages.length > PRINT_CHUNK && !wholePreview)
+        groups = chunkPrintGroups(groups, PRINT_CHUNK)
       if (groups.length > 1) {
         return await printGroupsMerged(ctx, doc.fileName, pvPages, groups, scale, outPath, links)
       }
@@ -2071,7 +2081,7 @@ export async function exportPdf(ctx: FileActionContext, outPath?: string): Promi
         // whole-document print job failed: retry the same pages in smaller jobs
         // and merge (the failed attempt already authorized result.path)
         const retryPath = outPath ?? result.path
-        if (pvPages.length > 1 && retryPath) {
+        if (pvPages.length > 1 && retryPath && !wholePreview) {
           ctx.setStatus(t('appExportingPdf'))
           return await printGroupsMerged(
             ctx,

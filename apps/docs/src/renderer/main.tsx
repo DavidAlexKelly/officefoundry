@@ -27,11 +27,14 @@ import './fonts/fonts.css'
 import './menu-bar/menu-bar.css'
 import { installScreenTips } from '@genoffice/ui'
 import { connectAppWideMeasurementUnit } from './units'
+import { setAltChunkHtmlConverter } from '@genoffice/docx-engine'
 
 // the browser stands in for the desktop bridge before anything reads it
 installBrowserDesktop()
 installScreenTips()
 installKeyLayer()
+// a w:altChunk of HTML is shown through the bridge's converter
+setAltChunkHtmlConverter((html) => window.desktop.convertAltChunkHtml(html))
 
 function applyTheme(theme: UiTheme): void {
   if (theme === 'system') document.documentElement.removeAttribute('data-theme')

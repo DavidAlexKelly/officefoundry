@@ -5,7 +5,13 @@
  * few channels the desktop shell answered, then the preload's window.slidesApi.
  */
 import { getHost } from '@genoffice/host'
-import { MEASUREMENT_UNIT_CHANNELS } from '@genoffice/ui/measurement'
+import { exposeSendForTests } from '@genoffice/host/e2e'
+import { reportCommandState } from './menu-state'
+import {
+  MEASUREMENT_UNIT_CHANNELS,
+  MEASUREMENT_UNIT_PREF,
+  measurementUnitState,
+} from '@genoffice/ui/measurement'
 import { putFile } from '@genoffice/host/memfs'
 import carlitoRegular from '@genoffice/ui/fonts/Carlito-Regular.ttf?url'
 import carlitoBold from '@genoffice/ui/fonts/Carlito-Bold.ttf?url'
@@ -18,7 +24,8 @@ import { ipcMain, webContents } from './electron'
 import { BUNDLED_FONT_DIR } from './font-paths'
 import { adoptHostDocument, installFileBridge, setSaveErrorHandler } from './files'
 import { installMenuKeys } from './menu-keys'
-import { showMessageBox } from './message-box'
+import { showMessageBox } from '@genoffice/ui/message-box'
+import { registerShowChannels } from './show-windows'
 
 const BUNDLED_FONTS: Record<string, string> = {
   'Carlito-Regular.ttf': carlitoRegular,
@@ -61,23 +68,29 @@ function registerShellChannels(): void {
   ipcMain.handle('app:get-auto-save-default', (): AutoSaveDefault =>
     prefs.get<AutoSaveDefault>(PREF_AUTOSAVE, { on: false, updatedAt: 0 }),
   )
-  ipcMain.handle(MEASUREMENT_UNIT_CHANNELS.get, () => null)
-  // the File and Edit commands' enabled state fed the native menu bar; the ribbon shows its own
-  ipcMain.on('slides:command-state', () => undefined)
-  // Presenter view on a second screen needs windows the page cannot open:
-  // the show runs in this page, with no audience window
-  ipcMain.handle('slides:presenter-start', () => ({ audience: false }))
-  ipcMain.on('slides:presenter-sync', () => undefined)
-  ipcMain.on('slides:presenter-ink', () => undefined)
-  ipcMain.handle('slides:presenter-swap', () => false)
-  ipcMain.handle('slides:presenter-end', () => undefined)
-  ipcMain.handle('slides:audience-ready', () => null)
-  ipcMain.on('slides:audience-nav', () => undefined)
+  // the unit Docs' Preferences pick applies across the suite, as the desktop shell's did
+  ipcMain.handle(MEASUREMENT_UNIT_CHANNELS.get, () =>
+    measurementUnitState(prefs.get(MEASUREMENT_UNIT_PREF, null)),
+  )
+  prefs.subscribe(MEASUREMENT_UNIT_PREF, (value) =>
+    webContents.fromId(1)?.send(MEASUREMENT_UNIT_CHANNELS.changed, measurementUnitState(value)),
+  )
+  // the commands' checked and enabled state, for the page's menu bar
+  ipcMain.on('slides:command-state', (_event: unknown, value: unknown) => reportCommandState(value))
 }
+
+// under the e2e suite: what the desktop main process sent the window
+exposeSendForTests((channel, ...args) => webContents.fromId(1)?.send(channel, ...args))
 
 let started: Promise<void> | null = null
 
-export function startSlidesBackend(): Promise<void> {
+/**
+ * `audience`: the page is Presenter View's audience window. It opens no
+ * document of its own (the presenter sends the deck), saves nothing and takes
+ * no menu keys.
+ */
+export function startSlidesBackend(options: { audience?: boolean } = {}): Promise<void> {
+  const audience = options.audience === true
   started ??= (async () => {
     setSaveErrorHandler((message) => {
       void showMessageBox({
@@ -86,16 +99,20 @@ export function startSlidesBackend(): Promise<void> {
         detail: message,
       })
     })
-    installFileBridge()
+    if (!audience) installFileBridge()
     await Promise.all([loadBundledFonts(), loadAuthorName()])
     registerShellChannels()
+    // Presenter View's two windows: this page opens the audience window, or is it
+    registerShowChannels(audience ? 'audience' : 'presenter')
     registerSlidesIpc()
-    const initial = await getHost()
-      .initialDocument('slides')
-      .catch(() => null)
-    if (initial) queueSlidesOpen(await adoptHostDocument(initial))
+    if (!audience) {
+      const initial = await getHost()
+        .initialDocument('slides')
+        .catch(() => null)
+      if (initial) queueSlidesOpen(await adoptHostDocument(initial))
+    }
     await import('../preload/index')
-    installMenuKeys()
+    if (!audience) installMenuKeys()
   })()
   return started
 }

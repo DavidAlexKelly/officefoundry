@@ -134,6 +134,10 @@ export function PresenterView({
   const navModeRef = useRef<'fresh' | 'all'>('fresh')
   /** Whether an external audience window was opened (swap-displays button availability) */
   const [hasAudience, setHasAudience] = useState(false)
+  /** The browser refused the audience window: the show runs in this window only */
+  const [audienceBlocked, setAudienceBlocked] = useState(false)
+  /** The windows can trade screens (not in a browser: the user drags them) */
+  const [canSwap, setCanSwap] = useState(false)
 
   // ── Timer (pausable/resettable) and clock ──────────────────────────────────
   const [elapsed, setElapsed] = useState(0)
@@ -199,7 +203,10 @@ export function PresenterView({
   useEffect(() => {
     let disposed = false
     void window.slidesApi.presenterStart().then((r) => {
-      if (!disposed) setHasAudience(r.audience)
+      if (disposed) return
+      setHasAudience(r.audience)
+      setAudienceBlocked(r.blocked === true)
+      setCanSwap(r.audience && r.swap !== false)
     })
     return () => {
       disposed = true
@@ -614,9 +621,15 @@ export function PresenterView({
         </button>
         <button
           className="pv-top-btn"
-          disabled={!hasAudience}
+          disabled={!canSwap}
           onClick={() => void window.slidesApi.presenterSwap()}
-          data-tip={hasAudience ? t('panePresenterSwapTip') : t('panePresenterNoSecond')}
+          data-tip={
+            canSwap
+              ? t('panePresenterSwapTip')
+              : hasAudience
+                ? t('panePresenterSwapDrag')
+                : t('panePresenterNoSecond')
+          }
         >
           ⇄ {t('panePresenterSwap')}
         </button>
@@ -626,7 +639,15 @@ export function PresenterView({
           </button>
         )}
         <div className="pv-top-spacer" />
-        {!hasAudience && <span className="pv-top-hint">{t('panePresenterSingleHint')}</span>}
+        {hasAudience ? (
+          <span className="pv-top-hint">{t('panePresenterAudienceHint')}</span>
+        ) : audienceBlocked ? (
+          <span className="pv-top-hint pv-top-warn" role="alert">
+            {t('panePresenterPopupBlocked')}
+          </span>
+        ) : (
+          <span className="pv-top-hint">{t('panePresenterSingleHint')}</span>
+        )}
       </div>
       <div className="pv-body">
         <div className="pv-left">
