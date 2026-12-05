@@ -67,9 +67,13 @@ const escapeXml = (text: string): string =>
   text.replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[c]!)
 
 /** characters XML 1.0 does not allow in a document */
-// eslint-disable-next-line no-control-regex
 const stripInvalid = (text: string): string =>
-  text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '')
+  [...text]
+    .filter((c) => {
+      const code = c.charCodeAt(0)
+      return code >= 0x20 || code === 0x09 || code === 0x0a || code === 0x0d
+    })
+    .join('')
 
 function runXml(text: string, style: RunStyle): string {
   const props = [
