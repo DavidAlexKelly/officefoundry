@@ -35,6 +35,7 @@ interface MenuNode {
   label: string
   enabled: boolean
   checked?: boolean
+  accelerator?: string
   type: 'normal' | 'separator' | 'submenu' | 'checkbox'
   submenu?: MenuNode[]
 }
@@ -86,6 +87,12 @@ export class FakeApp {
   private readonly proc: FakeProcess
   /** Electron's `dialog`: the specs replace its functions */
   readonly dialog: Record<string, DialogFn>
+  /** Electron's `shell`: the specs replace its functions; the page's external links come here */
+  readonly shell: Record<string, DialogFn> = {
+    openExternal: async (url: unknown) => void this.externalOpens.push(String(url)),
+    openPath: async () => '',
+    showItemInFolder: () => undefined,
+  }
   private readonly defaults: Record<string, DialogFn>
 
   constructor(context: BrowserContext, options: Options) {
@@ -213,6 +220,41 @@ export class FakeApp {
         setTheme: (theme: string) => w.__e2eShell('setTheme', theme).then(() => undefined),
         getTheme: () => w.__e2eShell('getTheme'),
       }
+    })
+    // a link the page opens in a new tab is what the desktop handed shell.openExternal
+    await this.ctx.exposeBinding('__e2eOpenExternal', async (_source, url: string) => {
+      await this.shell.openExternal(url)
+    })
+    await this.ctx.addInitScript(() => {
+      const w = window as unknown as {
+        __e2eOpenExternal: (url: string) => Promise<void>
+      }
+      const native = window.open.bind(window)
+      window.open = ((url?: string | URL, target?: string, features?: string) => {
+        const href = url instanceof URL ? url.href : String(url ?? '')
+        // the app's own popups (the slide show's audience window) open for real
+        if (/^(https?|mailto):/i.test(href) && !/\bpopup\b/.test(features ?? '')) {
+          void w.__e2eOpenExternal(href)
+          return null
+        }
+        return native(url, target, features)
+      }) as typeof window.open
+    })
+    // the print dialog's Save as PDF: the page printed with its print styles
+    await this.ctx.exposeBinding('__e2ePrintPdf', async (source, name: string) => {
+      const target = await this.saveAsTarget(name)
+      if (!target) return null
+      await source.page.pdf({ path: target, preferCSSPageSize: true, printBackground: true })
+      this.recordSave(target)
+      return target
+    })
+    await this.ctx.addInitScript(() => {
+      const w = window as unknown as {
+        GENOFFICE_E2E?: Record<string, unknown>
+        __e2ePrintPdf: (name: string) => Promise<string | null>
+      }
+      w.GENOFFICE_E2E ??= {}
+      w.GENOFFICE_E2E.printPdf = (name: string) => w.__e2ePrintPdf(name)
     })
     // an export resolves in the page once its download is stored
     await this.ctx.exposeBinding('__e2eDownloaded', async (_source, name: string) => {
@@ -492,7 +534,7 @@ export class FakeApp {
         role: undefined,
         visible: true,
         id: undefined,
-        accelerator: undefined,
+        accelerator: node.accelerator,
         submenu: node.submenu ? { items: menuItems(node.submenu, [...path, i]) } : null,
         click: () => ops.push({ kind: 'menu', page: target(), path: [...path, i] }),
       }))
@@ -564,11 +606,7 @@ export class FakeApp {
         getDisplayMatching: () => display(),
         getDisplayNearestPoint: () => display(),
       },
-      shell: {
-        openExternal: async (url: string) => void fake.externalOpens.push(url),
-        openPath: async () => '',
-        showItemInFolder: () => undefined,
-      },
+      shell: fake.shell,
       app: {
         getPath: (name: string) => fake.paths[name] ?? fake.paths.userData,
         setPath: (name: string, path: string) => {
@@ -693,15 +731,17 @@ async function readMenu(page: Page): Promise<MenuNode[] | null> {
         label: string
         enabled: boolean
         checked?: boolean
+        accelerator?: string
         type: string
         submenu?: Item[]
       }
       const seam = (window as unknown as { GENOFFICE_E2E?: { menu?: () => Item[] } }).GENOFFICE_E2E
       const plain = (items: Item[]): Item[] =>
-        items.map(({ label, enabled, checked, type, submenu }) => ({
+        items.map(({ label, enabled, checked, accelerator, type, submenu }) => ({
           label,
           enabled,
           checked,
+          accelerator,
           type,
           submenu: submenu ? plain(submenu) : undefined,
         }))

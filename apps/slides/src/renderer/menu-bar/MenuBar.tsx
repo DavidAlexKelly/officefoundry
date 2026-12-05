@@ -65,6 +65,8 @@ interface ItemModel {
   key: string
   label: string
   accelerator?: string
+  /** the accelerator as Electron's menu carried it (CmdOrCtrl+S), for the end-to-end suite */
+  chord?: string
   checked?: boolean
   disabled?: boolean
   submenu?: ItemModel[]
@@ -103,6 +105,7 @@ function modelOf(nodes: readonly MenuNode[], state: CommandMenuState): ItemModel
         key: `${id}:${payload ?? ''}:${index}`,
         label: text(labelKey),
         accelerator: accelerator ? shownChord(accelerator) : undefined,
+        chord: accelerator || undefined,
         disabled: isDisabled(state, id, payload),
         checked: def.toggle ? state.checked.includes(id) : undefined,
         run: () => send(id, payload),
@@ -146,6 +149,7 @@ function forTests(tops: { label: string; items: ItemModel[] }[]): E2eMenuItem[] 
             label: item.label,
             enabled: !item.disabled,
             checked: item.checked,
+            accelerator: item.chord,
             type: item.submenu ? 'submenu' : item.checked === undefined ? 'normal' : 'checkbox',
             submenu: item.submenu ? items(item.submenu) : undefined,
             click: item.run,

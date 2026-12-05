@@ -1,0 +1,25 @@
+<!doctype html>
+<!--
+  The desktop build's home screen, as far as the suite uses it: a launch with
+  no document starts here, and the quick-start cards open a new document the
+  way the home screen's API does (window.aiOffice, defined by fake-electron.ts).
+  Served by the suite's static server only; it is not part of any app.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Home</title>
+  </head>
+  <body>
+    <main class="home">
+      <button type="button" class="quick-card" data-new="newDoc">AI Docs</button>
+      <button type="button" class="quick-card" data-new="newSheet">AI Sheets</button>
+      <button type="button" class="quick-card" data-new="newSlide">AI Slides</button>
+    </main>
+    <script>
+      for (const card of document.querySelectorAll('.quick-card')) {
+        card.addEventListener('click', () => window.aiOffice[card.dataset.new]())
+      }
+    </script>
+  </body>
+</html>

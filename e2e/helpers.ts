@@ -55,7 +55,7 @@ interface LaunchOptions {
   videoDir?: string
   /** a document to open, as the Foundry object the page is shown for */
   openFile?: string
-  /** the editor to start when there is no openFile (the desktop build started on its home screen) */
+  /** the editor to start when there is no openFile; with neither, the launch starts on the home screen (e2e/home) */
   app?: EditorApp
   /** the desktop build's environment switches; none applies to a page */
   env?: Record<string, string>
@@ -74,6 +74,8 @@ function executablePath(): string | undefined {
 }
 
 export async function launchShell(options: LaunchOptions = {}): Promise<LaunchedApp> {
+  // no document and no editor named: the desktop build started on its home screen
+  const home = !options.openFile && !options.app
   const which = options.openFile ? appForFile(options.openFile) : (options.app ?? 'docs')
   const dist = join(ROOT, 'apps', which, 'dist', 'index.html')
   if (!existsSync(dist))
@@ -99,7 +101,7 @@ export async function launchShell(options: LaunchOptions = {}): Promise<Launched
   const query = options.openFile
     ? `?document=${encodeURIComponent(fake.adoptDocument(options.openFile))}`
     : ''
-  await page.goto(`${origin}/${which}/index.html${query}`)
+  await page.goto(home ? `${origin}/home/index.html` : `${origin}/${which}/index.html${query}`)
   await page.waitForLoadState('domcontentloaded')
   return { app: fake as unknown as FakeElectronApplication, page, userDataDir }
 }
@@ -129,9 +131,9 @@ export async function waitForPageWithUrl(
 ): Promise<Page> {
   const fake = app as unknown as FakeApp
   const deadline = Date.now() + timeoutMs
-  // a document the home screen's API opened takes over the page: wait for it
-  if (fake.navigation) await fake.navigation
   for (;;) {
+    // a document the home screen's API opened takes over the page: wait for it
+    if (fake.navigation) await fake.navigation
     const hit = fake.pageMatching(urlPart)
     if (hit) return hit
     const remaining = deadline - Date.now()

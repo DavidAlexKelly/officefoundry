@@ -13,6 +13,7 @@ export interface E2eMenuItem {
   label: string
   enabled: boolean
   checked?: boolean
+  accelerator?: string
   type: 'normal' | 'separator' | 'submenu' | 'checkbox'
   submenu?: E2eMenuItem[]
   click?: () => void
@@ -22,6 +23,7 @@ interface E2eSeam {
   menu?: () => E2eMenuItem[]
   send?: (channel: string, ...args: unknown[]) => void
   downloaded?: (name: string) => Promise<unknown>
+  printPdf?: (name: string) => Promise<string | null>
 }
 
 function seam(): E2eSeam | null {
@@ -55,4 +57,16 @@ export async function downloadSettledForTests(name: string): Promise<void> {
   } catch {
     // the suite's own failure shows in the spec
   }
+}
+
+/**
+ * Under the suite: the page's print job saved as a PDF, as the print dialog's
+ * Save as PDF would (the suite prints the page with its print styles and
+ * stores the file). Resolves the saved file's name, null when the suite's
+ * save dialog was canceled, and undefined outside the suite.
+ */
+export async function printPdfForTests(name: string): Promise<string | null | undefined> {
+  const printPdf = seam()?.printPdf
+  if (typeof printPdf !== 'function') return undefined
+  return printPdf(name)
 }

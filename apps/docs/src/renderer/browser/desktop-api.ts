@@ -1,5 +1,5 @@
 import JSZip from 'jszip'
-import { exposeSendForTests } from '@genoffice/host/e2e'
+import { exposeSendForTests, printPdfForTests } from '@genoffice/host/e2e'
 import { assertZipInflatesWithinLimits } from '@genoffice/zip-gate'
 import {
   base64ToBytes,
@@ -342,6 +342,44 @@ const IMAGE_EXT: Record<string, string> = {
 }
 
 /** File ▸ Print and Export ▸ PDF: the browser's print dialog ("Save as PDF" for a file) */
+/**
+ * Gives every page of the pagination preview a sheet of its own size for the
+ * print job (a named @page per paper size), so Save as PDF in the print dialog
+ * keeps the document's paper, mixed sizes included. The rules are a
+ * constructed style sheet (the page CSP admits no inline <style>); the
+ * returned function takes them away again.
+ */
+function sizePrintedPages(): () => void {
+  const pages = Array.from(document.querySelectorAll<HTMLElement>('.pagination-preview .pv-page'))
+  if (pages.length === 0 || typeof CSSStyleSheet !== 'function') return () => {}
+  const rules = new Map<string, string>()
+  for (const page of pages) {
+    const width = parseFloat(page.style.width)
+    const height = parseFloat(page.style.height)
+    if (!(width > 0 && height > 0)) continue
+    const name = `pv-sheet-${Math.round(width * 100)}x${Math.round(height * 100)}`
+    if (!rules.has(name))
+      rules.set(name, `@page ${name} { size: ${width}px ${height}px; margin: 0 }`)
+    page.style.setProperty('page', name)
+  }
+  const first = rules.values().next().value
+  // one paper size: the default sheet is enough, and a named page would force a
+  // break before whatever follows the last page (a trailing blank sheet)
+  if (rules.size <= 1) for (const page of pages) page.style.removeProperty('page')
+  const sheet = new CSSStyleSheet()
+  sheet.replaceSync(
+    [
+      ...(rules.size > 1 ? rules.values() : []),
+      first ? first.replace(/^@page \S+/, '@page') : '',
+    ].join('\n'),
+  )
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
+  return () => {
+    document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== sheet)
+    for (const page of pages) page.style.removeProperty('page')
+  }
+}
+
 function browserPrint(): Promise<{ ok: boolean; error?: string }> {
   return new Promise((resolve) => {
     let done = false
@@ -651,9 +689,19 @@ export function installBrowserDesktop(): void {
     fontAliases: async () => ({}),
 
     print: () => browserPrint(),
-    exportPdf: async () => {
-      const result = await browserPrint()
-      return result.ok ? { ok: true, path: 'PDF' } : result
+    printsWholePreview: true,
+    exportPdf: async (defaultName) => {
+      const name = `${defaultName.replace(/\.[^.]*$/, '') || 'Document'}.pdf`
+      const restore = sizePrintedPages()
+      try {
+        // under the end-to-end suite the browser's own PDF printer stands in for the dialog
+        const saved = await printPdfForTests(name)
+        if (saved !== undefined) return saved ? { ok: true, path: saved } : { ok: false }
+        const result = await browserPrint()
+        return result.ok ? { ok: true, path: 'PDF' } : result
+      } finally {
+        restore()
+      }
     },
     exportHtml: (defaultName, html) =>
       exportBytes(

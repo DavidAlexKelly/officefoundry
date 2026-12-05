@@ -41,6 +41,12 @@ export function staticServer(root: string): Promise<string> {
     const server = createServer((req, res) => {
       const url = new URL(req.url ?? '/', 'http://local')
       const [, app, ...rest] = decodeURIComponent(url.pathname).split('/')
+      if (app === 'home' && rest.join('/') === 'index.html') {
+        // the stand-in for the desktop home screen (e2e/home)
+        res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store' })
+        createReadStream(join(root, 'e2e', 'home', 'index.html')).pipe(res)
+        return
+      }
       if (!APPS.has(app)) {
         res.writeHead(404).end()
         return

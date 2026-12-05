@@ -88,3 +88,11 @@
   margin: 4px 0;
   background: var(--border-subtle);
 }
+
+/* the menu bar is page chrome: a print job (and Save as PDF) is the document alone */
+@media print {
+  .mb-bar,
+  .mb-menu {
+    display: none !important;
+  }
+}
