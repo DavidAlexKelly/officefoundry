@@ -87,6 +87,8 @@ interface ScannedPart {
   usize: number
   /** first byte of the (compressed) data inside the archive */
   dataStart: number
+  /** the name as JSZip reads it by default (UTF-8), the key of the part */
+  path: string
 }
 
 const EOCD_SIG = 0x06054b50
@@ -192,6 +194,7 @@ function scanParts(bytes: Uint8Array): ScannedPart[] {
       // latin1 keeps byte-for-byte round-tripping of the non-UTF8 names Word and
       // JSZip accept; the string is only ever used to name a rejection.
       name: decodeLatin1(rawName),
+      path: utf8.decode(rawName),
       method: at(pos + 10, 2),
       csize: at(pos + 20, 4),
       usize: at(pos + 24, 4),
@@ -217,6 +220,71 @@ function scanParts(bytes: Uint8Array): ScannedPart[] {
   return parts.filter((part) => !part.name.endsWith('/'))
 }
 
+const utf8 = new TextDecoder('utf-8')
+
+/**
+ * Every part of the archive, inflated under the same limits as
+ * `assertZipInflatesWithinLimits`, keyed by its path (directories left out; a
+ * repeated path keeps its last part, as JSZip does). One pass with the
+ * browser's own inflater replaces the gate followed by a second, script-run
+ * inflate of the whole package: on a large deck that second pass was most of
+ * the time spent opening it.
+ */
+export async function inflateZipWithinLimits(
+  bytes: Uint8Array,
+  limits: ZipLimits = DEFAULT_ZIP_LIMITS,
+): Promise<Map<string, Uint8Array>> {
+  const parts = scanParts(bytes)
+  if (parts.length > limits.maxParts) {
+    throw new Error(`zip rejected: ${parts.length} parts exceeds the ${limits.maxParts} limit`)
+  }
+  for (const part of parts) {
+    if (part.usize > limits.maxPartBytes) {
+      throw new Error(
+        `zip rejected: part ${part.name} declares ${part.usize} uncompressed bytes ` +
+          `(limit ${limits.maxPartBytes})`,
+      )
+    }
+  }
+  const out = new Map<string, Uint8Array>()
+  let total = 0
+  for (const part of parts) {
+    const data = await inflatePart(bytes, part)
+    total += data.byteLength
+    if (total > limits.maxTotalBytes) {
+      throw new Error(
+        `zip rejected: total uncompressed size ${total} exceeds the ` +
+          `${limits.maxTotalBytes} limit`,
+      )
+    }
+    out.set(part.path, data)
+  }
+  return out
+}
+
+/** The part's bytes, refusing to inflate past what it declared. */
+async function inflatePart(bytes: Uint8Array, part: ScannedPart): Promise<Uint8Array> {
+  const raw = bytes.subarray(part.dataStart, part.dataStart + part.csize)
+  if (part.method === 0) {
+    if (raw.length > part.usize) throw underDeclared(part)
+    return raw.slice()
+  }
+  if (part.method !== 8) {
+    throw new Error(`zip: unsupported compression method ${part.method} for ${part.name}`)
+  }
+  const chunks: Uint8Array[] = []
+  const seen = await inflateRawBounded(raw, part, chunks)
+  // assembled even from one chunk: a stream's chunks can come from another
+  // realm (jsdom), whose Uint8Array JSZip does not accept when it saves
+  const data = new Uint8Array(seen)
+  let at = 0
+  for (const chunk of chunks) {
+    data.set(chunk, at)
+    at += chunk.byteLength
+  }
+  return data
+}
+
 /** The part's real length, refusing to inflate past what it declared. */
 async function verifiedSize(bytes: Uint8Array, part: ScannedPart): Promise<number> {
   const raw = bytes.subarray(part.dataStart, part.dataStart + part.csize)
@@ -236,7 +304,11 @@ async function verifiedSize(bytes: Uint8Array, part: ScannedPart): Promise<numbe
  * the gzip cap in the docx engine's metafile module, which is there for the
  * same renderer reason.
  */
-async function inflateRawBounded(raw: Uint8Array, part: ScannedPart): Promise<number> {
+async function inflateRawBounded(
+  raw: Uint8Array,
+  part: ScannedPart,
+  keep?: Uint8Array[],
+): Promise<number> {
   let seen = 0
   try {
     const reader = streamBytes(raw).pipeThrough(decompressionStream('deflate-raw')).getReader()
@@ -248,6 +320,7 @@ async function inflateRawBounded(raw: Uint8Array, part: ScannedPart): Promise<nu
         await reader.cancel()
         throw underDeclared(part)
       }
+      keep?.push(value)
     }
   } catch (err) {
     if (err instanceof Error && err.message.startsWith('zip rejected:')) throw err
