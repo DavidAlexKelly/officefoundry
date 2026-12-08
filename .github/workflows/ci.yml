@@ -42,12 +42,14 @@ jobs:
         uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4 # stable branch, 2026-07
         with:
           toolchain: stable
-          targets: wasm32-wasip1
+          targets: wasm32-wasip1, wasm32-unknown-unknown
 
-      - name: Cache cargo (xlsx-engine)
+      - name: Cache cargo (xlsx-engine, core-wasm)
         uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
         with:
-          workspaces: apps/sheets/native/xlsx-engine
+          workspaces: |
+            apps/sheets/native/xlsx-engine
+            packages/core-wasm/rust
 
       - name: Install dependencies
         run: npm ci
@@ -192,6 +194,14 @@ jobs:
 
       - name: Rust xlsx-engine tests
         run: npm run native:test -w @genoffice/sheets
+
+      # The zip-gate and compound-file cores. The modules are committed
+      # (base64, src/*.generated.ts); rebuilding them here means the unit tests
+      # below run against these sources, not a stale build.
+      - name: Rust core-wasm tests and modules
+        run: |
+          cargo test --manifest-path packages/core-wasm/rust/Cargo.toml
+          npm run build:core-wasm
 
       - name: Test
         run: npm test

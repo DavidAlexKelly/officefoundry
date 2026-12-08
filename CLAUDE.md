@@ -55,6 +55,10 @@ system mode).
   `EventSource`/`sendBeacon` must be added to the allow-list in
   `tools/check-no-network.mjs` with a reason, and only for same-origin,
   `blob:` or `data:` URLs. Never widen the page CSPs.
+- `@genoffice/zip-gate` and `@genoffice/compound-file` run Rust cores from
+  `packages/core-wasm` (committed as `src/*.generated.ts`). After editing
+  `packages/core-wasm/rust`, run `npm run build:core-wasm`; the differential
+  tests in both packages compare them with the code they replaced.
 - `useI18n()`'s `t` is not referentially stable; never put it in a hook
   dependency array. Store the key and translate at render time.
 

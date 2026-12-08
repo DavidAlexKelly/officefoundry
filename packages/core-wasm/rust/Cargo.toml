@@ -1,0 +1,25 @@
+[package]
+name = "genoffice-core"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+path = "src/lib.rs"
+
+[dependencies]
+zlib-rs = { optional = true, version = "0.6", default-features = false, features = ["c-allocator"] }
+
+[features]
+default = ["zip", "ole"]
+zip = ["dep:zlib-rs"]
+ole = []
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
