@@ -19,7 +19,12 @@ interface CoreExports {
   result_len(): number
 }
 
-function decodeBase64(text: string): Uint8Array<ArrayBuffer> {
+/** A base64 string as bytes (the embedded modules ship as base64). */
+export function decodeBase64(text: string): Uint8Array<ArrayBuffer> {
+  // the built-in decoder (Chromium 140+) is about ten times faster than the loop
+  const fromBase64 = (Uint8Array as { fromBase64?: (text: string) => Uint8Array<ArrayBuffer> })
+    .fromBase64
+  if (fromBase64) return fromBase64(text)
   const binary = atob(text)
   const bytes = new Uint8Array(binary.length)
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)

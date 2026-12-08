@@ -1,3 +1,5 @@
+// The TypeScript implementation the Rust port (packages/core-wasm/rust/src/ppt) replaced:
+// src/metro.ts as it was, kept for the differential tests.
 import { Inflate } from 'fflate'
 
 /** a metroBlob part is a few KB of shape XML; anything past this is a decompression bomb */

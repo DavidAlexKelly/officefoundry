@@ -13,10 +13,20 @@ extern crate alloc;
 pub mod abi;
 #[cfg(target_arch = "wasm32")]
 mod heap;
+#[cfg(feature = "markup")]
+pub mod markup;
 #[cfg(feature = "ole")]
 pub mod ole;
 #[cfg(feature = "zip")]
 pub mod zip;
+#[cfg(feature = "nodezlib")]
+pub mod nodezlib;
+#[cfg(feature = "hash")]
+pub mod hash;
+#[cfg(feature = "ppt")]
+pub mod ppt;
+#[cfg(feature = "pdf")]
+pub mod pdf;
 
 #[allow(unused_imports)]
 pub(crate) mod prelude {

@@ -1,3 +1,5 @@
+// The TypeScript implementation the Rust port (packages/core-wasm/rust/src/ppt) replaced:
+// src/ppt.ts as it was, kept for the differential tests.
 import {
   type ColorScheme,
   type CustomPath,
@@ -16,9 +18,9 @@ import {
   freeformPath,
   officeArtColor,
   parseDrawing,
-} from './escher'
-import { patternMaskOf, patternPaletteOf, patternPreset } from './patterns'
-import { LegacyPptError } from './errors'
+} from './reference-escher'
+import { patternMaskOf, patternPaletteOf, patternPreset } from './reference-patterns'
+import { LegacyPptError } from '../src/errors'
 import {
   PPT_TYPES,
   type PptRecord,
@@ -30,8 +32,8 @@ import {
   rawTextChars,
   walkRecords,
   walkRecordsLenient,
-} from './records'
-import { metroLineHidden, metroParagraphIndents } from './metro'
+} from './reference-records'
+import { metroLineHidden, metroParagraphIndents } from './reference-metro'
 import {
   type AutoNumber,
   type LevelStyle,
@@ -46,7 +48,7 @@ import {
   parseStyleTextProp9,
   parseTextRuler,
   resolveText,
-} from './text-style'
+} from './reference-text-style'
 
 /** Caps: fail fast, never walk an absurd deck. Input/stream caps live in the shared OLE2 opener. */
 const MAX_SLIDES = 4096

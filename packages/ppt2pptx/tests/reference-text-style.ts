@@ -1,5 +1,7 @@
-import { type ColorScheme, colorIndexColor } from './escher'
-import { PPT_TYPES, type PptRecord, payloadOf, walkRecordsLenient } from './records'
+// The TypeScript implementation the Rust port (packages/core-wasm/rust/src/ppt) replaced:
+// src/text-style.ts as it was, kept for the differential tests.
+import { type ColorScheme, colorIndexColor } from './reference-escher'
+import { PPT_TYPES, type PptRecord, payloadOf, walkRecordsLenient } from './reference-records'
 
 /**
  * PowerPoint text formatting: the paragraph/character exception runs of a
@@ -352,7 +354,9 @@ export function parseFontCollection(stream: Uint8Array, collection: PptRecord): 
   )) {
     if (record.type !== PPT_TYPES.fontEntityAtom) continue
     const payload = payloadOf(stream, record)
-    const raw = new TextDecoder('utf-16le').decode(payload.subarray(0, Math.min(64, payload.length)))
+    const raw = new TextDecoder('utf-16le').decode(
+      payload.subarray(0, Math.min(64, payload.length)),
+    )
     names.push(raw.split('\0')[0] ?? '')
   }
   return names

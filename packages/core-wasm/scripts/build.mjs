@@ -27,6 +27,11 @@ const TARGET = 'wasm32-unknown-unknown'
 const MODULES = [
   ['zip', 'zip', 's'],
   ['ole', 'ole', 'z'],
+  ['nodezlib', 'nodezlib', '3'],
+  ['hash', 'hash', '3'],
+  ['pdf', 'pdf', '3'],
+  ['markup', 'markup', '3'],
+  ['ppt', 'ppt', 's'],
 ]
 
 const only = process.argv.slice(2)
@@ -49,7 +54,8 @@ for (const [feature, features, level] of MODULES) {
       '--target-dir',
       targetDir,
       '--config',
-      `profile.release.opt-level="${level}"`,
+      // numeric levels unquoted: cargo takes 0-3 as integers, s and z as strings
+      `profile.release.opt-level=${/^\d$/.test(level) ? level : `"${level}"`}`,
     ],
     { cwd: CRATE, stdio: 'inherit' },
   )

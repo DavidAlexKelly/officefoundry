@@ -1,6 +1,8 @@
+// The TypeScript implementation the Rust port (packages/core-wasm/rust/src/ppt) replaced:
+// src/escher.ts as it was, kept for the differential tests.
 import { unzlibSync } from 'fflate'
 
-import { type PptRecord, walkRecordsLenient } from './records'
+import { type PptRecord, walkRecordsLenient } from './reference-records'
 
 /**
  * The OfficeArt (Escher) layer of a .ppt: the shape tree under every

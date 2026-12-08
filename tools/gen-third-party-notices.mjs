@@ -206,7 +206,15 @@ function rustCrates() {
     for (const manifest of manifests) {
       const raw = execFileSync(
         'cargo',
-        ['metadata', '--format-version', '1', '--manifest-path', join(ROOT, manifest)],
+        // every feature: each core-wasm module links a different subset
+        [
+          'metadata',
+          '--format-version',
+          '1',
+          '--all-features',
+          '--manifest-path',
+          join(ROOT, manifest),
+        ],
         { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] },
       )
       for (const p of JSON.parse(raw).packages) {

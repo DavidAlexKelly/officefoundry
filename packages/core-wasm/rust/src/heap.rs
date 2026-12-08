@@ -26,6 +26,16 @@ unsafe fn room_to(end: usize) -> bool {
         return true;
     }
     let pages = (end - END).div_ceil(PAGE);
+    // pdf: a page analysis allocates in many small steps, and memory.grow
+    // costs time in proportion to the memory's size, so grow by half again
+    #[cfg(feature = "pdf")]
+    {
+        let half = wasm32::memory_size(0) / 2;
+        if half > pages && wasm32::memory_grow(0, half) != usize::MAX {
+            END += half * PAGE;
+            return true;
+        }
+    }
     if wasm32::memory_grow(0, pages) == usize::MAX {
         return false;
     }
@@ -145,6 +155,31 @@ pub unsafe extern "C" fn free(ptr: *mut u8) {
     }
     let total = (start as *const usize).read();
     HEAP.dealloc(start, Layout::from_size_align_unchecked(total, 16));
+}
+
+// ---- release, for the pdf module ------------------------------------------
+//
+// The pdf module serves many calls from one instance (a page analysis makes
+// dozens): each call starts by handing back everything above a mark.
+
+/// The current top of the heap (allocates the heap's first page if needed).
+#[cfg(feature = "pdf")]
+pub(crate) fn mark() -> usize {
+    unsafe {
+        if END == 0 {
+            room_to(0);
+        }
+        TOP
+    }
+}
+
+/// Forgets every block allocated since `mark` was taken.
+///
+/// # Safety
+/// Nothing allocated since then is used again.
+#[cfg(feature = "pdf")]
+pub(crate) unsafe fn release_to(mark: usize) {
+    TOP = mark;
 }
 
 #[global_allocator]

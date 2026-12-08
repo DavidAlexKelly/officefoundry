@@ -1,4 +1,6 @@
-import { LegacyPptError } from './errors'
+// The TypeScript implementation the Rust port (packages/core-wasm/rust/src/ppt) replaced:
+// src/records.ts as it was, kept for the differential tests.
+import { LegacyPptError } from '../src/errors'
 
 /**
  * The MS-PPT record walk. Every record opens with a 16-bit (version:4 |

@@ -63,6 +63,12 @@ jobs:
           command: check licenses
           manifest-path: apps/sheets/native/xlsx-engine/Cargo.toml
 
+      - name: Check Rust dependency licenses (core-wasm)
+        uses: EmbarkStudios/cargo-deny-action@17aeb3c839e42274e2b8adf721c8c65edfdc74dd # v2.1.3
+        with:
+          command: check licenses
+          manifest-path: packages/core-wasm/rust/Cargo.toml
+
       - name: Check formatting
         env:
           FORMAT_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -200,7 +206,9 @@ jobs:
       # below run against these sources, not a stale build.
       - name: Rust core-wasm tests and modules
         run: |
-          cargo test --manifest-path packages/core-wasm/rust/Cargo.toml
+          for features in zip ole nodezlib hash pdf markup ppt; do
+            cargo test --manifest-path packages/core-wasm/rust/Cargo.toml --no-default-features --features "$features"
+          done
           npm run build:core-wasm
 
       - name: Test

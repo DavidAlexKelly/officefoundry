@@ -1,6 +1,8 @@
+// The TypeScript implementation the Rust port (packages/core-wasm/rust/src/ppt) replaced:
+// src/pptx-writer.ts as it was, kept for the differential tests.
 import JSZip from 'jszip'
 
-import type { PictureMedia } from './escher'
+import type { PictureMedia } from './reference-escher'
 import {
   EMU_PER_MASTER_UNIT,
   type PptAnyShape,
@@ -8,8 +10,12 @@ import {
   type PptLine,
   type PptPresentation,
   type PptTextBody,
-} from './ppt'
-import { AUTO_NUMBER_SCHEMES, type ResolvedParagraph, type ResolvedRun } from './text-style'
+} from './reference-ppt'
+import {
+  AUTO_NUMBER_SCHEMES,
+  type ResolvedParagraph,
+  type ResolvedRun,
+} from './reference-text-style'
 
 /**
  * The OOXML presentation the conversion lands in: one slide per PPT slide

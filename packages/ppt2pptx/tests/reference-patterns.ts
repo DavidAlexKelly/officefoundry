@@ -1,4 +1,6 @@
-import type { PictureMedia } from './escher'
+// The TypeScript implementation the Rust port (packages/core-wasm/rust/src/ppt) replaced:
+// src/patterns.ts as it was, kept for the differential tests.
+import type { PictureMedia } from './reference-escher'
 
 /**
  * A legacy pattern fill (fillType 1) is an 8×8 1-bpp DIB in the picture store;
