@@ -223,6 +223,14 @@ jobs:
       - name: Check no external network calls
         run: npm run check:no-network
 
+      # The desktop app (apps/desktop) around those builds: Electron windows
+      # with the desktop host, driven end to end (open from the OS, save back,
+      # Save As, write grants, no network) under a virtual display.
+      - name: Desktop app tests
+        run: |
+          npm run build -w @genoffice/desktop
+          xvfb-run -a npx playwright test -c e2e/playwright.config.ts desktop-app --trace off
+
       - name: Upload builds
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

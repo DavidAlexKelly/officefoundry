@@ -61,6 +61,11 @@ system mode).
   `src/*.generated.ts`). After editing `packages/core-wasm/rust`, run
   `npm run build:core-wasm`; each package's differential tests compare the
   core with the TypeScript it replaced (kept in `tests/reference-*.ts`).
+- The desktop app (`apps/desktop`) shows the editors' `dist` builds in
+  Electron; they reach files only through `getHost()`, which there is the
+  desktop host. Keep the editors free of Electron APIs. A new bridge call
+  goes in `src/preload` and `src/main/index.ts`, checks the calling window
+  (`caller()`), and writes only granted paths.
 - `useI18n()`'s `t` is not referentially stable; never put it in a hook
   dependency array. Store the key and translate at render time.
 
