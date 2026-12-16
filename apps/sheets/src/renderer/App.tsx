@@ -58,7 +58,16 @@ import {
 import { isNumericIdentifierText } from './cell-warning'
 import { consumePendingUndoCarry } from './undo-carry'
 import { createSaveGate, shouldRunSaveTick } from './save-scheduler'
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { useAutoSavePref, ImageViewer } from '@genoffice/ui'
 
 import {
@@ -423,7 +432,10 @@ import { installExcel365Aggregators } from './excel-365-aggregators'
 import { installExcel365Functions } from './excel-365-functions'
 import { installFormulaLocaleCoercion } from './formula-locale-coercion'
 import { installCriteriaCompareCacheFix } from './criteria-compare-cache'
-import { installReferenceReadFastPath } from './reference-read-fast-path'
+import {
+  installRangeAggregateFastPath,
+  installReferenceReadFastPath,
+} from './reference-read-fast-path'
 import { installRateFallback } from './rate-function'
 import {
   handleRibbonCommand as handleRibbonCommandImpl,
@@ -480,6 +492,7 @@ import {
   recordFilterChange,
   recordRemoveNumfmt,
   recordSetNumfmt,
+  recordFormulaResultFormats,
   recordSetRangeValues,
   recordSheetHidden,
   recordSheetTabColor,
@@ -503,7 +516,6 @@ import { ChangeWorkbookPasswordDialog } from './ChangeWorkbookPasswordDialog'
 import { ToastHost } from './toast'
 import { showToast } from './toast-bus'
 import { AdvancedFilterDialog, type AdvancedFilterColumn } from './AdvancedFilterDialog'
-import { EquationDialog } from './EquationDialog'
 import { IconsDialog } from './IconsDialog'
 import { RecommendedChartsDialog } from './RecommendedChartsDialog'
 import { installPictureTransfer } from './picture-paste'
@@ -549,6 +561,11 @@ import {
 } from './WorkbookVisuals'
 import { ChartFormatPane, SelectDataDialog } from './ChartPanels'
 import { handleSheetsControl, type ControlRequest } from './control'
+
+/// LaTeX/OMML conversion is only needed once the dialog opens
+const EquationDialog = lazy(() =>
+  import('./EquationDialog').then((module) => ({ default: module.EquationDialog })),
+)
 
 // Source sheet id of an in-flight copy-sheet command; the next insert-sheet
 // mutation is that copy and must journal as a duplicate, not a blank add.
@@ -1768,6 +1785,8 @@ export function App({
     const criteriaCompareCacheDisposable = installCriteriaCompareCacheFix()
     // Range arguments read their cells without per-cell throwaway objects.
     const referenceReadDisposable = installReferenceReadFastPath()
+    // SUM, COUNT and AVERAGE fold their ranges without building them.
+    const rangeAggregateDisposable = installRangeAggregateFastPath(runtime)
     // Escaped quotes ("") no longer shift lexer indices and silently
     // rewrite committed formulas.
     const formulaLexerFixDisposable = installFormulaLexerFix(runtime)
@@ -2116,7 +2135,25 @@ export function App({
         if (resultSync && (!resultState || journalSize(resultState.editJournal) > 0)) {
           queueChartDataSync(resultSync.sheetId, resultSync.bounds)
         }
-        if (options?.fromFormula) return
+        if (options?.fromFormula) {
+          // the formats the engine gives results of formulas typed this
+          // session (RATE as a percent) are saved with them, as Excel does
+          if (event.id === SET_RANGE_VALUES_MUTATION && resultState) {
+            const resultParams = event.params as
+              { subUnitId?: string; cellValue?: unknown } | undefined
+            if (
+              resultParams?.subUnitId &&
+              recordFormulaResultFormats(
+                resultState.editJournal,
+                resultParams.subUnitId,
+                resultParams.cellValue,
+              ).length > 0
+            ) {
+              setPendingEdits(journalSize(resultState.editJournal))
+            }
+          }
+          return
+        }
         // The copy finished (or failed); a stale source must not claim a
         // later, unrelated insert-sheet.
         if (event.id === COPY_SHEET_COMMAND) {
@@ -3228,6 +3265,7 @@ export function App({
       localeCoercionDisposable.dispose()
       criteriaCompareCacheDisposable.dispose()
       referenceReadDisposable.dispose()
+      rangeAggregateDisposable.dispose()
       formulaLexerFixDisposable.dispose()
       sheetRenameFixDisposable.dispose()
       selectionWrapGuardDisposable.dispose()
@@ -5172,12 +5210,14 @@ export function App({
         />
       )}
       {equationDialogOpen && (
-        <EquationDialog
-          onInsert={(dataUrl, width, height) =>
-            handleInsertEquationImpl(visualContext(), dataUrl, width, height)
-          }
-          onClose={() => setEquationDialogOpen(false)}
-        />
+        <Suspense fallback={null}>
+          <EquationDialog
+            onInsert={(dataUrl, width, height) =>
+              handleInsertEquationImpl(visualContext(), dataUrl, width, height)
+            }
+            onClose={() => setEquationDialogOpen(false)}
+          />
+        </Suspense>
       )}
       {recommendedCharts !== null && (
         <RecommendedChartsDialog

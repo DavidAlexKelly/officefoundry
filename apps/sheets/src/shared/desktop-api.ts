@@ -897,6 +897,10 @@ export const workbookFileSchema = z
     /// calcPr/@fullCalcOnLoad: the file's cached formula values may be stale
     /// (this app's own saves set it), so every formula recalculates on open.
     fullCalcOnLoad: z.boolean().optional(),
+    /// Current Excel saved and calculated the file (calcId 191029 or later,
+    /// docProps/app.xml) and asks for no recalculation: every cached formula
+    /// value is what Excel shows on open.
+    excelCalculated: z.boolean().optional(),
     /// System short-date pattern the sidecar applied to builtin numFmtIds 14/22.
     shortDateFormat: z.string().optional(),
   })
@@ -2355,6 +2359,9 @@ export const workbookSaveRequestSchema = z
           .strict(),
       )
       .max(MAX_SAVE_EDITS),
+    /// Every formula cell's cached value is the engine's settled result: the
+    /// saved file asks for no recalculation on open (no calcPr fullCalcOnLoad).
+    formulaCachesFresh: z.boolean().optional(),
     /// pivotCacheDefinition paths to flag refreshOnLoad (recomputed pivots).
     pivotCacheRefreshPaths: z.array(z.string().regex(/^xl\/[A-Za-z0-9._/-]+\.xml$/)).max(100),
     /// Pivot output-area expansion after layout growth: on save, the
