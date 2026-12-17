@@ -1401,3 +1401,49 @@ describe('pagesToSaveBlocks margins', () => {
     expect(rightMarginPt([body(540), shape(612)])).toBe(12)
   })
 })
+
+describe('rebuildDocx: pinned page footers', () => {
+  // a body that runs most of the way down, and a running footer whose text
+  // changes with the page ("44 F-35") far below it
+  const body = Array.from({ length: 6 }, (_, i) =>
+    textBlock([line([span(`Body paragraph ${i} of the page`)], 700 - 30 * i)], {
+      spacingBeforePt: i === 0 ? 0 : 18,
+    }),
+  )
+  const footer = textBlock(
+    [line([span('44 F-35', { box: { x0: 40, y0: 28, x1: 90, y1: 38 } })], 38)],
+    { spacingBeforePt: 480 },
+  )
+
+  it('pins a numbered footer at its place instead of flowing it under the page', async () => {
+    const saved = pagesToSaveBlocks([page([...body, footer]), page(body, { index: 1 })])
+    const xml = saved.blocks.map((b) => (b.kind === 'xml' ? b.xml : '')).join('')
+    // a page-anchored text box at the footer's measured spot carries the text
+    expect(xml).toContain('<wp:positionV relativeFrom="page"><wp:posOffset>')
+    expect(xml).toContain('44 F-35')
+    // and no flow paragraph pays the footer's 480pt gap
+    for (const b of saved.blocks) {
+      if (b.kind !== 'generated') continue
+      expect(b.block.format?.spaceBefore ?? 0).toBeLessThan(480 * 20)
+    }
+  })
+
+  it('leaves unnumbered text at the page foot in the flow', async () => {
+    const note = textBlock(
+      [
+        line(
+          [span('Prepared by the program office', { box: { x0: 40, y0: 28, x1: 200, y1: 38 } })],
+          38,
+        ),
+      ],
+      { spacingBeforePt: 480 },
+    )
+    const saved = pagesToSaveBlocks([page([...body, note])])
+    const xml = saved.blocks.map((b) => (b.kind === 'xml' ? b.xml : '')).join('')
+    expect(xml).not.toContain('Prepared by the program office')
+    const texts = saved.blocks
+      .filter((b) => b.kind === 'generated')
+      .map((b) => (b.kind === 'generated' ? (b.block.runs ?? []).map((r) => r.text).join('') : ''))
+    expect(texts).toContain('Prepared by the program office')
+  })
+})
