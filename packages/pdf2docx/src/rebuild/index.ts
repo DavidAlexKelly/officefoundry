@@ -1233,6 +1233,11 @@ interface SectionSignature {
    */
   pageWidthTwips: number
   pageHeightTwips: number
+  /**
+   * the page's own bottom margin (twips) when a full-width band covers its
+   * foot (bottomBandMarginPt); absent = the document margin
+   */
+  marginBottomTwips?: number
 }
 
 const singleColumnSig = (page: IrPage): SectionSignature => ({
@@ -1301,6 +1306,9 @@ function signatureOf(section: PageSection, geo: PageGeometry, page: IrPage): Sec
 function sameSignature(a: SectionSignature, b: SectionSignature): boolean {
   if (a.columns !== b.columns || a.bidi !== b.bidi) return false
   if ((a.sep ?? false) !== (b.sep ?? false)) return false
+  if ((a.marginBottomTwips === undefined) !== (b.marginBottomTwips === undefined)) return false
+  if (Math.abs((a.marginBottomTwips ?? 0) - (b.marginBottomTwips ?? 0)) > SIG_TWIPS_TOL)
+    return false
   if (
     Math.abs(a.pageWidthTwips - b.pageWidthTwips) > SIG_TWIPS_TOL ||
     Math.abs(a.pageHeightTwips - b.pageHeightTwips) > SIG_TWIPS_TOL
@@ -1351,7 +1359,7 @@ function sectionBreakParagraph(
     (startType === 'continuous' ? '<w:type w:val="continuous"/>' : '') +
     `<w:pgSz w:w="${sig.pageWidthTwips}" w:h="${sig.pageHeightTwips}"${orient}/>` +
     `<w:pgMar w:top="${s.marginTop}" w:right="${s.marginRight}"` +
-    ` w:bottom="${s.marginBottom}" w:left="${s.marginLeft}"` +
+    ` w:bottom="${sig.marginBottomTwips ?? s.marginBottom}" w:left="${s.marginLeft}"` +
     ` w:header="${s.headerDist ?? 708}" w:footer="${s.footerDist ?? 708}" w:gutter="0"/>` +
     colsXml(sig) +
     (titlePg ? '<w:titlePg/>' : '') +
@@ -1544,6 +1552,55 @@ const blockText = (b: TextBlock): string =>
     .map((l) => l.spans.map((s) => s.text).join(''))
     .join(' ')
     .trim()
+
+/** a bottom band spans this share of the page width at least */
+const BAND_WIDTH_SHARE = 0.6
+/** ...and rises no higher than this share of the page height */
+const BAND_TOP_SHARE = 0.2
+/** a band sits on the page foot: its bottom edge this close to the paper edge */
+const BAND_FOOT_PT = 2
+/** gap kept between the last body line and the band */
+const BAND_CLEAR_PT = 4
+
+/**
+ * A page whose foot is covered by a full-width band (a report's colored
+ * footer strip) gets a bottom margin at the band's top (pt), so body text
+ * that renders a few lines longer than the source (substituted fonts wrap
+ * differently) moves on to the next column or page instead of running under
+ * the band. Never above the page's lowest flow block: the source layout must
+ * still fit. Footers pinned onto the band leave the flow and do not count.
+ * Undefined when the page has no band or the document margin already clears it.
+ */
+export function bottomBandMarginPt(
+  page: IrPage,
+  sections: readonly PageSection[],
+  footers: ReadonlySet<PageBlock>,
+  documentMarginPt: number,
+): number | undefined {
+  const panels: PageBlock[] = [
+    ...(page.bgPanels ?? []).filter((p) => p.cardId === undefined),
+    ...sections.flatMap((s) => s.columns.flatMap((c) => c.blocks.filter(isFloatImage))),
+  ]
+  let bandTop: number | undefined
+  for (const b of panels) {
+    if (rectWidth(b.box) < BAND_WIDTH_SHARE * page.widthPt) continue
+    if (b.box.y0 > BAND_FOOT_PT || b.box.y1 > BAND_TOP_SHARE * page.heightPt) continue
+    bandTop = Math.max(bandTop ?? 0, b.box.y1)
+  }
+  if (bandTop === undefined) return undefined
+  let lowest = Infinity
+  for (const s of sections) {
+    for (const c of s.columns) {
+      for (const b of c.blocks) {
+        if (isFloatImage(b) || footers.has(b)) continue
+        lowest = Math.min(lowest, b.box.y0)
+      }
+    }
+  }
+  if (!Number.isFinite(lowest)) return undefined
+  const margin = Math.min(bandTop + BAND_CLEAR_PT, lowest)
+  return margin > documentMarginPt + 1 ? margin : undefined
+}
 
 /**
  * The text blocks at the foot of a flow page that pin instead of flowing:
@@ -1984,6 +2041,8 @@ export function pagesToSaveBlocks(
     if (!atPageStart) {
       sig.pageWidthTwips = curSig.pageWidthTwips
       sig.pageHeightTwips = curSig.pageHeightTwips
+      if (curSig.marginBottomTwips === undefined) delete sig.marginBottomTwips
+      else sig.marginBottomTwips = curSig.marginBottomTwips
     }
     blocks.push(sectionBreakParagraph(curSig, geo, curStart, titlePgPending))
     // the break paragraph closes the PREVIOUS page; the new page starts after it
@@ -2104,6 +2163,8 @@ export function pagesToSaveBlocks(
       footers.clear()
       sections.splice(0, sections.length, ...allSections)
     }
+    const bandMarginPt = bottomBandMarginPt(page, allSections, footers, geo.marginBottomPt)
+    const pageMarginBottomPt = bandMarginPt ?? geo.marginBottomPt
     // the page budget still counts the footers: their slot at the page foot
     // is space the body never had, and freeing it would unsqueeze the gaps
     // above into an overflow
@@ -2155,7 +2216,7 @@ export function pagesToSaveBlocks(
       0,
       page.heightPt -
         geo.marginTopPt -
-        geo.marginBottomPt -
+        pageMarginBottomPt -
         BUDGET_SLACK_PT -
         (footnoteAreaPt > 0 ? footnoteAreaPt + FOOTNOTE_SEPARATOR_PT : 0),
     )
@@ -2276,7 +2337,7 @@ export function pagesToSaveBlocks(
       console.error(
         `[budget] page ${page.index + 1} heights=${heightsPt.toFixed(1)} usable=${usablePt.toFixed(1)} ` +
           `want=${wantTotalPt.toFixed(1)} lead=${leadPt.toFixed(1)} scale=${heightScale.toFixed(3)} ` +
-          `marginT=${geo.marginTopPt.toFixed(1)} marginB=${geo.marginBottomPt.toFixed(1)}`,
+          `marginT=${geo.marginTopPt.toFixed(1)} marginB=${pageMarginBottomPt.toFixed(1)}`,
       )
     }
     const scaledHeightsPt = heightsPt * heightScale
@@ -2398,7 +2459,9 @@ export function pagesToSaveBlocks(
     const emittedCards = new Set<number>()
     let cardPadEmitPt = 0
     for (const [si, section] of sections.entries()) {
-      openSection(signatureOf(section, geo, page), si === 0 && needBreak)
+      const sig = signatureOf(section, geo, page)
+      if (bandMarginPt !== undefined) sig.marginBottomTwips = Math.round(bandMarginPt * PT_TO_TWIPS)
+      openSection(sig, si === 0 && needBreak)
       if (si === 0) {
         // panels and floats stack by source paint order (P16 A): behindDoc
         // anchors tie on relativeHeight otherwise, and a full-page wallpaper
@@ -2641,6 +2704,9 @@ export function pagesToSaveBlocks(
     pageWidth: finalSig.pageWidthTwips,
     pageHeight: finalSig.pageHeightTwips,
     orientation: finalSig.pageWidthTwips > finalSig.pageHeightTwips ? 'landscape' : 'portrait',
+    ...(finalSig.marginBottomTwips !== undefined
+      ? { marginBottom: finalSig.marginBottomTwips }
+      : {}),
   }
   if (finalSig.columns > 1) {
     section.columns = finalSig.columns

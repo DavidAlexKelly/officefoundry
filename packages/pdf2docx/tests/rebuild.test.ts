@@ -1447,3 +1447,45 @@ describe('rebuildDocx: pinned page footers', () => {
     expect(texts).toContain('Prepared by the program office')
   })
 })
+
+describe('rebuildDocx: pages with a footer band', () => {
+  // a body ending 100pt above the paper edge over a 76pt red band at the foot
+  const body = Array.from({ length: 6 }, (_, i) =>
+    textBlock([line([span(`Body paragraph ${i} of the page`)], 260 - 30 * i)], {
+      spacingBeforePt: i === 0 ? 0 : 18,
+    }),
+  )
+  const band = (x1 = 612) =>
+    ({
+      kind: 'image',
+      box: { x0: 0, y0: 0, x1, y1: 76 },
+      data: new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
+      mime: 'image/png',
+      pixelWidth: 2,
+      pixelHeight: 2,
+      float: { wrap: 'behind', xOffsetPt: 0 },
+    }) as ImageBlock
+  const bottomsOf = (saved: ReturnType<typeof pagesToSaveBlocks>): number[] =>
+    [
+      ...saved.blocks
+        .map((b) => (b.kind === 'xml' ? b.xml : ''))
+        .join('')
+        .matchAll(/w:bottom="(\d+)"/g),
+    ].map((m) => Number(m[1]))
+
+  it('stops the body above the band', () => {
+    const saved = pagesToSaveBlocks([
+      page(body, { bgPanels: [band()] }),
+      page(body, { index: 1, bgPanels: [band()] }),
+    ])
+    // the band's top plus a little clearance, on every banded page
+    const want = Math.round((76 + 4) * 20)
+    expect(saved.section.marginBottom).toBe(want)
+    for (const b of bottomsOf(saved)) expect(b).toBe(want)
+  })
+
+  it('keeps the document margin without a full-width band at the foot', () => {
+    const saved = pagesToSaveBlocks([page(body, { bgPanels: [band(200)] })])
+    expect(saved.section.marginBottom).toBeLessThan(76 * 20)
+  })
+})
