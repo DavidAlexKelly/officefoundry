@@ -1489,3 +1489,63 @@ describe('rebuildDocx: pages with a footer band', () => {
     expect(saved.section.marginBottom).toBeLessThan(76 * 20)
   })
 })
+
+describe('rebuildDocx: first column under a photo-hugged margin', () => {
+  const box = (x0: number, y0: number, x1: number, y1: number) => ({ x0, y0, x1, y1 })
+  const colLine = (text: string, x0: number, x1: number, top: number, over = {}): TextBlock =>
+    textBlock([line([span(text, { box: box(x0, top - 12, x1, top) })], top)], {
+      box: box(x0, top - 12, x1, top),
+      ...over,
+    })
+  // page 1: a photo 12pt from the paper edge pulls the document's left margin out
+  const photo: ImageBlock = {
+    kind: 'image',
+    box: box(12, 400, 300, 700),
+    data: new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
+    mime: 'image/png',
+    pixelWidth: 2,
+    pixelHeight: 2,
+  }
+  // page 2: two columns, the left one's lines filling it wall to wall; one
+  // carries a heading rule as its top border
+  const left = [
+    colLine('a full line of the first column', 72, 292, 700, {
+      border: { side: 'top', color: 'BD817E', widthPt: 1, spacePt: 2 },
+    }),
+    colLine('another line that fills it', 72, 291, 686),
+    colLine('a third full line here too', 72, 292, 672),
+  ]
+  const right = [colLine('the second column', 320, 540, 700)]
+  const twoColumns = page([...left, ...right], {
+    index: 1,
+    sections: [
+      {
+        box: box(72, 660, 540, 700),
+        columns: [
+          { box: box(72, 660, 292, 700), blocks: left },
+          { box: box(320, 660, 540, 700), blocks: right },
+        ],
+        gutterWidthsPt: [28],
+        dir: 'ltr',
+      },
+    ],
+  })
+
+  it('keeps headroom for the widest line and a straight left edge', () => {
+    const saved = pagesToSaveBlocks([page([photo]), twoColumns])
+    const indents = saved.blocks.flatMap((b) =>
+      b.kind === 'generated' &&
+      /first column|fills it|third full/.test((b.block.runs ?? []).map((r) => r.text).join(''))
+        ? [b.block.format?.indentLeft ?? 0]
+        : [],
+    )
+    expect(indents).toHaveLength(3)
+    // one shared edge, the bordered paragraph included
+    expect(new Set(indents).size).toBe(1)
+    // the 60pt lead from the margin no longer eats the column's width: the
+    // scaled column (≈248pt) keeps 5% over the 220pt source lines
+    expect(saved.section.columns).toBe(2)
+    expect(indents[0]!).toBeGreaterThan(0)
+    expect(indents[0]!).toBeLessThanOrEqual(Math.round((528 * (220 / 468) - 220 * 1.05) * 20) + 1)
+  })
+})

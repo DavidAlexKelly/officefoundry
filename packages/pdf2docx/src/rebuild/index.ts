@@ -479,6 +479,55 @@ function blockFormat(block: TextBlock, heightScale = 1): ParaFormat {
 /** a flow paragraph this close to the column's text edge stays flush (glyph side bearings) */
 const FLOW_INDENT_MIN_PT = 2
 
+/** width a column's widest source line keeps free in the output column */
+const COLUMN_WRAP_HEADROOM = 0.05
+
+/**
+ * How far (pt) a column's text moves left of its source position so its
+ * widest line keeps COLUMN_WRAP_HEADROOM. The page margin hugs the leftmost
+ * content of the whole document (a photo near the paper edge), so the first
+ * column's text is indented to its source x while the column itself is
+ * scaled into the wider content area: the indent ate the width the scaling
+ * gave, every full source line re-wrapped under a substituted font, and one
+ * gained line in the first column moved a whole column onto a new page.
+ * The column moves as one, so its left edge stays straight and indented
+ * paragraphs keep their indent relative to it.
+ */
+function columnShiftPt(
+  column: { box: TextBlock['box'] },
+  colBasePt: number,
+  colWidthPt: number,
+): number {
+  const leadPt = column.box.x0 - colBasePt
+  if (leadPt <= 0) return 0
+  const roomPt = Math.max(0, colWidthPt - rectWidth(column.box) * (1 + COLUMN_WRAP_HEADROOM))
+  return Math.max(0, leadPt - roomPt)
+}
+
+/**
+ * Left indent (pt) of a flow text block inside a column whose text edge sits
+ * in from the column base (the first column of a page whose margin hugs a
+ * photo): every block flush with the column shares that edge, a bordered one
+ * (a heading rule carried as the next paragraph's top border) included, so
+ * the column keeps a straight left edge; a block set further in adds its own
+ * indent. Columns with no edge of their own keep flowTextIndentPt.
+ */
+function columnTextIndentPt(
+  block: TextBlock,
+  column: { box: TextBlock['box'] },
+  colBasePt: number,
+  colWidthPt: number,
+): number {
+  const baseFromPt = colBasePt + columnShiftPt(column, colBasePt, colWidthPt)
+  const edgePt = column.box.x0 - baseFromPt
+  if (edgePt < FLOW_INDENT_MIN_PT) return flowTextIndentPt(block, baseFromPt, colWidthPt)
+  if (block.dir === 'rtl' || block.list || block.tocEntry) return 0
+  if (block.align !== 'left' && block.align !== 'justify') return 0
+  const ownPt = block.border ? 0 : block.box.x0 - column.box.x0
+  const indentPt = edgePt + (ownPt < FLOW_INDENT_MIN_PT ? 0 : ownPt)
+  return Math.min(indentPt, Math.max(0, colWidthPt - rectWidth(block.box)))
+}
+
 /**
  * Left indent (pt) of a flow text block: how far its left edge sits past the
  * column's text edge. The page margin hugs the leftmost content of the whole
@@ -2591,7 +2640,8 @@ export function pagesToSaveBlocks(
           if (block.kind === 'text') {
             const leader = leaderStyleOf(block)
             const colWidthPt = columnWidthsPt(section, geo)[ci] ?? geo.contentWidthPt
-            const indentPt = leader === null ? flowTextIndentPt(block, colBasePt, colWidthPt) : 0
+            const indentPt =
+              leader === null ? columnTextIndentPt(block, column, colBasePt, colWidthPt) : 0
             // width preflight (P21 A): flow paragraphs get the output column's
             // width — leaders end on a measured tab, TOC entries on a leader tab
             if (!block.tocEntry && leader === null) {
