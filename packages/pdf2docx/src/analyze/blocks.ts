@@ -6,6 +6,7 @@
 import { approxEq, maxOf, median, minOf, rectCenterX, rectUnionAll } from '../geometry'
 import type { Line, TextBlock } from '../ir'
 import { isNoSpaceScript } from '../script'
+import { detectCodeBlocks } from './code'
 import { firstStrongDir } from './rtl'
 
 /** page body context: the text extent the alignment inference compares against */
@@ -549,38 +550,41 @@ export function groupIntoBlocks(
   // marker-less list items merged by the gap rules split back apart (P8 C)
   const groups = grouped.flatMap((g) => splitRunOnItems(g, wrap))
 
-  return groups.flatMap((group) => {
-    const format = inferFormat(group, ctx)
-    const dir = firstStrongDir(group)
-    const marked =
-      dir === 'ltr'
-        ? markHardBreaks(group, format.align, wrapLeft, wrapRight, pinOpenLeaded)
-        : group
-    // a justified paragraph must not carry w:br hard breaks — Word/LO
-    // stretch the line BEFORE an intra-paragraph break to the full column,
-    // filling the author's deliberate hole. Split into real paragraphs
-    // instead: a paragraph end never justifies its last line (P16 G).
-    const pieces: Line[][] = []
-    if (format.align === 'justify') {
-      let piece: Line[] = []
-      for (const line of marked) {
-        if (line.hardBreakBefore && piece.length > 0) {
-          pieces.push(piece)
-          piece = []
+  // code listings keep their lines (and rejoin where a blank line split them)
+  return detectCodeBlocks(
+    groups.flatMap((group) => {
+      const format = inferFormat(group, ctx)
+      const dir = firstStrongDir(group)
+      const marked =
+        dir === 'ltr'
+          ? markHardBreaks(group, format.align, wrapLeft, wrapRight, pinOpenLeaded)
+          : group
+      // a justified paragraph must not carry w:br hard breaks — Word/LO
+      // stretch the line BEFORE an intra-paragraph break to the full column,
+      // filling the author's deliberate hole. Split into real paragraphs
+      // instead: a paragraph end never justifies its last line (P16 G).
+      const pieces: Line[][] = []
+      if (format.align === 'justify') {
+        let piece: Line[] = []
+        for (const line of marked) {
+          if (line.hardBreakBefore && piece.length > 0) {
+            pieces.push(piece)
+            piece = []
+          }
+          piece.push(line.hardBreakBefore ? { ...line, hardBreakBefore: false } : line)
         }
-        piece.push(line.hardBreakBefore ? { ...line, hardBreakBefore: false } : line)
+        if (piece.length > 0) pieces.push(piece)
+      } else {
+        pieces.push(marked)
       }
-      if (piece.length > 0) pieces.push(piece)
-    } else {
-      pieces.push(marked)
-    }
-    return pieces.map((piece) => ({
-      kind: 'text' as const,
-      lines: piece,
-      box: rectUnionAll(piece.map((l) => l.box)),
-      align: format.align,
-      firstLineIndentPt: piece === pieces[0] ? format.firstLineIndentPt : 0,
-      dir,
-    }))
-  })
+      return pieces.map((piece) => ({
+        kind: 'text' as const,
+        lines: piece,
+        box: rectUnionAll(piece.map((l) => l.box)),
+        align: format.align,
+        firstLineIndentPt: piece === pieces[0] ? format.firstLineIndentPt : 0,
+        dir,
+      }))
+    }),
+  )
 }

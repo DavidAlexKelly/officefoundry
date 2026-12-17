@@ -11,6 +11,7 @@ import type { ExtractedPage } from '../extract'
 import type { Rect } from '../geometry'
 import { intersectArea, median, overlapRatio, rectArea, rectUnionAll } from '../geometry'
 import type {
+  Fill,
   ImageBlock,
   IrPage,
   Line,
@@ -22,6 +23,7 @@ import type {
   TextBlock,
 } from '../ir'
 import { groupIntoBlocks, bodyContextOf } from './blocks'
+import { shadeCodeListings } from './code'
 import {
   analyzeChars,
   normalizeCjkDashes,
@@ -539,6 +541,15 @@ export function analyzePage(extracted: ExtractedPage, opts: AnalyzeOptions = {})
   )
   if (bg !== undefined && !isNearWhite(bg)) base.bgColor = bg
 
+  // which fill each panel image stands for: a code listing on that plate
+  // takes it as paragraph shading instead (shadeCodeListings below)
+  const panelFills = new Map<ImageBlock, Fill>()
+  const panelOf = (fill: Fill): ImageBlock => {
+    const img = solidPanelImage(fill.box, fill.color, fill.alpha, fill.z)
+    panelFills.set(img, fill)
+    return img
+  }
+
   // full-bleed tile group (P22 B): a text-free page painted edge-to-edge by a
   // few big slabs pins them as behindDoc floats at their absolute coordinates
   // — left in the pool their hairline edges mint a ghost lattice table that
@@ -550,10 +561,7 @@ export function analyzePage(extracted: ExtractedPage, opts: AnalyzeOptions = {})
     extracted.heightPt,
   )
   if (tiles.length > 0) {
-    base.bgPanels = [
-      ...(base.bgPanels ?? []),
-      ...tiles.map((t) => solidPanelImage(t.box, t.color, t.alpha, t.z)),
-    ]
+    base.bgPanels = [...(base.bgPanels ?? []), ...tiles.map(panelOf)]
   }
 
   // region background panels (P10 B): bottom-z edge-flush color slabs under
@@ -566,9 +574,7 @@ export function analyzePage(extracted: ExtractedPage, opts: AnalyzeOptions = {})
     extracted.heightPt,
     extracted.contentBox,
   )
-  if (panels.length > 0) {
-    base.bgPanels = panels.map((p) => solidPanelImage(p.box, p.color, p.alpha, p.z))
-  }
+  if (panels.length > 0) base.bgPanels = panels.map(panelOf)
 
   // P9 B: pre-rendered background stack rides through to the rebuild layer,
   // which pins it behind the page's text as a full-page behindDoc float
@@ -625,7 +631,7 @@ export function analyzePage(extracted: ExtractedPage, opts: AnalyzeOptions = {})
   const cardCandidates: CardCandidate[] = []
   if (backdrops.length > 0) {
     const curved = new Set(shapes.curvedFills ?? [])
-    const imgs = backdrops.map((p) => solidPanelImage(p.box, p.color, p.alpha, p.z))
+    const imgs = backdrops.map(panelOf)
     // opaque plates are card candidates (P20); translucent scrims never are
     imgs.forEach((img, i) => {
       const p = backdrops[i]!
@@ -1003,6 +1009,20 @@ export function analyzePage(extracted: ExtractedPage, opts: AnalyzeOptions = {})
   // a run only carries across the page it ended on; a page without it in
   // between means a later "N+1." paragraph is a heading again
   if (listSeq.lastOrdered === carriedRun) listSeq.lastOrdered = undefined
+
+  const plates = shadeCodeListings(
+    base.blocks,
+    [...shapes.fills, ...panelFills.values()],
+    extracted.widthPt * extracted.heightPt,
+  )
+  if (plates.size > 0 && base.bgPanels) {
+    // the listing's shading paints the plate now, and moves with its text
+    base.bgPanels = base.bgPanels.filter((img) => {
+      const fill = panelFills.get(img)
+      return !fill || !plates.has(fill)
+    })
+    if (base.bgPanels.length === 0) delete base.bgPanels
+  }
 
   // card regions (P20): portrait flow pages only — landscape/slide pages pin
   // their text absolutely too, so plate and text cannot drift apart there

@@ -635,6 +635,8 @@ function textBlockToSave(
     }
   }
   if (spacingPt > 0) format.spaceBefore = Math.round(spacingPt * PT_TO_TWIPS)
+  // a code listing's plate shades the whole paragraph, blank lines included
+  if (block.shadingFill) format.shadingFill = block.shadingFill
   const generated: GeneratedBlock = { type: 'paragraph', runs: paragraphRuns(block) }
   if (block.list) {
     // real docx list item: the marker regenerates from the numbering part,

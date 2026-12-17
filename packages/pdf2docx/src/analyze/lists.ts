@@ -157,6 +157,8 @@ interface Exploded {
 
 function explodeBlock(block: TextBlock, srcIndex: number): Exploded {
   const out: Exploded = { srcIndex, block, prefixLines: [], items: [] }
+  // a code listing's "- x" or "1. y" lines are code, not list items
+  if (block.preformatted) return out
   const rtl = block.dir === 'rtl'
   let current: ItemCand | null = null
   for (const line of block.lines) {

@@ -175,6 +175,13 @@ export interface TextBlock {
    * gained line above slides it off its own text (byte-deck FINAL TAKEAWAY).
    */
   cardId?: number
+  /**
+   * a code listing: every line stays a line of its own (hard breaks), with its
+   * indentation as leading spaces; the rebuild keeps it unjustified
+   */
+  preformatted?: boolean
+  /** paragraph fill behind the whole block (a code listing's plate), hex RRGGBB */
+  shadingFill?: string
 }
 
 /**
