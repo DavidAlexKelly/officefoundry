@@ -190,7 +190,9 @@ describe('page-edge V anchors ignore the header push of the body top (Word)', ()
       0,
       { cuts, carries: [] },
     )
-    expect(parseFloat(pageEl.style.getPropertyValue('--page-float-dy'))).toBeCloseTo(640, 1)
+    // page 2's body starts below the landed widget (510 + 40), not below the
+    // slice boundary: the box sits 100 px under that
+    expect(parseFloat(pageEl.style.getPropertyValue('--page-float-dy'))).toBeCloseTo(650, 1)
     pm.remove()
   })
 })

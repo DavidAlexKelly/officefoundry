@@ -7087,8 +7087,15 @@ function floatingRunPicturePlugin(): Plugin {
         event.stopPropagation()
         startRunPictureResize(view, hit.pos, hit.img, direction, event, place)
       }
-      window.addEventListener('scroll', schedule, true)
-      window.addEventListener('resize', schedule)
+      // scrolling only moves a frame that is showing: every editor view
+      // (each textbox sub-editor too) carries this plugin, and scheduling a
+      // placement per view per scroll event queued hundreds of frame
+      // callbacks per frame on a long document. update() shows the frame.
+      const onViewport = () => {
+        if (frame && !frame.hidden) schedule()
+      }
+      window.addEventListener('scroll', onViewport, true)
+      window.addEventListener('resize', onViewport)
       return {
         update: () => {
           schedule()
@@ -7099,8 +7106,8 @@ function floatingRunPicturePlugin(): Plugin {
         destroy: () => {
           cancelAnimationFrame(raf)
           window.clearTimeout(settleTimer)
-          window.removeEventListener('scroll', schedule, true)
-          window.removeEventListener('resize', schedule)
+          window.removeEventListener('scroll', onViewport, true)
+          window.removeEventListener('resize', onViewport)
           frame?.remove()
         },
       }

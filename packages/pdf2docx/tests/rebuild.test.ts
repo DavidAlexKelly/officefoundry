@@ -1401,3 +1401,151 @@ describe('pagesToSaveBlocks margins', () => {
     expect(rightMarginPt([body(540), shape(612)])).toBe(12)
   })
 })
+
+describe('rebuildDocx: pinned page footers', () => {
+  // a body that runs most of the way down, and a running footer whose text
+  // changes with the page ("44 F-35") far below it
+  const body = Array.from({ length: 6 }, (_, i) =>
+    textBlock([line([span(`Body paragraph ${i} of the page`)], 700 - 30 * i)], {
+      spacingBeforePt: i === 0 ? 0 : 18,
+    }),
+  )
+  const footer = textBlock(
+    [line([span('44 F-35', { box: { x0: 40, y0: 28, x1: 90, y1: 38 } })], 38)],
+    { spacingBeforePt: 480 },
+  )
+
+  it('pins a numbered footer at its place instead of flowing it under the page', async () => {
+    const saved = pagesToSaveBlocks([page([...body, footer]), page(body, { index: 1 })])
+    const xml = saved.blocks.map((b) => (b.kind === 'xml' ? b.xml : '')).join('')
+    // a page-anchored text box at the footer's measured spot carries the text
+    expect(xml).toContain('<wp:positionV relativeFrom="page"><wp:posOffset>')
+    expect(xml).toContain('44 F-35')
+    // and no flow paragraph pays the footer's 480pt gap
+    for (const b of saved.blocks) {
+      if (b.kind !== 'generated') continue
+      expect(b.block.format?.spaceBefore ?? 0).toBeLessThan(480 * 20)
+    }
+  })
+
+  it('leaves unnumbered text at the page foot in the flow', async () => {
+    const note = textBlock(
+      [
+        line(
+          [span('Prepared by the program office', { box: { x0: 40, y0: 28, x1: 200, y1: 38 } })],
+          38,
+        ),
+      ],
+      { spacingBeforePt: 480 },
+    )
+    const saved = pagesToSaveBlocks([page([...body, note])])
+    const xml = saved.blocks.map((b) => (b.kind === 'xml' ? b.xml : '')).join('')
+    expect(xml).not.toContain('Prepared by the program office')
+    const texts = saved.blocks
+      .filter((b) => b.kind === 'generated')
+      .map((b) => (b.kind === 'generated' ? (b.block.runs ?? []).map((r) => r.text).join('') : ''))
+    expect(texts).toContain('Prepared by the program office')
+  })
+})
+
+describe('rebuildDocx: pages with a footer band', () => {
+  // a body ending 100pt above the paper edge over a 76pt red band at the foot
+  const body = Array.from({ length: 6 }, (_, i) =>
+    textBlock([line([span(`Body paragraph ${i} of the page`)], 260 - 30 * i)], {
+      spacingBeforePt: i === 0 ? 0 : 18,
+    }),
+  )
+  const band = (x1 = 612) =>
+    ({
+      kind: 'image',
+      box: { x0: 0, y0: 0, x1, y1: 76 },
+      data: new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
+      mime: 'image/png',
+      pixelWidth: 2,
+      pixelHeight: 2,
+      float: { wrap: 'behind', xOffsetPt: 0 },
+    }) as ImageBlock
+  const bottomsOf = (saved: ReturnType<typeof pagesToSaveBlocks>): number[] =>
+    [
+      ...saved.blocks
+        .map((b) => (b.kind === 'xml' ? b.xml : ''))
+        .join('')
+        .matchAll(/w:bottom="(\d+)"/g),
+    ].map((m) => Number(m[1]))
+
+  it('stops the body above the band', () => {
+    const saved = pagesToSaveBlocks([
+      page(body, { bgPanels: [band()] }),
+      page(body, { index: 1, bgPanels: [band()] }),
+    ])
+    // the band's top plus a little clearance, on every banded page
+    const want = Math.round((76 + 4) * 20)
+    expect(saved.section.marginBottom).toBe(want)
+    for (const b of bottomsOf(saved)) expect(b).toBe(want)
+  })
+
+  it('keeps the document margin without a full-width band at the foot', () => {
+    const saved = pagesToSaveBlocks([page(body, { bgPanels: [band(200)] })])
+    expect(saved.section.marginBottom).toBeLessThan(76 * 20)
+  })
+})
+
+describe('rebuildDocx: first column under a photo-hugged margin', () => {
+  const box = (x0: number, y0: number, x1: number, y1: number) => ({ x0, y0, x1, y1 })
+  const colLine = (text: string, x0: number, x1: number, top: number, over = {}): TextBlock =>
+    textBlock([line([span(text, { box: box(x0, top - 12, x1, top) })], top)], {
+      box: box(x0, top - 12, x1, top),
+      ...over,
+    })
+  // page 1: a photo 12pt from the paper edge pulls the document's left margin out
+  const photo: ImageBlock = {
+    kind: 'image',
+    box: box(12, 400, 300, 700),
+    data: new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
+    mime: 'image/png',
+    pixelWidth: 2,
+    pixelHeight: 2,
+  }
+  // page 2: two columns, the left one's lines filling it wall to wall; one
+  // carries a heading rule as its top border
+  const left = [
+    colLine('a full line of the first column', 72, 292, 700, {
+      border: { side: 'top', color: 'BD817E', widthPt: 1, spacePt: 2 },
+    }),
+    colLine('another line that fills it', 72, 291, 686),
+    colLine('a third full line here too', 72, 292, 672),
+  ]
+  const right = [colLine('the second column', 320, 540, 700)]
+  const twoColumns = page([...left, ...right], {
+    index: 1,
+    sections: [
+      {
+        box: box(72, 660, 540, 700),
+        columns: [
+          { box: box(72, 660, 292, 700), blocks: left },
+          { box: box(320, 660, 540, 700), blocks: right },
+        ],
+        gutterWidthsPt: [28],
+        dir: 'ltr',
+      },
+    ],
+  })
+
+  it('keeps headroom for the widest line and a straight left edge', () => {
+    const saved = pagesToSaveBlocks([page([photo]), twoColumns])
+    const indents = saved.blocks.flatMap((b) =>
+      b.kind === 'generated' &&
+      /first column|fills it|third full/.test((b.block.runs ?? []).map((r) => r.text).join(''))
+        ? [b.block.format?.indentLeft ?? 0]
+        : [],
+    )
+    expect(indents).toHaveLength(3)
+    // one shared edge, the bordered paragraph included
+    expect(new Set(indents).size).toBe(1)
+    // the 60pt lead from the margin no longer eats the column's width: the
+    // scaled column (≈248pt) keeps 5% over the 220pt source lines
+    expect(saved.section.columns).toBe(2)
+    expect(indents[0]!).toBeGreaterThan(0)
+    expect(indents[0]!).toBeLessThanOrEqual(Math.round((528 * (220 / 468) - 220 * 1.05) * 20) + 1)
+  })
+})

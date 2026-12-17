@@ -479,6 +479,55 @@ function blockFormat(block: TextBlock, heightScale = 1): ParaFormat {
 /** a flow paragraph this close to the column's text edge stays flush (glyph side bearings) */
 const FLOW_INDENT_MIN_PT = 2
 
+/** width a column's widest source line keeps free in the output column */
+const COLUMN_WRAP_HEADROOM = 0.05
+
+/**
+ * How far (pt) a column's text moves left of its source position so its
+ * widest line keeps COLUMN_WRAP_HEADROOM. The page margin hugs the leftmost
+ * content of the whole document (a photo near the paper edge), so the first
+ * column's text is indented to its source x while the column itself is
+ * scaled into the wider content area: the indent ate the width the scaling
+ * gave, every full source line re-wrapped under a substituted font, and one
+ * gained line in the first column moved a whole column onto a new page.
+ * The column moves as one, so its left edge stays straight and indented
+ * paragraphs keep their indent relative to it.
+ */
+function columnShiftPt(
+  column: { box: TextBlock['box'] },
+  colBasePt: number,
+  colWidthPt: number,
+): number {
+  const leadPt = column.box.x0 - colBasePt
+  if (leadPt <= 0) return 0
+  const roomPt = Math.max(0, colWidthPt - rectWidth(column.box) * (1 + COLUMN_WRAP_HEADROOM))
+  return Math.max(0, leadPt - roomPt)
+}
+
+/**
+ * Left indent (pt) of a flow text block inside a column whose text edge sits
+ * in from the column base (the first column of a page whose margin hugs a
+ * photo): every block flush with the column shares that edge, a bordered one
+ * (a heading rule carried as the next paragraph's top border) included, so
+ * the column keeps a straight left edge; a block set further in adds its own
+ * indent. Columns with no edge of their own keep flowTextIndentPt.
+ */
+function columnTextIndentPt(
+  block: TextBlock,
+  column: { box: TextBlock['box'] },
+  colBasePt: number,
+  colWidthPt: number,
+): number {
+  const baseFromPt = colBasePt + columnShiftPt(column, colBasePt, colWidthPt)
+  const edgePt = column.box.x0 - baseFromPt
+  if (edgePt < FLOW_INDENT_MIN_PT) return flowTextIndentPt(block, baseFromPt, colWidthPt)
+  if (block.dir === 'rtl' || block.list || block.tocEntry) return 0
+  if (block.align !== 'left' && block.align !== 'justify') return 0
+  const ownPt = block.border ? 0 : block.box.x0 - column.box.x0
+  const indentPt = edgePt + (ownPt < FLOW_INDENT_MIN_PT ? 0 : ownPt)
+  return Math.min(indentPt, Math.max(0, colWidthPt - rectWidth(block.box)))
+}
+
 /**
  * Left indent (pt) of a flow text block: how far its left edge sits past the
  * column's text edge. The page margin hugs the leftmost content of the whole
@@ -635,6 +684,8 @@ function textBlockToSave(
     }
   }
   if (spacingPt > 0) format.spaceBefore = Math.round(spacingPt * PT_TO_TWIPS)
+  // a code listing's plate shades the whole paragraph, blank lines included
+  if (block.shadingFill) format.shadingFill = block.shadingFill
   const generated: GeneratedBlock = { type: 'paragraph', runs: paragraphRuns(block) }
   if (block.list) {
     // real docx list item: the marker regenerates from the numbering part,
@@ -1231,6 +1282,11 @@ interface SectionSignature {
    */
   pageWidthTwips: number
   pageHeightTwips: number
+  /**
+   * the page's own bottom margin (twips) when a full-width band covers its
+   * foot (bottomBandMarginPt); absent = the document margin
+   */
+  marginBottomTwips?: number
 }
 
 const singleColumnSig = (page: IrPage): SectionSignature => ({
@@ -1299,6 +1355,9 @@ function signatureOf(section: PageSection, geo: PageGeometry, page: IrPage): Sec
 function sameSignature(a: SectionSignature, b: SectionSignature): boolean {
   if (a.columns !== b.columns || a.bidi !== b.bidi) return false
   if ((a.sep ?? false) !== (b.sep ?? false)) return false
+  if ((a.marginBottomTwips === undefined) !== (b.marginBottomTwips === undefined)) return false
+  if (Math.abs((a.marginBottomTwips ?? 0) - (b.marginBottomTwips ?? 0)) > SIG_TWIPS_TOL)
+    return false
   if (
     Math.abs(a.pageWidthTwips - b.pageWidthTwips) > SIG_TWIPS_TOL ||
     Math.abs(a.pageHeightTwips - b.pageHeightTwips) > SIG_TWIPS_TOL
@@ -1349,7 +1408,7 @@ function sectionBreakParagraph(
     (startType === 'continuous' ? '<w:type w:val="continuous"/>' : '') +
     `<w:pgSz w:w="${sig.pageWidthTwips}" w:h="${sig.pageHeightTwips}"${orient}/>` +
     `<w:pgMar w:top="${s.marginTop}" w:right="${s.marginRight}"` +
-    ` w:bottom="${s.marginBottom}" w:left="${s.marginLeft}"` +
+    ` w:bottom="${sig.marginBottomTwips ?? s.marginBottom}" w:left="${s.marginLeft}"` +
     ` w:header="${s.headerDist ?? 708}" w:footer="${s.footerDist ?? 708}" w:gutter="0"/>` +
     colsXml(sig) +
     (titlePg ? '<w:titlePg/>' : '') +
@@ -1516,6 +1575,154 @@ function canvasTextToSave(block: TextBlock, page: IrPage): SaveBlock {
   const generated: GeneratedBlock = { type: 'paragraph', runs }
   generated.format = format
   return { kind: 'generated', block: generated }
+}
+
+// ── pinned page footers ──
+// A footer the furniture pass could not lift into a docx footer (its text
+// changes from page to page: "44 F-35" on one page, "F-35 45" on the next)
+// stays page text. As the page's last flow paragraph it sits under the whole
+// spacing chain, and any overshoot above it — a substituted font wrapping one
+// more line — pushes it alone onto a page of its own: a blank page with a
+// page number on it. Pinned at its measured position like a canvas block, it
+// takes no flow height and stays on its page.
+
+/** a footer starts within this share of the page height from the bottom edge */
+const FOOTER_BAND_SHARE = 0.1
+/** …and never further up than this (pt) */
+const FOOTER_BAND_MAX_PT = 90
+/** footers are short: a page number and a running title */
+const FOOTER_MAX_LINES = 2
+const FOOTER_MAX_CHARS = 80
+/** a page number standing on its own (Arabic or lower/upper-case Roman) */
+const PAGE_NUMBER_TOKEN_RE = /(?:^|\s)(?:\d{1,4}|[ivxlc]{1,6}|[IVXLC]{1,6})(?=\s|$)/
+
+const blockText = (b: TextBlock): string =>
+  b.lines
+    .map((l) => l.spans.map((s) => s.text).join(''))
+    .join(' ')
+    .trim()
+
+/** a bottom band spans this share of the page width at least */
+const BAND_WIDTH_SHARE = 0.6
+/** ...and rises no higher than this share of the page height */
+const BAND_TOP_SHARE = 0.2
+/** a band sits on the page foot: its bottom edge this close to the paper edge */
+const BAND_FOOT_PT = 2
+/** gap kept between the last body line and the band */
+const BAND_CLEAR_PT = 4
+
+/**
+ * A page whose foot is covered by a full-width band (a report's colored
+ * footer strip) gets a bottom margin at the band's top (pt), so body text
+ * that renders a few lines longer than the source (substituted fonts wrap
+ * differently) moves on to the next column or page instead of running under
+ * the band. Never above the page's lowest flow block: the source layout must
+ * still fit. Footers pinned onto the band leave the flow and do not count.
+ * Undefined when the page has no band or the document margin already clears it.
+ */
+export function bottomBandMarginPt(
+  page: IrPage,
+  sections: readonly PageSection[],
+  footers: ReadonlySet<PageBlock>,
+  documentMarginPt: number,
+): number | undefined {
+  const panels: PageBlock[] = [
+    ...(page.bgPanels ?? []).filter((p) => p.cardId === undefined),
+    ...sections.flatMap((s) => s.columns.flatMap((c) => c.blocks.filter(isFloatImage))),
+  ]
+  let bandTop: number | undefined
+  for (const b of panels) {
+    if (rectWidth(b.box) < BAND_WIDTH_SHARE * page.widthPt) continue
+    if (b.box.y0 > BAND_FOOT_PT || b.box.y1 > BAND_TOP_SHARE * page.heightPt) continue
+    bandTop = Math.max(bandTop ?? 0, b.box.y1)
+  }
+  if (bandTop === undefined) return undefined
+  let lowest = Infinity
+  for (const s of sections) {
+    for (const c of s.columns) {
+      for (const b of c.blocks) {
+        if (isFloatImage(b) || footers.has(b)) continue
+        lowest = Math.min(lowest, b.box.y0)
+      }
+    }
+  }
+  if (!Number.isFinite(lowest)) return undefined
+  const margin = Math.min(bandTop + BAND_CLEAR_PT, lowest)
+  return margin > documentMarginPt + 1 ? margin : undefined
+}
+
+/**
+ * The text blocks at the foot of a flow page that pin instead of flowing:
+ * short, numbered, inside the bottom band, below every other flow block of
+ * the page.
+ */
+export function pinnedFooterBlocks(page: IrPage, sections: readonly PageSection[]): Set<TextBlock> {
+  const band = Math.min(FOOTER_BAND_MAX_PT, page.heightPt * FOOTER_BAND_SHARE)
+  const flow = sections
+    .flatMap((s) => s.columns.flatMap((c) => c.blocks))
+    .filter((b) => !isFloatImage(b))
+  const candidates = flow.filter(
+    (b): b is TextBlock =>
+      b.kind === 'text' &&
+      b.lines.length > 0 &&
+      b.lines.length <= FOOTER_MAX_LINES &&
+      b.box.y1 <= band &&
+      b.cardId === undefined &&
+      !b.list &&
+      !b.preformatted &&
+      blockText(b).length <= FOOTER_MAX_CHARS &&
+      PAGE_NUMBER_TOKEN_RE.test(blockText(b)),
+  )
+  if (candidates.length === 0) return new Set()
+  const footTop = Math.max(...candidates.map((b) => b.box.y1))
+  // every other flow block lies wholly above the footer
+  const others = flow.filter((b) => !candidates.includes(b as TextBlock))
+  if (others.some((b) => b.box.y0 < footTop)) return new Set()
+  return new Set(candidates)
+}
+
+/** docPr id base for pinned footers (cards use 7000 + 8 per page) */
+const FOOTER_DOCPR_BASE = 400_000
+
+/**
+ * A pinned footer: an unfilled text box anchored to the page at the block's
+ * measured place, wrapping nothing, on a 1pt holder paragraph — the editor,
+ * Word and LibreOffice all place a page-anchored box at its coordinates and
+ * charge the flow only the holder line (a w:framePr frame would sit in the
+ * flow where its paragraph lands).
+ */
+function footerToSave(
+  block: TextBlock,
+  order: number,
+  pageBreakBefore: boolean,
+  page: IrPage,
+): SaveBlock {
+  const widthPt = Math.max(1, rectWidth(block.box))
+  const padPt = Math.max(FRAME_WRAP_PAD_MIN_PT, widthPt * FRAME_WRAP_PAD_RATIO)
+  let xPt = block.box.x0
+  if (block.align === 'center') xPt -= padPt / 2
+  else if (block.align === 'right') xPt -= padPt
+  const format = blockFormat(block)
+  delete format.indentLeft
+  delete format.indentRight
+  delete format.indentFirstLine
+  return {
+    kind: 'xml',
+    xml: buildAnchoredTextboxParagraphXml({
+      anchor: 'page',
+      wrap: 'none',
+      xEmu: Math.round(xPt * EMU_PER_PT),
+      yEmu: Math.round((page.heightPt - block.box.y1) * EMU_PER_PT),
+      widthEmu: Math.round((widthPt + padPt) * EMU_PER_PT),
+      heightEmu: Math.round(rectHeight(block.box) * EMU_PER_PT),
+      insetsEmu: { l: 0, t: 0, r: 0, b: 0 },
+      zOrder: CARD_Z_BASE + 100 + order,
+      id: FOOTER_DOCPR_BASE + page.index * 4 + order,
+      paragraphs: [{ runs: paragraphRuns(block), format }],
+      holderLineTwips: TIGHT_LINE_TWIPS,
+      ...(pageBreakBefore ? { holderPageBreakBefore: true } : {}),
+    }),
+  }
 }
 
 // ── card regions (P20) ──
@@ -1883,6 +2090,8 @@ export function pagesToSaveBlocks(
     if (!atPageStart) {
       sig.pageWidthTwips = curSig.pageWidthTwips
       sig.pageHeightTwips = curSig.pageHeightTwips
+      if (curSig.marginBottomTwips === undefined) delete sig.marginBottomTwips
+      else sig.marginBottomTwips = curSig.marginBottomTwips
     }
     blocks.push(sectionBreakParagraph(curSig, geo, curStart, titlePgPending))
     // the break paragraph closes the PREVIOUS page; the new page starts after it
@@ -1982,7 +2191,47 @@ export function pagesToSaveBlocks(
       continue
     }
 
-    const sections = page.sections?.length ? page.sections : sectionsFromBlocks(page.blocks)
+    const allSections = page.sections?.length ? page.sections : sectionsFromBlocks(page.blocks)
+    const footers = pinnedFooterBlocks(page, allSections)
+    // a section left with nothing but its footer stays, empty: the
+    // continuous break that closes the section above keeps its columns
+    // balanced as before (a 1pt holder paragraph stands in for the footer)
+    const sections =
+      footers.size === 0
+        ? allSections
+        : allSections.map((s) => ({
+            ...s,
+            columns: s.columns.map((c) => ({
+              ...c,
+              blocks: c.blocks.filter((b) => !footers.has(b as TextBlock)),
+            })),
+          }))
+    // a page of nothing but its footer keeps it in the flow: the pin rides on
+    // the first section's page start
+    if (sections.every((s) => s.columns.every((c) => c.blocks.length === 0))) {
+      footers.clear()
+      sections.splice(0, sections.length, ...allSections)
+    }
+    const bandMarginPt = bottomBandMarginPt(page, allSections, footers, geo.marginBottomPt)
+    const pageMarginBottomPt = bandMarginPt ?? geo.marginBottomPt
+    // the page budget still counts the footers: their slot at the page foot
+    // is space the body never had, and freeing it would unsqueeze the gaps
+    // above into an overflow
+    const budgetSections = allSections
+    /** section index of each footer, and the footers that sat alone in theirs */
+    const footerSection = new Map<TextBlock, number>()
+    const inPlaceFooters = new Set<TextBlock>()
+    for (const [si, s] of allSections.entries()) {
+      for (const c of s.columns) {
+        for (const b of c.blocks) {
+          if (!footers.has(b as TextBlock)) continue
+          footerSection.set(b as TextBlock, si)
+          if (sections[si]!.columns.every((cc) => cc.blocks.length === 0)) {
+            inPlaceFooters.add(b as TextBlock)
+          }
+        }
+      }
+    }
     // page-top leading: whitespace between the content top (below the margin)
     // and the page's first flow block joins the before_space chain here, where
     // the final margins are known
@@ -2016,7 +2265,7 @@ export function pagesToSaveBlocks(
       0,
       page.heightPt -
         geo.marginTopPt -
-        geo.marginBottomPt -
+        pageMarginBottomPt -
         BUDGET_SLACK_PT -
         (footnoteAreaPt > 0 ? footnoteAreaPt + FOOTNOTE_SEPARATOR_PT : 0),
     )
@@ -2034,7 +2283,7 @@ export function pagesToSaveBlocks(
       (page.bgRender ? 1 : 0) +
       // card plates leave the pin list (P20): their text box pays instead
       (page.bgPanels?.filter((p) => p.cardId === undefined).length ?? 0) +
-      sections.reduce(
+      budgetSections.reduce(
         (n, s) => n + s.columns.reduce((m, c) => m + c.blocks.filter(isFloatImage).length, 0),
         0,
       )
@@ -2054,7 +2303,7 @@ export function pagesToSaveBlocks(
     // starts at the last member's INK, but flow resumes at the plate edge.
     // Page-level — card members may span a section boundary.
     let cardPadPt = 0
-    for (const s of sections) {
+    for (const s of budgetSections) {
       let tallest = 0
       // columns run in PARALLEL: one column's positioning chain coexists with
       // its neighbour's block heights, so the section's true footprint is
@@ -2113,10 +2362,12 @@ export function pagesToSaveBlocks(
     // shave chain (P17 G). Unlike the wrap charge, this cost is
     // unconditional LibreOffice behaviour, so it is NOT gated on a
     // pre-existing squeeze.
-    const pageHasTable = sections.some((s) =>
+    const pageHasTable = budgetSections.some((s) =>
       s.columns.some((c) => c.blocks.some((b) => b.kind === 'table')),
     )
-    const microSections = pageHasTable ? 0 : sections.filter((s) => isMicroSection(s, geo)).length
+    const microSections = pageHasTable
+      ? 0
+      : budgetSections.filter((s) => isMicroSection(s, geo)).length
     const sectionChromePt =
       microSections >= 2
         ? Math.min(microSections * MICRO_SECTION_CHROME_PT, MICRO_SECTION_CHROME_CAP_PT)
@@ -2135,7 +2386,7 @@ export function pagesToSaveBlocks(
       console.error(
         `[budget] page ${page.index + 1} heights=${heightsPt.toFixed(1)} usable=${usablePt.toFixed(1)} ` +
           `want=${wantTotalPt.toFixed(1)} lead=${leadPt.toFixed(1)} scale=${heightScale.toFixed(3)} ` +
-          `marginT=${geo.marginTopPt.toFixed(1)} marginB=${geo.marginBottomPt.toFixed(1)}`,
+          `marginT=${geo.marginTopPt.toFixed(1)} marginB=${pageMarginBottomPt.toFixed(1)}`,
       )
     }
     const scaledHeightsPt = heightsPt * heightScale
@@ -2177,7 +2428,7 @@ export function pagesToSaveBlocks(
     // page whose slack absorbs every surplus even unpaid, it has no
     // pagination benefit and only lifts the ink off its measured rhythm
     // (P17's poi-heading123/dmp_he drops). Pay it only when needed.
-    const pageSurplusPt = sections.reduce(
+    const pageSurplusPt = budgetSections.reduce(
       (sum, s) =>
         s.columns.length === 1
           ? sum +
@@ -2222,7 +2473,7 @@ export function pagesToSaveBlocks(
     // whole tail of the section onto a fresh page — near the budget the
     // renderer's own balancing recovers, explicit breaks cannot.
     const fitPassCards = new Set<number>()
-    const columnsFit = sections.every((s) =>
+    const columnsFit = budgetSections.every((s) =>
       s.columns.every((c) => {
         let colPt = 0
         for (const b of c.blocks) {
@@ -2257,7 +2508,9 @@ export function pagesToSaveBlocks(
     const emittedCards = new Set<number>()
     let cardPadEmitPt = 0
     for (const [si, section] of sections.entries()) {
-      openSection(signatureOf(section, geo, page), si === 0 && needBreak)
+      const sig = signatureOf(section, geo, page)
+      if (bandMarginPt !== undefined) sig.marginBottomTwips = Math.round(bandMarginPt * PT_TO_TWIPS)
+      openSection(sig, si === 0 && needBreak)
       if (si === 0) {
         // panels and floats stack by source paint order (P16 A): behindDoc
         // anchors tie on relativeHeight otherwise, and a full-page wallpaper
@@ -2281,8 +2534,30 @@ export function pagesToSaveBlocks(
           lastWasTable = false
           needBreak = false
         }
+        // footers pin at the page start too, where their anchor is surely
+        // on this page; they take no flow height
+        for (const [fi, footer] of [...footers].entries()) {
+          if (inPlaceFooters.has(footer)) continue
+          blocks.push(footerToSave(footer, fi, needBreak, page))
+          lastWasTable = false
+          needBreak = false
+        }
       }
       let sectionTallestPt = 0
+      if (section.columns.every((c) => c.blocks.length === 0)) {
+        // the footer's own section: its holder stands where the footer
+        // stood, so the sections above balance exactly as before
+        const own = [...footers].map((f, fi) => [f, fi] as const)
+        for (const [footer, fi] of own) {
+          if (!inPlaceFooters.has(footer) || footerSection.get(footer) !== si) continue
+          blocks.push(footerToSave(footer, fi, needBreak, page))
+          needBreak = false
+        }
+        if (needBreak) blocks.push(pageBreakParagraph())
+        lastWasTable = false
+        needBreak = false
+        continue
+      }
       for (const [ci, column] of section.columns.entries()) {
         if (ci > 0 && pinColumnSplits) {
           if (needBreak) {
@@ -2365,7 +2640,8 @@ export function pagesToSaveBlocks(
           if (block.kind === 'text') {
             const leader = leaderStyleOf(block)
             const colWidthPt = columnWidthsPt(section, geo)[ci] ?? geo.contentWidthPt
-            const indentPt = leader === null ? flowTextIndentPt(block, colBasePt, colWidthPt) : 0
+            const indentPt =
+              leader === null ? columnTextIndentPt(block, column, colBasePt, colWidthPt) : 0
             // width preflight (P21 A): flow paragraphs get the output column's
             // width — leaders end on a measured tab, TOC entries on a leader tab
             if (!block.tocEntry && leader === null) {
@@ -2478,6 +2754,9 @@ export function pagesToSaveBlocks(
     pageWidth: finalSig.pageWidthTwips,
     pageHeight: finalSig.pageHeightTwips,
     orientation: finalSig.pageWidthTwips > finalSig.pageHeightTwips ? 'landscape' : 'portrait',
+    ...(finalSig.marginBottomTwips !== undefined
+      ? { marginBottom: finalSig.marginBottomTwips }
+      : {}),
   }
   if (finalSig.columns > 1) {
     section.columns = finalSig.columns

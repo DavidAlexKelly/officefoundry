@@ -1,3 +1,4 @@
+import { installWheelScrollHitGuard } from './editor/wheel-scroll-hit'
 import { FloatWatch } from './editor/float-watch'
 import { attachCommentUndoSync, resetCommentUndoStore } from './editor/comment-undo-sync'
 import { scriptFontHtml } from './editor/script-fonts'
@@ -2778,6 +2779,14 @@ export function App() {
     window.addEventListener('wheel', onWheel, { passive: false })
     return () => window.removeEventListener('wheel', onWheel)
   }, [])
+
+  // wheel scrolling skips the per-step hover hit tests (wheel-scroll-hit.ts)
+  const docOpen = !!doc
+  useEffect(() => {
+    const scroller = scrollContainerRef.current
+    if (!docOpen || !scroller) return
+    return installWheelScrollHitGuard(scroller)
+  }, [docOpen])
 
   // Keep the document point under the anchor (cursor for wheel zoom, viewport
   // center otherwise) fixed across a zoom change. Runs after the zoomed layout
@@ -11709,6 +11718,7 @@ export function App() {
                   }
                 }}
               >
+                {doc && <div className="doc-wheel-shield" aria-hidden="true" />}
                 {doc && viewMode === 'draft' && (
                   <div className="draft-breaks" ref={draftBreaksRef} />
                 )}

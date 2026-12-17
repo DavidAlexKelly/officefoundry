@@ -24,6 +24,12 @@ const REPEAT_MIN_PAGES = 3
 const REPEAT_RATIO = 0.2
 /** page-number lines need this many pages with one at the same edge distance */
 const PAGENO_MIN_PAGES = 2
+/**
+ * lines closer than this many font sizes (baseline to baseline) are one
+ * block: a header and the body below it sit further apart than the lines of
+ * one paragraph do
+ */
+const BLOCK_LEAD = 1.6
 /** edge distances within this tolerance (pt) are the same header/footer slot */
 const EDGE_TOL_PT = 6
 /**
@@ -253,21 +259,63 @@ export function furnitureBandLines(page: FurniturePage, at: number): PageBandLin
   if (page.skip || page.chars.length === 0) return null
   const top: BandLine[] = []
   const bottom: BandLine[] = []
-  for (const raw of groupIntoLines(page.chars)) {
+  const lines = groupIntoLines(page.chars).flatMap((raw) => {
+    const visible = raw.chars.filter(isVisible)
+    if (visible.length === 0) return []
+    return [{ raw, size: Math.max(...visible.map((c) => c.fontSize)) }]
+  })
+  const bodyTop = linesInBody(lines, (l) => page.heightPt - l.raw.baseline)
+  const bodyBottom = linesInBody(lines, (l) => l.raw.baseline)
+  for (const entry of lines) {
+    const { raw, size } = entry
     const text = raw.chars
       .filter(isVisible)
       .map((c) => c.text)
       .join('')
     const norm = normalize(text)
     if (!norm) continue
-    const visible = raw.chars.filter(isVisible)
-    if (Math.max(...visible.map((c) => c.fontSize)) < FURNITURE_MIN_FONT_PT) continue
-    const line = { page: at, chars: raw.chars, norm, pageNo: isPageNumberLine(text) }
+    if (size < FURNITURE_MIN_FONT_PT) continue
+    const pageNo = isPageNumberLine(text)
+    const line = { page: at, chars: raw.chars, norm, pageNo }
     const fromTop = page.heightPt - raw.baseline
-    if (fromTop <= BAND_PT) top.push({ ...line, edgeDist: fromTop })
-    else if (raw.baseline <= BAND_PT) bottom.push({ ...line, edgeDist: raw.baseline })
+    // a line of a paragraph that runs on into the page body is content,
+    // however often its words repeat (page numbers stand alone anyway)
+    if (fromTop <= BAND_PT) {
+      if (pageNo || !bodyTop.has(entry)) top.push({ ...line, edgeDist: fromTop })
+    } else if (raw.baseline <= BAND_PT) {
+      if (pageNo || !bodyBottom.has(entry)) bottom.push({ ...line, edgeDist: raw.baseline })
+    }
   }
   return { top, bottom }
+}
+
+/**
+ * The lines, measured from one page edge, that belong to a block reaching
+ * past that edge's band: walking inward, lines closer than BLOCK_LEAD font
+ * sizes chain into one block, and a block with any line beyond BAND_PT is
+ * page body. A two-line header stays a block of its own inside the band.
+ */
+function linesInBody<T extends { size: number }>(
+  lines: readonly T[],
+  edgeDist: (line: T) => number,
+): Set<T> {
+  const ordered = [...lines].sort((a, b) => edgeDist(a) - edgeDist(b))
+  const body = new Set<T>()
+  let block: T[] = []
+  const close = (): void => {
+    if (block.some((l) => edgeDist(l) > BAND_PT)) for (const l of block) body.add(l)
+    block = []
+  }
+  for (const line of ordered) {
+    const prev = block[block.length - 1]
+    if (prev && edgeDist(line) - edgeDist(prev) > BLOCK_LEAD * Math.max(line.size, prev.size)) {
+      close()
+    }
+    block.push(line)
+    if (edgeDist(line) > BAND_PT * 2) break
+  }
+  close()
+  return body
 }
 
 /** the document-level half of detectFurniture: which band lines go */

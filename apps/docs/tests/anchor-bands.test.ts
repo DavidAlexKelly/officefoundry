@@ -300,3 +300,53 @@ describe('syncFloatShifts keeps a flow box on its anchor page', () => {
     expect(box.style.getPropertyValue('--page-float-dy')).toBe('')
   })
 })
+
+describe('syncFloatShifts pins page-anchored boxes to the landed page top', () => {
+  const rectOf2 = (top: number, height: number) =>
+    ({ top, height, bottom: top + height, left: 0, right: 100, width: 100 }) as DOMRect
+  // page 1 is a three-column page: its 1-D flow runs to virtual 2995, but the
+  // columns pack it, so page 2's turn widget lands at virtual 900 and page 2's
+  // body starts on screen at 900 + the 100 px gap
+  const gap = {
+    kind: 'page' as const,
+    heightPx: 100,
+    marginBottomPx: 0,
+    marginTopPx: 0,
+    marginLeftPx: 0,
+    pullUpPx: 0,
+    repeatHeaderPx: 0,
+    flowTopPx: 900,
+  }
+  const cuts = [
+    { start: 0, end: 2995, padPx: 0, gapOffsetPx: 0, flowOffsetPx: 0 },
+    { start: 2995, end: 5000, padPx: 0, gap, gapOffsetPx: -1995, flowOffsetPx: -1995 },
+  ] as unknown as PageCut[]
+  const shiftOf = (anchorTop: number, curTop: number): number => {
+    const pm = document.createElement('div')
+    pm.getBoundingClientRect = () => rectOf2(0, 3000)
+    const box = document.createElement('div')
+    box.className = 'doc-textbox'
+    box.getBoundingClientRect = () => rectOf2(curTop, 20)
+    pm.append(box)
+    // a footer 950 px below its page's body top, anchored on that page
+    syncFloatShifts(
+      pm,
+      [{ el: box, top: anchorTop + 950, height: 20, anchorTop, pageRelV: true }],
+      0,
+      1,
+      0,
+      { cuts, carries: [] },
+    )
+    return parseFloat(box.style.getPropertyValue('--page-float-dy'))
+  }
+
+  it('a footer anchored after the columns stays on the column page', () => {
+    // the anchor lies past where page 2's widget landed: counting that widget
+    // pulled the footer up by a whole gap
+    expect(shiftOf(2990, 500)).toBeCloseTo(450, 1)
+  })
+
+  it('a footer on the page after a column page measures from that page top', () => {
+    expect(shiftOf(3000, 0)).toBeCloseTo(1950, 1)
+  })
+})

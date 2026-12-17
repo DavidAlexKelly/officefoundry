@@ -3351,6 +3351,21 @@ th[data-rev-fmt] {
   padding: 26px var(--scroll-pad-x) 140px;
 }
 
+/* wheel-scroll hit shield (editor/wheel-scroll-hit.ts): sticky over the
+   viewport, taking no room in the flow (its offsets, height and negative
+   margins come from the scroller's padding box); visible only while the
+   wheel scrolls, so hover hit tests stop here instead of walking every page */
+.editor-scroll > .doc-wheel-shield {
+  position: sticky;
+  z-index: 2147483000;
+  visibility: hidden;
+  pointer-events: auto;
+}
+
+.editor-scroll.doc-wheel-scrolling > .doc-wheel-shield {
+  visibility: visible;
+}
+
 .editor-scroll.image-drop-target .doc-page {
   outline: 2px dashed var(--accent);
   outline-offset: -2px;

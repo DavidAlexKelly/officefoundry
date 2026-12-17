@@ -2135,7 +2135,14 @@ export function syncFloatShifts(
   layout?: { cuts: readonly PageCut[]; carries: readonly FlowCarry[] },
 ): void {
   if (floats.length === 0) return
-  type Place = { above: number; pageStart: number; pagePush: number; widgetTop?: number }
+  type Place = {
+    above: number
+    pageStart: number
+    pagePush: number
+    widgetTop?: number
+    /** page-absolute boxes: the landed page top (zoom-1 px from origin) */
+    pageTop?: number
+  }
   // in-table gap rows / repeated-header clones displace the DOM below them just
   // like top-level gap widgets: a float anchored after a multi-page table would
   // otherwise resolve one page too high (its virtual top already excludes them).
@@ -2173,11 +2180,30 @@ export function syncFloatShifts(
     const { cuts, carries } = layout!
     const p = cuts.length > 0 ? pageOfCut(cuts, ref, 0) : 0
     const turn = abs && p > 0
+    // a page-absolute box measures from its page's top: where that page's
+    // turn widget landed (pagePaperEdges), not the slice boundary plus the
+    // gaps above the anchor. On a column page the anchor sits past the point
+    // where the columns packed the flow, so the anchor-side sum pulled the box
+    // up, and the slice boundary drifts from the landed widget page by page.
+    const prev = turn ? cuts[p - 1] : undefined
+    const gap = turn ? cuts[p].gap : undefined
+    // a turn drawn without a band of its own (a row cut, a float's gap) keeps
+    // the ledger sum
+    const pageTop = !abs
+      ? undefined
+      : !turn
+        ? 0
+        : !gap || gap.kind === 'cut' || gap.floatGap
+          ? undefined
+          : gap.flowTopPx === undefined
+            ? cuts[p].start + cuts[p].gapOffsetPx
+            : gap.flowTopPx + prev!.gapOffsetPx + gap.heightPx
     return {
       above: flowOffsetAt(cuts, carries, ref) * factor,
       pageStart: turn ? cuts[p].start : 0,
       widgetTop: turn ? (cuts[p].gap?.flowTopPx ?? cuts[p].start) : 0,
       pagePush: abs ? (topPushAt(cuts, p) ?? firstPagePush) : firstPagePush,
+      ...(pageTop !== undefined ? { pageTop } : {}),
     }
   }
   // reads first: a style write between two getBoundingClientRect calls forces
@@ -2217,10 +2243,13 @@ export function syncFloatShifts(
           `ref ${ref.toFixed(1)}`,
         )
     }
-    const { above, pageStart, pagePush } = place
+    const { above, pageStart, pagePush, pageTop } = place
     // page-edge V offsets count from the pgMar top, not the header-pushed flow start
     const rel = f.pageRelV ? f.top - (f.anchorTop ?? 0) - (f.pageRelFromPage ? pagePush : 0) : f.top
-    const desired = origin + (pageStart + rel) * factor + above
+    const desired =
+      pageTop !== undefined
+        ? origin + (pageTop + rel) * factor
+        : origin + (pageStart + rel) * factor + above
     writeFloatShift(f.el, appliedFloatShift(f.el) + (desired - curTops[i]) / factor)
   })
 }
