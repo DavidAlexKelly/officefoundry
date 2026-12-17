@@ -80,7 +80,9 @@ const PUA_TOFU = '\uE000'
  * Family installed AND covering every char of text — macOS ships a Symbol.ttf
  * without the F0xx cmap. An uncovered PUA char renders the stack's .notdef
  * (whose metrics differ from any other stack's), so the only reliable probe is
- * comparing against a known .notdef in the same stack.
+ * comparing against a known .notdef in the same stack. A covering glyph must
+ * also leave ink: Linux maps "Symbol" to OpenSymbol, whose F0xx slots are
+ * blank advances, so a bullet drew as nothing.
  */
 export function symbolFontCovers(family: string, text: string): boolean {
   const key = `${family}\u0000${text}`
@@ -101,7 +103,14 @@ export function symbolFontCovers(family: string, text: string): boolean {
       ].join()
     }
     const tofu = metrics(PUA_TOFU)
-    covers = [...text].every((ch) => ch <= ' ' || metrics(ch) !== tofu)
+    const inked = (ch: string): boolean => {
+      const m = cx.measureText(ch)
+      return (
+        m.actualBoundingBoxLeft + m.actualBoundingBoxRight > 0 &&
+        m.actualBoundingBoxAscent + m.actualBoundingBoxDescent > 0
+      )
+    }
+    covers = [...text].every((ch) => ch <= ' ' || (metrics(ch) !== tofu && inked(ch)))
   }
   symbolCoverCache.set(key, covers)
   return covers

@@ -559,6 +559,12 @@ function markVerseRuns(lines: readonly Line[]): Line[] {
   return out
 }
 
+/** a line all of whose text is hidden source text (PDF Tr 3/7) */
+export const isHiddenLine = (line: Line): boolean =>
+  line.spans.length > 0 &&
+  line.spans.every((s) => s.invisible === true || s.text.trim() === '') &&
+  line.spans.some((s) => s.invisible === true)
+
 /** Cluster top-down ordered lines into paragraph blocks. */
 export function groupIntoBlocks(
   rawLines: readonly Line[],
@@ -600,7 +606,13 @@ export function groupIntoBlocks(
   for (let i = 1; i < lines.length; i++) {
     const prev = lines[i - 1]!
     const cur = lines[i]!
-    if (isParagraphBreak(prev, cur, medianGap, medianLineH, medianPitch, ctx)) {
+    // hidden source text (PDF Tr 3/7) never shares a paragraph with visible
+    // text: a stale template line merged in drags the paragraph's indent
+    // and measure to wherever the unseen line sat
+    if (
+      isHiddenLine(prev) !== isHiddenLine(cur) ||
+      isParagraphBreak(prev, cur, medianGap, medianLineH, medianPitch, ctx)
+    ) {
       grouped.push(current)
       current = []
     }

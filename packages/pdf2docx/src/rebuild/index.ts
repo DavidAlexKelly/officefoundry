@@ -35,6 +35,7 @@ import type {
 } from '../../../docx-engine/src/index'
 import type { FurnitureHf } from '../analyze/furniture'
 import { rowBoundaries } from '../analyze/panels'
+import { isHiddenTextBlock } from '../analyze/spacing'
 import { detectCellHAlign } from '../analyze/table'
 import { preflightFitBlock } from './fit'
 import { applyOutputFontSubstitutions } from './fontmap'
@@ -48,6 +49,7 @@ import type {
   PageBlock,
   PageRender,
   PageSection,
+  RotatedText,
   Span,
   TableBlock,
   TextBlock,
@@ -458,6 +460,9 @@ function blockFormat(block: TextBlock, heightScale = 1): ParaFormat {
   // whole-page compression (P9 C) applies AFTER the floors: on a page whose
   // block heights alone exceed the budget every pitch shrinks by one factor
   const lineTwips = Math.max(MIN_LINE_TWIPS, measuredPitchTwips, fontFloorTwips)
+  // all-hidden text (w:vanish) lays out as its bare paragraph mark: a hairline
+  if (isHiddenTextBlock(block))
+    return { lineRule: 'exact', lineRawTwips: TIGHT_LINE_TWIPS, spaceAfter: 0 }
   const format: ParaFormat = {
     lineRule: 'exact',
     lineRawTwips:
@@ -1142,18 +1147,29 @@ function imageToSave(
   pageWidthPt: number,
   spacingBeforePt = 0,
   heightScale = 1,
+  colBasePt = geo.marginLeftPt,
 ): SaveBlock {
   const boxW = Math.max(1, rectWidth(block.box))
   const boxH = Math.max(1, rectHeight(block.box))
   // whole-page compression (P9 C) shrinks pictures with the text around them
   const displayW = Math.min(boxW, geo.contentWidthPt) * heightScale
   const displayH = boxH * (displayW / boxW)
+  const align = imageAlign(block, geo, pageWidthPt)
+  // a left-set picture standing in from the column edge (a signature under
+  // a right-hand name block) keeps its offset, as tables do
+  const indentPt =
+    align === 'left'
+      ? Math.min(Math.max(0, block.box.x0 - colBasePt), Math.max(0, geo.contentWidthPt - displayW))
+      : 0
   const image: NewImage = {
     base64: bytesToBase64(block.data),
     mime: block.mime,
     widthPx: Math.max(1, Math.round(displayW * PT_TO_PX)),
     heightPx: Math.max(1, Math.round(displayH * PT_TO_PX)),
-    align: imageAlign(block, geo, pageWidthPt),
+    align,
+    ...(indentPt >= Math.max(6, geo.contentWidthPt * 0.02)
+      ? { indentLeftTwips: Math.round(indentPt * PT_TO_TWIPS) }
+      : {}),
     paraSpacing: imageParaSpacing(spacingBeforePt),
   }
   return { kind: 'image', image }
@@ -1723,6 +1739,92 @@ export function pinnedFooterBlocks(page: IrPage, sections: readonly PageSection[
   return new Set(candidates)
 }
 
+/** a footer line wider than this many times its text's natural width is spread across the page */
+const FOOTER_SPREAD_RATIO = 2.5
+/** natural advance of one footer char (ems), a generous Latin average */
+const FOOTER_CHAR_EMS = 0.65
+
+/**
+ * A spread footer line ("ii ⟶ INTRODUCTION", "INTRODUCTION ⟶ iii"): its page
+ * number sits at one edge and its running title at the other, drawn as one
+ * span whose box runs the whole width. Rebuilt as one left-aligned run the
+ * two halves fuse at the left edge; split at the page number instead, the
+ * halves rejoin with a tab to a right stop at the measured right end.
+ * Undefined unless the line is far wider than its text and starts or ends
+ * on a page number.
+ */
+export function spreadFooterParts(block: TextBlock): [string, string] | undefined {
+  if (block.lines.length !== 1) return undefined
+  const line = block.lines[0]!
+  const text = line.spans
+    .map((sp) => sp.text)
+    .join('')
+    .trim()
+  const fontSize = Math.max(...line.spans.map((sp) => sp.fontSize), 1)
+  const natural = [...text].length * FOOTER_CHAR_EMS * fontSize
+  if (rectWidth(line.box) < FOOTER_SPREAD_RATIO * natural) return undefined
+  const m = /^(\S+)\s+(.+)$/u.exec(text)
+  const n = /^(.+?)\s+(\S+)$/u.exec(text)
+  const isNumber = (t: string): boolean => PAGE_NUMBER_TOKEN_RE.test(t)
+  if (m && isNumber(m[1]!)) return [m[1]!, m[2]!]
+  if (n && isNumber(n[2]!)) return [n[1]!, n[2]!]
+  return undefined
+}
+
+/** docPr id base for sideways text boxes (16 per page) */
+const ROTATED_DOCPR_BASE = 450_000
+/** sideways boxes run this much longer than the source ink: substitute fonts set wider */
+const ROTATED_LENGTH_PAD = 0.15
+
+/**
+ * A sideways text run (a spine title) as a page-anchored text box turned the
+ * same way, centred on its measured ink so a wider substitute face spreads
+ * evenly. It wraps nothing and takes no flow height, like a pinned footer.
+ */
+function rotatedTextToSave(rt: RotatedText, order: number, page: IrPage): SaveBlock {
+  const acrossPt = rectWidth(rt.box)
+  const alongPt = rectHeight(rt.box)
+  const padPt = alongPt * ROTATED_LENGTH_PAD
+  // the box's own frame stays upright: its height runs along the text
+  const widthPt = acrossPt * 1.6
+  const heightPt = alongPt + padPt
+  const run: Run = { text: rt.text, sizeHalfPoints: Math.round(rt.fontSize * 2) }
+  if (rt.bold) run.bold = true
+  if (rt.italic) run.italic = true
+  if (rt.color && rt.color !== '000000') run.color = rt.color
+  if (rt.fontFamily) run.fontAscii = rt.fontFamily
+  return {
+    kind: 'xml',
+    xml: buildAnchoredTextboxParagraphXml({
+      anchor: 'page',
+      wrap: 'none',
+      vert: rt.direction === 'up' ? 'vert270' : 'vert',
+      xEmu: Math.round((rt.box.x0 - (widthPt - acrossPt) / 2) * EMU_PER_PT),
+      yEmu: Math.round((page.heightPt - rt.box.y1 - padPt / 2) * EMU_PER_PT),
+      widthEmu: Math.round(widthPt * EMU_PER_PT),
+      heightEmu: Math.round(heightPt * EMU_PER_PT),
+      insetsEmu: { l: 0, t: 0, r: 0, b: 0 },
+      zOrder: CARD_Z_BASE + 120 + order,
+      id: ROTATED_DOCPR_BASE + page.index * 16 + order,
+      paragraphs: [
+        {
+          runs: [run],
+          format: {
+            align: 'center',
+            spaceAfter: 0,
+            lineRule: 'exact',
+            lineRawTwips: Math.round(rt.fontSize * LINE_LEADING * PT_TO_TWIPS),
+          },
+        },
+      ],
+      holderLineTwips: TIGHT_LINE_TWIPS,
+    }),
+  }
+}
+
+/** docPr id base for the right half of a split footer */
+const FOOTER_SPLIT_DOCPR_BASE = 600_000
+
 /** docPr id base for pinned footers (cards use 7000 + 8 per page) */
 const FOOTER_DOCPR_BASE = 400_000
 
@@ -1748,23 +1850,57 @@ function footerToSave(
   delete format.indentLeft
   delete format.indentRight
   delete format.indentFirstLine
-  return {
-    kind: 'xml',
-    xml: buildAnchoredTextboxParagraphXml({
+  const runs = paragraphRuns(block)
+  const box = (
+    paraRuns: Run[],
+    align: ParaFormat['align'],
+    x0Pt: number,
+    wPt: number,
+    id: number,
+    withBreak: boolean,
+  ): string =>
+    buildAnchoredTextboxParagraphXml({
       anchor: 'page',
       wrap: 'none',
-      xEmu: Math.round(xPt * EMU_PER_PT),
+      xEmu: Math.round(x0Pt * EMU_PER_PT),
       yEmu: Math.round((page.heightPt - block.box.y1) * EMU_PER_PT),
-      widthEmu: Math.round((widthPt + padPt) * EMU_PER_PT),
+      widthEmu: Math.round(wPt * EMU_PER_PT),
       heightEmu: Math.round(rectHeight(block.box) * EMU_PER_PT),
       insetsEmu: { l: 0, t: 0, r: 0, b: 0 },
       zOrder: CARD_Z_BASE + 100 + order,
-      id: FOOTER_DOCPR_BASE + page.index * 4 + order,
-      paragraphs: [{ runs: paragraphRuns(block), format }],
+      id,
+      paragraphs: [{ runs: paraRuns, format: align ? { ...format, align } : format }],
       holderLineTwips: TIGHT_LINE_TWIPS,
-      ...(pageBreakBefore ? { holderPageBreakBefore: true } : {}),
-    }),
+      ...(withBreak ? { holderPageBreakBefore: true } : {}),
+    })
+  const id = FOOTER_DOCPR_BASE + page.index * 4 + order
+  const spread = spreadFooterParts(block)
+  if (spread && runs.length > 0) {
+    // the halves as two boxes on one holder: the first flush left from the
+    // line's left end, the second flush right to its right end — tab stops
+    // inside text boxes are not honoured by every renderer
+    const { text: _, ...style } = runs[0]!
+    const halfPt = widthPt / 2
+    const left = box(
+      [{ ...style, text: spread[0] }],
+      undefined,
+      block.box.x0,
+      halfPt,
+      id,
+      pageBreakBefore,
+    )
+    const right = box(
+      [{ ...style, text: spread[1] }],
+      'right',
+      block.box.x1 - halfPt,
+      halfPt,
+      FOOTER_SPLIT_DOCPR_BASE + page.index * 4 + order,
+      false,
+    )
+    const rightRun = right.slice(right.indexOf('<w:r>'), right.lastIndexOf('</w:p>'))
+    return { kind: 'xml', xml: left.slice(0, left.lastIndexOf('</w:p>')) + rightRun + '</w:p>' }
   }
+  return { kind: 'xml', xml: box(runs, undefined, xPt, widthPt + padPt, id, pageBreakBefore) }
 }
 
 // ── card regions (P20) ──
@@ -1991,7 +2127,9 @@ function flowBlockHeightPt(block: PageBlock, geo: PageGeometry, heightScale = 1)
         : (blockFormat(block, heightScale).lineRawTwips ?? MIN_LINE_TWIPS)
     // stitched continuation lines flow past the page boundary (P32): only
     // the native lines charge this page's budget
-    const ownLines = Math.min(block.lines.length, block.stitchedFromLine ?? Infinity)
+    const ownLines = isHiddenTextBlock(block)
+      ? 1
+      : Math.min(block.lines.length, block.stitchedFromLine ?? Infinity)
     return (Math.max(1, ownLines) * lineTwips) / PT_TO_TWIPS
   }
   if (block.kind === 'table') {
@@ -2303,12 +2441,18 @@ export function pagesToSaveBlocks(
       (sum, f) => sum + f.blocks.reduce((t, b) => t + rectHeight(b.box), 0),
       0,
     )
+    // a band page's bottom margin is the band's top, not a slack-reduced
+    // document margin: its headroom is already the band, so it keeps only
+    // the budget slack beyond the bottom slack the other pages enjoy —
+    // charging both crushed every paragraph gap on a packed band page
+    const budgetSlackPt =
+      bandMarginPt !== undefined ? BUDGET_SLACK_PT - BOTTOM_SLACK_PT : BUDGET_SLACK_PT
     const usablePt = Math.max(
       0,
       page.heightPt -
         geo.marginTopPt -
         pageMarginBottomPt -
-        BUDGET_SLACK_PT -
+        budgetSlackPt -
         (footnoteAreaPt > 0 ? footnoteAreaPt + FOOTNOTE_SEPARATOR_PT : 0),
     )
     // pre-pass: when the page's whitespace does not fit next to its block
@@ -2584,6 +2728,13 @@ export function pagesToSaveBlocks(
           lastWasTable = false
           needBreak = false
         }
+        // sideways spine words: page-anchored like the footers
+        for (const [ri, rt] of (page.rotatedTexts ?? []).slice(0, 16).entries()) {
+          if (needBreak) blocks.push(pageBreakParagraph())
+          blocks.push(rotatedTextToSave(rt, ri, page))
+          lastWasTable = false
+          needBreak = false
+        }
       }
       let sectionTallestPt = 0
       if (section.columns.every((c) => c.blocks.length === 0)) {
@@ -2754,7 +2905,9 @@ export function pagesToSaveBlocks(
               blocks.push(pageBreakParagraph(imageSpacingPt))
               imageSpacingPt = 0
             }
-            blocks.push(imageToSave(block, geo, page.widthPt, imageSpacingPt, heightScale))
+            blocks.push(
+              imageToSave(block, geo, page.widthPt, imageSpacingPt, heightScale, colBasePt),
+            )
             lastWasTable = false
           }
           needBreak = false

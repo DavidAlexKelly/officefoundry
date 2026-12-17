@@ -3,8 +3,8 @@
  * lines → RTL logical reorder where needed → words → spans). Shared by the
  * page-level flow and by table-cell content assembly.
  */
-import { median, overlapRatio, rectCenterX, rectCenterY } from '../geometry'
-import type { Line } from '../ir'
+import { median, overlapRatio, rectCenterX, rectCenterY, rectUnionAll } from '../geometry'
+import type { Line, RotatedText } from '../ir'
 import type { ExtractedPage } from '../extract'
 import { clusterCombiningMarks, groupIntoLines } from './lines'
 import { lineHasRtl, normalizeArabicForms, reorderVisualToLogical } from './rtl'
@@ -84,6 +84,74 @@ function swallowed(
     space.box.x0 < prev.box.x1 - SWALLOWED_SPACE_OVERLAP * spaceW &&
     next.box.x0 - prev.box.x1 < SWALLOWED_SPACE_MAX_GAP * spaceW
   )
+}
+
+/** a char within this (rad) of a quarter turn reads sideways */
+const QUARTER_TURN_TOL_RAD = 0.26
+/** glyphs of one sideways run sit this close (ems) across and along it */
+const ROTATED_ACROSS_EMS = 0.6
+const ROTATED_ALONG_EMS = 2
+/** a sideways run this short is a stray glyph, not a word */
+const ROTATED_MIN_CHARS = 2
+
+/**
+ * Pull right-angled text out of the char stream: rotated a quarter turn, each
+ * glyph sits on a line of its own height, so the horizontal analysis read a
+ * sideways spine word ("CONTENTS") as a column of single letters fused onto
+ * the neighbouring lines. Runs come back in reading order. Mutates `chars`;
+ * a page with no such run is untouched.
+ */
+export function takeRotatedText(chars: ExtractedPage['chars']): RotatedText[] {
+  const quarter = (c: ExtractedPage['chars'][number]): 1 | -1 | 0 => {
+    if (c.text.trim() === '') return 0
+    if (Math.abs(c.angle - Math.PI / 2) <= QUARTER_TURN_TOL_RAD) return 1
+    if (Math.abs(c.angle + Math.PI / 2) <= QUARTER_TURN_TOL_RAD) return -1
+    return 0
+  }
+  const runs: Array<{ sign: 1 | -1; chars: ExtractedPage['chars'] }> = []
+  for (const c of chars) {
+    const sign = quarter(c)
+    if (sign === 0) continue
+    const em = Math.max(c.fontSize, 1)
+    const cx = (c.box.x0 + c.box.x1) / 2
+    const run = runs.find((r) => {
+      if (r.sign !== sign) return false
+      const last = r.chars[r.chars.length - 1]!
+      const across = Math.abs((last.box.x0 + last.box.x1) / 2 - cx)
+      const along = Math.max(0, c.box.y0 - last.box.y1, last.box.y0 - c.box.y1)
+      return across <= ROTATED_ACROSS_EMS * em && along <= ROTATED_ALONG_EMS * em
+    })
+    if (run) run.chars.push(c)
+    else runs.push({ sign, chars: [c] })
+  }
+  const kept = runs.filter((r) => r.chars.length >= ROTATED_MIN_CHARS)
+  if (kept.length === 0) return []
+  const taken = new Set(kept.flatMap((r) => r.chars))
+  let w = 0
+  for (const c of chars) if (!taken.has(c)) chars[w++] = c
+  chars.length = w
+  return kept.map(({ sign, chars: run }) => {
+    // the content stream draws a word in reading order: its first and last
+    // glyphs tell which way it reads. The angle's sign convention differs
+    // between producers, so it only breaks a tie.
+    const rise = run[run.length - 1]!.box.y0 - run[0]!.box.y0
+    const up = Math.abs(rise) > 1e-3 ? rise > 0 : sign === -1
+    const ordered = [...run].sort((a, b) => (up ? a.box.y0 - b.box.y0 : b.box.y0 - a.box.y0))
+    const first = ordered[0]!
+    return {
+      text: ordered
+        .map((c) => c.text)
+        .join('')
+        .trim(),
+      box: rectUnionAll(ordered.map((c) => c.box)),
+      direction: up ? 'up' : 'down',
+      fontSize: median(ordered.map((c) => c.fontSize)) || first.fontSize,
+      fontFamily: first.fontFamily,
+      bold: first.fontWeight >= 600,
+      italic: first.italic,
+      color: first.color,
+    }
+  })
 }
 
 export function calibrateFontSizes(chars: ExtractedPage['chars']): void {

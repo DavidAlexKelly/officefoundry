@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { groupIntoBlocks } from '../src/analyze'
+import { isHiddenLine } from '../src/analyze/blocks'
 import type { Line, Span } from '../src/ir'
 import type { Rect } from '../src/geometry'
 
@@ -533,5 +534,31 @@ describe('centered stack alignment (P30 A)', () => {
     ]
     const blocks = groupIntoBlocks(lines)
     expect(blocks[0]!.align ?? 'left').toBe('left')
+  })
+})
+
+describe('hidden source text', () => {
+  const ctx = { bodyLeft: LEFT, bodyRight: RIGHT }
+  const hidden = (line: Line): Line => ({
+    ...line,
+    spans: line.spans.map((sp) => ({ ...sp, invisible: true })),
+  })
+
+  it('never shares a paragraph with visible lines', () => {
+    // a stale template line hidden just above a visible name block
+    const lines = [
+      hidden(mkLine(LEFT, RIGHT - 40, 700, 10, PROSE)),
+      mkLine(LEFT + 250, LEFT + 350, 688, 10, 'Name Surname'),
+      mkLine(LEFT + 250, LEFT + 300, 676, 10, 'Title'),
+    ]
+    const blocks = groupIntoBlocks(lines, ctx)
+    expect(blocks).toHaveLength(2)
+    expect(blocks[0]!.kind === 'text' && blocks[0]!.lines).toHaveLength(1)
+    expect(blocks[1]!.box.x0).toBe(LEFT + 250)
+  })
+
+  it('tells hidden lines from visible ones', () => {
+    expect(isHiddenLine(hidden(mkLine(LEFT, RIGHT, 700)))).toBe(true)
+    expect(isHiddenLine(mkLine(LEFT, RIGHT, 700))).toBe(false)
   })
 })

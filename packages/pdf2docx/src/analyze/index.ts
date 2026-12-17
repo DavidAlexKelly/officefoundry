@@ -30,6 +30,7 @@ import {
   normalizeRegionalFontArtifacts,
   prepareChars,
   dropSwallowedSpaces,
+  takeRotatedText,
 } from './chars'
 import { isFlowOnlyWarning, pageConfidence } from './confidence'
 import { applyDecorBorders } from './decor'
@@ -519,6 +520,9 @@ export function analyzePage(extracted: ExtractedPage, opts: AnalyzeOptions = {})
   // the calibration medians and rebuild as visible double strikes; then P8:
   // bogus declared font sizes → metric-derived effective sizes, before
   // anything downstream (spans, styling, tables, line heights) reads them
+  // sideways spine words leave the flow before anything groups them
+  const rotatedTexts = takeRotatedText(extracted.chars)
+  if (rotatedTexts.length > 0) base.rotatedTexts = rotatedTexts
   dropSwallowedSpaces(extracted.chars)
   prepareChars(extracted.chars)
 
