@@ -1549,3 +1549,25 @@ describe('rebuildDocx: first column under a photo-hugged margin', () => {
     expect(indents[0]!).toBeLessThanOrEqual(Math.round((528 * (220 / 468) - 220 * 1.05) * 20) + 1)
   })
 })
+
+describe('rebuildDocx: list item indents', () => {
+  const box = (x0: number, y0: number, x1: number, y1: number) => ({ x0, y0, x1, y1 })
+  it('takes the measured hang and text edge instead of the numbering default', () => {
+    // a dash item at the column edge whose wrapped line hangs 12pt further in
+    const lines = [
+      line([span('First item text runs to the edge', { box: box(72, 688, 240, 700) })], 700),
+      line([span('and wraps under its own text', { box: box(84, 674, 230, 686) })], 686),
+    ]
+    const item = textBlock(lines, {
+      box: box(72, 674, 240, 700),
+      list: { kind: 'bullet', level: 0, marker: '–' },
+    })
+    const saved = pagesToSaveBlocks([page([item])])
+    const fmt = saved.blocks.flatMap((b) =>
+      b.kind === 'generated' && b.block.type === 'listItem' ? [b.block.format] : [],
+    )[0]
+    expect(fmt?.indentFirstLine).toBe(-240)
+    // the text edge sits one hang past the marker, wherever the margin lands
+    expect(fmt?.indentLeft).toBeGreaterThanOrEqual(240)
+  })
+})

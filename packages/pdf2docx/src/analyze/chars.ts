@@ -43,6 +43,49 @@ export function prepareChars(chars: ExtractedPage['chars']): void {
   calibrateFontSizes(chars)
 }
 
+/** a space overlapping the glyph before it by this share of its width… */
+const SWALLOWED_SPACE_OVERLAP = 0.25
+/** …and followed by a visible gap under this share of its width is no word break */
+const SWALLOWED_SPACE_MAX_GAP = 0.75
+
+/**
+ * Drop authored spaces that sit inside the glyph before them and leave no
+ * gap after it. Some producers end the text object of an "fi"/"fl" ligature
+ * and start the rest of the word with a space glyph drawn back over the
+ * ligature, so the extracted text read "Modifi cation" while the page shows
+ * one word. A real word space opens a visible gap; this one opens none.
+ * Mutates in place.
+ */
+export function dropSwallowedSpaces(chars: ExtractedPage['chars']): void {
+  let w = 0
+  for (let i = 0; i < chars.length; i++) {
+    const c = chars[i]!
+    const prev = w > 0 ? chars[w - 1] : undefined
+    const next = chars[i + 1]
+    if (prev && next && c.text === ' ' && !c.isGenerated && swallowed(prev, c, next)) continue
+    chars[w++] = c
+  }
+  chars.length = w
+}
+
+function swallowed(
+  prev: ExtractedPage['chars'][number],
+  space: ExtractedPage['chars'][number],
+  next: ExtractedPage['chars'][number],
+): boolean {
+  if (prev.text.trim() === '' || next.text.trim() === '') return false
+  const spaceW = space.box.x1 - space.box.x0
+  if (spaceW <= 0) return false
+  // one left-to-right line: the three boxes share a band and advance rightward
+  const band = (c: ExtractedPage['chars'][number]): boolean =>
+    c.box.y0 < space.box.y1 && c.box.y1 > space.box.y0
+  if (!band(prev) || !band(next) || next.box.x0 <= prev.box.x0) return false
+  return (
+    space.box.x0 < prev.box.x1 - SWALLOWED_SPACE_OVERLAP * spaceW &&
+    next.box.x0 - prev.box.x1 < SWALLOWED_SPACE_MAX_GAP * spaceW
+  )
+}
+
 export function calibrateFontSizes(chars: ExtractedPage['chars']): void {
   const groups = new Map<string, number[]>()
   const keyOf = (c: ExtractedPage['chars'][number]): string =>

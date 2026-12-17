@@ -52,6 +52,24 @@ const SHORT_LINE_EMS = 3
  * is missed they reflow onto one line. Prose never steps size like that.
  */
 const SIZE_BREAK_RATIO = 1.5
+/**
+ * a box gap past the gap rule still continues the paragraph when the
+ * baselines step at the block's usual pitch (within this many ems): glyph
+ * extents (quotes, descenders, a line with no ascenders) swing the gap
+ * between line BOXES while the leading stays the same, and those swings used
+ * to cut ragged prose into fragments every few lines
+ */
+const PITCH_SAME_EMS = 0.25
+/**
+ * a short line ends its paragraph only when a greedy wrap could not have left
+ * it there: the next line's first word fitted in the leftover AND either the
+ * line closes a sentence or the leftover is this share of the measure.
+ * Ragged-right prose stops several ems short of the edge on most lines, so
+ * the leftover alone is no evidence.
+ */
+const SHORT_LINE_MIN_LEFTOVER_RATIO = 0.25
+/** a line closes a sentence / an introduction (closing quotes may follow) */
+const SENTENCE_END = /[.!?:;]["'”’)\]]*$/u
 
 function lineFontSize(line: Line): number {
   return median(line.spans.map((s) => s.fontSize)) || 12
@@ -71,6 +89,7 @@ function isParagraphBreak(
   cur: Line,
   medianGap: number,
   medianLineH: number,
+  medianPitch: number,
   body: BodyContext,
 ): boolean {
   const fontSize = Math.max(lineFontSize(prev), lineFontSize(cur))
@@ -87,7 +106,14 @@ function isParagraphBreak(
     Math.max(GAP_MEDIAN_RATIO * medianGap, GAP_LINE_HEIGHT_MIN * medianLineH),
     GAP_ABS_MAX_LINE_HEIGHTS * medianLineH,
   )
-  if (gap > allowed) return true
+  if (gap > allowed) {
+    const pitch = prev.baseline - cur.baseline
+    const samePitch =
+      medianPitch > 0 &&
+      lineFontSize(prev) === lineFontSize(cur) &&
+      Math.abs(pitch - medianPitch) <= PITCH_SAME_EMS * fontSize
+    if (!samePitch) return true
+  }
 
   // verse lines (P21 C) stay in one block — the pinned break IS the layout;
   // the indent/short-line rules below would shred a stanza into fragments
@@ -115,12 +141,33 @@ function isParagraphBreak(
     approxEq(prev.box.x0, body.bodyLeft, tol) &&
     approxEq(cur.box.x0, body.bodyLeft, tol) &&
     body.bodyRight - prev.box.x1 > SHORT_LINE_EMS * fontSize &&
-    cur.box.x1 - prev.box.x1 > fontSize
+    cur.box.x1 - prev.box.x1 > fontSize &&
+    shortLineEndsParagraph(prev, cur, body, fontSize)
   ) {
     return true
   }
 
   return false
+}
+
+/**
+ * The evidence rule 3 needs before a short line ends its paragraph: a bold
+ * heading line over plain text, or a greedy-wrap violation (the next line's
+ * first word fitted in the leftover) on a line that closes a sentence or
+ * stops clearly short of the measure.
+ */
+function shortLineEndsParagraph(
+  prev: Line,
+  cur: Line,
+  body: BodyContext,
+  fontSize: number,
+): boolean {
+  const boldLine = prev.spans.every((s) => s.bold || !s.text.trim())
+  if (boldLine && cur.spans[0] && !cur.spans[0].bold) return true
+  const leftover = body.bodyRight - prev.box.x1
+  if (leftover < firstWordWidthPt(cur) + HARD_BREAK_WORD_SLACK_EMS * fontSize) return false
+  if (SENTENCE_END.test(lineText(prev).trimEnd())) return true
+  return leftover >= SHORT_LINE_MIN_LEFTOVER_RATIO * (body.bodyRight - body.bodyLeft)
 }
 
 /**
@@ -148,6 +195,11 @@ function splitRunOnItems(group: Line[], wrap: { left: number; right: number }): 
   const isItemEnd = (l: Line, next: Line): boolean =>
     l.box.x1 - l.box.x0 < ITEM_MAX_WIDTH_RATIO * (wrap.right - wrap.left) &&
     groupRight - l.box.x1 >= firstWordWidthPt(next) + HARD_BREAK_WORD_SLACK_EMS * fontSize
+  // wrapped prose fills most of its lines; a run of one-line items does not
+  const measure = wrap.right - wrap.left
+  const nonFinal = group.slice(0, -1)
+  const fullLines = nonFinal.filter((l) => l.box.x1 - l.box.x0 >= ITEM_MAX_WIDTH_RATIO * measure)
+  if (nonFinal.length >= 3 && fullLines.length * 2 > nonFinal.length) return [group]
   const evidence = group.some((l, i) => i < group.length - 1 && isItemEnd(l, group[i + 1]!))
   if (!evidence) return [group]
   // each line becomes its own paragraph — a leading break flag (e.g. from the
@@ -534,13 +586,21 @@ export function groupIntoBlocks(
   }
   const medianGap = median(gaps)
   const medianLineH = median(lines.map((l) => l.box.y1 - l.box.y0)) || 12
+  // the usual baseline step between lines of one paragraph (pairs further
+  // apart than two line heights are block gaps, not leading)
+  const pitches: number[] = []
+  for (let i = 1; i < lines.length; i++) {
+    const pitch = lines[i - 1]!.baseline - lines[i]!.baseline
+    if (pitch > 0 && pitch < 2 * medianLineH) pitches.push(pitch)
+  }
+  const medianPitch = median(pitches)
 
   const grouped: Line[][] = []
   let current: Line[] = [lines[0]!]
   for (let i = 1; i < lines.length; i++) {
     const prev = lines[i - 1]!
     const cur = lines[i]!
-    if (isParagraphBreak(prev, cur, medianGap, medianLineH, ctx)) {
+    if (isParagraphBreak(prev, cur, medianGap, medianLineH, medianPitch, ctx)) {
       grouped.push(current)
       current = []
     }

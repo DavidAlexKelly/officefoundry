@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   dedupeDoubleDrawnChars,
+  dropSwallowedSpaces,
   normalizeCjkDashes,
   normalizeRegionalFontArtifacts,
 } from '../src/analyze/chars'
@@ -174,5 +175,43 @@ describe('normalizeCjkDashes (P31 D)', () => {
     const chars = mkText('정적—다음', 100).chars
     normalizeCjkDashes(chars)
     expect(chars.map((c) => c.text).join('')).toBe('정적―다음')
+  })
+})
+
+describe('dropSwallowedSpaces', () => {
+  // "Modi" + an fi ligature (both chars share its box) + a space drawn back
+  // over the ligature + "cation", as one producer splits its text objects
+  const ligatureWord = (): PdfChar[] => [
+    mkChar('d', 100, { width: 5.5 }),
+    mkChar('f', 106, { width: 6 }),
+    mkChar('i', 106, { width: 6 }),
+    mkChar(' ', 109.4, { width: 3 }),
+    mkChar('c', 113.3, { width: 5.4 }),
+  ]
+
+  it('drops a space drawn over the glyph before it with no gap after', () => {
+    const chars = ligatureWord()
+    dropSwallowedSpaces(chars)
+    expect(chars.map((c) => c.text).join('')).toBe('dfic')
+  })
+
+  it('keeps a word space that opens a visible gap', () => {
+    const chars = [
+      mkChar('a', 100, { width: 5 }),
+      mkChar(' ', 105, { width: 3 }),
+      mkChar('b', 108.5, { width: 5 }),
+    ]
+    dropSwallowedSpaces(chars)
+    expect(chars.map((c) => c.text).join('')).toBe('a b')
+  })
+
+  it('keeps an overlapping space when the next glyph still sits a space away', () => {
+    const chars = [
+      mkChar('a', 100, { width: 5 }),
+      mkChar(' ', 103, { width: 3 }),
+      mkChar('b', 108, { width: 5 }),
+    ]
+    dropSwallowedSpaces(chars)
+    expect(chars.map((c) => c.text).join('')).toBe('a b')
   })
 })

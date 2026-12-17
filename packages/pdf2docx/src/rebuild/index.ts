@@ -546,6 +546,43 @@ function flowTextIndentPt(block: TextBlock, colBasePt: number, colWidthPt: numbe
   return Math.min(indentPt, Math.max(0, colWidthPt - rectWidth(block.box)))
 }
 
+/** list hanging indent bounds (ems): room for the marker, never a gulf */
+const LIST_HANG_MIN_EMS = 0.8
+const LIST_HANG_MAX_EMS = 3
+/** single-line items show no text edge: marker plus a gap */
+const LIST_HANG_DEFAULT_EMS = 1.5
+
+/**
+ * Measured indent of a list item (pt): text edge from the column base and the
+ * hanging distance back to the marker. The numbering level's own indent
+ * (0.5in text, 0.25in hang) ignores the source and in a narrow column eats a
+ * fifth of the measure, so every item re-wraps longer and columns spill.
+ * Continuation lines give the text edge; a one-line item gets a marker-sized
+ * hang. RTL items keep the numbering's indent.
+ */
+function listIndentPt(
+  block: TextBlock,
+  colBasePt: number,
+  colWidthPt: number,
+): { leftPt: number; hangingPt: number } | undefined {
+  if (!block.list || block.dir === 'rtl') return undefined
+  const fontSize =
+    Math.max(...block.lines.flatMap((l) => l.spans.map((sp) => sp.fontSize)), 0) || 10
+  const markerLeft = block.box.x0
+  const rest = block.lines.slice(1, block.stitchedFromLine ?? block.lines.length)
+  const textLeft = rest.length > 0 ? Math.min(...rest.map((l) => l.box.x0)) : undefined
+  const measured = textLeft !== undefined ? textLeft - markerLeft : 0
+  const hangingPt =
+    measured >= LIST_HANG_MIN_EMS * fontSize
+      ? Math.min(measured, LIST_HANG_MAX_EMS * fontSize)
+      : LIST_HANG_DEFAULT_EMS * fontSize
+  const leftPt = Math.min(
+    Math.max(0, markerLeft - colBasePt) + hangingPt,
+    Math.max(hangingPt, colWidthPt / 2),
+  )
+  return { leftPt, hangingPt }
+}
+
 // ── list numbering (P4) ──
 
 /** bullet numbering definition shipped by docx-engine's blank template */
@@ -625,6 +662,7 @@ function textBlockToSave(
   numbering: ListNumbering,
   heightScale = 1,
   indentLeftPt = 0,
+  listIndent?: { leftPt: number; hangingPt: number },
 ): SaveBlock {
   const format = blockFormat(block, heightScale)
   if (pageBreakBefore) format.pageBreakBefore = true
@@ -697,6 +735,10 @@ function textBlockToSave(
       ilvl: block.list.level,
     }
     delete format.indentFirstLine
+    if (listIndent) {
+      format.indentLeft = Math.round(listIndent.leftPt * PT_TO_TWIPS)
+      format.indentFirstLine = -Math.round(listIndent.hangingPt * PT_TO_TWIPS)
+    }
   }
   generated.format = format
   return { kind: 'generated', block: generated }
@@ -2640,8 +2682,17 @@ export function pagesToSaveBlocks(
           if (block.kind === 'text') {
             const leader = leaderStyleOf(block)
             const colWidthPt = columnWidthsPt(section, geo)[ci] ?? geo.contentWidthPt
+            const listIndent =
+              leader === null && !block.tocEntry
+                ? listIndentPt(
+                    block,
+                    colBasePt + columnShiftPt(column, colBasePt, colWidthPt),
+                    colWidthPt,
+                  )
+                : undefined
             const indentPt =
-              leader === null ? columnTextIndentPt(block, column, colBasePt, colWidthPt) : 0
+              listIndent?.leftPt ??
+              (leader === null ? columnTextIndentPt(block, column, colBasePt, colWidthPt) : 0)
             // width preflight (P21 A): flow paragraphs get the output column's
             // width — leaders end on a measured tab, TOC entries on a leader tab
             if (!block.tocEntry && leader === null) {
@@ -2671,7 +2722,8 @@ export function pagesToSaveBlocks(
                       page.index,
                       numbering,
                       heightScale,
-                      indentPt,
+                      listIndent ? 0 : indentPt,
+                      listIndent,
                     ),
             )
             lastWasTable = false

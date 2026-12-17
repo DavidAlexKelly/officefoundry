@@ -29,6 +29,7 @@ import {
   normalizeCjkDashes,
   normalizeRegionalFontArtifacts,
   prepareChars,
+  dropSwallowedSpaces,
 } from './chars'
 import { isFlowOnlyWarning, pageConfidence } from './confidence'
 import { applyDecorBorders } from './decor'
@@ -518,6 +519,7 @@ export function analyzePage(extracted: ExtractedPage, opts: AnalyzeOptions = {})
   // the calibration medians and rebuild as visible double strikes; then P8:
   // bogus declared font sizes → metric-derived effective sizes, before
   // anything downstream (spans, styling, tables, line heights) reads them
+  dropSwallowedSpaces(extracted.chars)
   prepareChars(extracted.chars)
 
   // P16 D: TC-variant families on strictly-simplified text are export-chain
