@@ -1,0 +1,112 @@
+{
+  "$comment": "The Foundry widget set: one widget per editor. tools/build-foundry-widgets.mjs writes these into the widget set manifest (.palantir/widgets.config.json); src/widget.ts reads the parameter and event ids at run time. Parameter and event ids are camelCase (Foundry's rule); at most 50 of each per widget.",
+  "permissions": ["allow-downloads", "allow-modals", "allow-popups"],
+  "parameters": {
+    "ontology": { "displayName": "Setup: ontology (API name or RID)", "type": "string" },
+    "objectType": { "displayName": "Setup: document object type", "type": "string" },
+    "fileProperty": { "displayName": "Setup: file property (attachment)", "type": "string" },
+    "nameProperty": { "displayName": "Setup: file name property", "type": "string" },
+    "versionProperty": { "displayName": "Setup: version property (optional)", "type": "string" },
+    "saveVersionAction": { "displayName": "Setup: save version action", "type": "string" },
+    "createDocumentAction": { "displayName": "Setup: create document action", "type": "string" },
+    "documentId": { "displayName": "Document (primary key)", "type": "string" },
+    "readOnly": { "displayName": "Read only", "type": "boolean" },
+    "saveRequest": { "displayName": "Save trigger (change the value to save)", "type": "number" },
+    "fileName": { "displayName": "Out: file name", "type": "string" },
+    "dirty": { "displayName": "Out: has unsaved changes", "type": "boolean" },
+    "lastSavedAt": { "displayName": "Out: last saved at", "type": "timestamp" },
+    "lastError": { "displayName": "Out: last error", "type": "string" },
+    "selectedText": { "displayName": "Out: selected text", "type": "string" }
+  },
+  "events": {
+    "documentLoaded": {
+      "displayName": "Document loaded",
+      "parameterUpdateIds": ["fileName", "dirty", "lastError"]
+    },
+    "documentSaved": {
+      "displayName": "Document saved",
+      "parameterUpdateIds": ["documentId", "fileName", "lastSavedAt", "dirty", "lastError"]
+    },
+    "documentCreated": {
+      "displayName": "Document created (first save of a new document)",
+      "parameterUpdateIds": ["documentId", "fileName", "lastSavedAt", "dirty", "lastError"]
+    },
+    "saveFailed": { "displayName": "Save failed", "parameterUpdateIds": ["lastError"] },
+    "dirtyChanged": { "displayName": "Unsaved changes changed", "parameterUpdateIds": ["dirty"] },
+    "selectionChanged": {
+      "displayName": "Selection changed",
+      "parameterUpdateIds": ["selectedText"]
+    }
+  },
+  "widgets": {
+    "word": {
+      "app": "docs",
+      "id": "word",
+      "name": "Word",
+      "description": "Word documents (.docx, .doc, .odt, .rtf, PDF import) stored as Foundry objects",
+      "parameters": {
+        "pageCount": { "displayName": "Out: page count", "type": "number" },
+        "wordCount": { "displayName": "Out: word count", "type": "number" }
+      },
+      "events": {
+        "statsChanged": {
+          "displayName": "Page or word count changed",
+          "parameterUpdateIds": ["pageCount", "wordCount"]
+        }
+      }
+    },
+    "excel": {
+      "app": "sheets",
+      "id": "excel",
+      "name": "Excel",
+      "description": "Workbooks (.xlsx, .xls, .ods, .csv) stored as Foundry objects",
+      "parameters": {
+        "activeSheet": { "displayName": "Out: active sheet", "type": "string" },
+        "selectedRange": { "displayName": "Out: selected range (A1)", "type": "string" },
+        "selectedValues": {
+          "displayName": "Out: selected values",
+          "type": "array",
+          "subType": "string"
+        }
+      },
+      "events": {
+        "selectionChanged": {
+          "displayName": "Selection changed",
+          "parameterUpdateIds": ["selectedText", "activeSheet", "selectedRange", "selectedValues"]
+        }
+      }
+    },
+    "powerpoint": {
+      "app": "slides",
+      "id": "powerpoint",
+      "name": "PowerPoint",
+      "description": "Presentations (.pptx, .ppt, .odp) stored as Foundry objects",
+      "parameters": {
+        "currentSlide": { "displayName": "Out: current slide (1-based)", "type": "number" },
+        "slideCount": { "displayName": "Out: slide count", "type": "number" }
+      },
+      "events": {
+        "statsChanged": {
+          "displayName": "Slide or slide count changed",
+          "parameterUpdateIds": ["currentSlide", "slideCount"]
+        }
+      }
+    },
+    "pdf": {
+      "app": "pdf",
+      "id": "pdf",
+      "name": "PDF",
+      "description": "PDF viewer and editor for PDFs stored as Foundry objects",
+      "parameters": {
+        "currentPage": { "displayName": "Out: current page (1-based)", "type": "number" },
+        "pageCount": { "displayName": "Out: page count", "type": "number" }
+      },
+      "events": {
+        "statsChanged": {
+          "displayName": "Page or page count changed",
+          "parameterUpdateIds": ["currentPage", "pageCount"]
+        }
+      }
+    }
+  }
+}

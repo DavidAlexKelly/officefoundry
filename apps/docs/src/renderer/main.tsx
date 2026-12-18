@@ -1,3 +1,4 @@
+import './widget-runtime'
 // Buffer for the shared engines: first, before any of them evaluates
 import '@genoffice/host/buffer-global'
 import '@genoffice/host/page-host'

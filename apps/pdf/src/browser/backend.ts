@@ -36,6 +36,7 @@ import {
   restoreUserData,
   setSaveErrorHandler,
 } from './files'
+import { publicAssetUrl } from '@genoffice/host/asset-base'
 
 /**
  * Fonts a text edit draws with, at the paths the back end looks for them
@@ -45,7 +46,7 @@ import {
 const LIBERATION_DIR = '/usr/share/fonts/truetype/liberation'
 const CARLITO_DIR = '/usr/share/fonts/truetype/crosextra'
 function bundledFonts(): Array<{ url: string; path: string }> {
-  const pdfjsFont = (name: string) => new URL(`pdfjs/standard_fonts/${name}`, document.baseURI).href
+  const pdfjsFont = (name: string) => publicAssetUrl(`pdfjs/standard_fonts/${name}`)
   return [
     ...['Regular', 'Bold', 'Italic', 'BoldItalic'].map((style) => ({
       url: pdfjsFont(`LiberationSans-${style}.ttf`),

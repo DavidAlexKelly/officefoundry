@@ -18,7 +18,11 @@
     "./vite-browser": "./vite-browser.ts",
     "./memfs": "./src/node-shims/memfs.ts",
     "./one-shot-worker": "./src/one-shot-worker.ts",
-    "./frame": "./src/frame.ts"
+    "./frame": "./src/frame.ts",
+    "./widget": "./src/widget.ts",
+    "./widget-runtime": "./src/widget-runtime.ts",
+    "./asset-base": "./src/asset-base.ts",
+    "./widgets.json": "./src/widgets.json"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

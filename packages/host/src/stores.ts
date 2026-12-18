@@ -88,7 +88,13 @@ function tx<T>(
 /** IndexedDB-backed recovery drafts; without IndexedDB they live for the page's lifetime */
 export function createIndexedDbDraftStore(): DraftStore {
   const memory = new Map<string, { name: string; bytes: Uint8Array; savedAt: number }>()
-  const usable = typeof indexedDB !== 'undefined'
+  // a sandboxed frame (a Foundry widget) can refuse IndexedDB: reading it throws
+  let usable = false
+  try {
+    usable = typeof indexedDB !== 'undefined' && indexedDB !== null
+  } catch {
+    usable = false
+  }
   return {
     async put(key, draft) {
       const value = { name: draft.name, bytes: draft.bytes, savedAt: Date.now() }

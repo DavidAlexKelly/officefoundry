@@ -5,10 +5,12 @@ import {
   PDF_CLOSE_MESSAGE,
   PDF_CONVERT_MESSAGE,
   PDF_READY_MESSAGE,
+  PDF_SAVE_MESSAGE,
   PDF_THEME_MESSAGE,
   type PdfConvertMessage,
 } from '@genoffice/pdf/embed'
 import { t } from '../i18n/locale'
+import { assetBase } from '@genoffice/host/asset-base'
 
 /**
  * Word opens a PDF in the PDF editor (apps/pdf, built into Docs' dist/pdf),
@@ -36,6 +38,8 @@ export interface PdfViewDeps {
 interface OpenView {
   overlay: HTMLDivElement
   stop(): void
+  /** ask the framed editor to save its PDF */
+  save(): void
 }
 
 /** how long after the frame loads its loading bar may stay without word from it */
@@ -44,11 +48,19 @@ const LOADING_FALLBACK_MS = 20_000
 let current: OpenView | null = null
 
 /** the frame's address: the editor next to Word's page, told the host kind and theme */
-export function pdfFrameUrl(hostKind: string, theme: string, base = document.baseURI): string {
-  const url = new URL('pdf/index.html', base)
+export function pdfFrameUrl(hostKind: string, theme: string, base = assetBase()): string {
+  // a widget build shares the PDF widget's copy of the editor (../pdf/)
+  const url = new URL(import.meta.env.VITE_GENOFFICE_PDF_EDITOR ?? 'pdf/index.html', base)
   url.searchParams.set('host', hostKind)
   url.searchParams.set('theme', theme)
   return url.href
+}
+
+/** save the PDF open over Word, if one is; false when none is open */
+export function requestPdfSave(): boolean {
+  if (!current) return false
+  current.save()
+  return true
 }
 
 /** is a PDF open over Word now? */
@@ -162,6 +174,7 @@ export function openPdfView(doc: HostDocument, deps: PdfViewDeps): void {
   document.body.appendChild(overlay)
   current = {
     overlay,
+    save: () => frameWindow()?.postMessage({ type: PDF_SAVE_MESSAGE }, window.location.origin),
     stop: () => {
       stopServing()
       clearTimeout(fallback)

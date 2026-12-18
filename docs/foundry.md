@@ -130,6 +130,51 @@ Upload `apps/<app>/dist` as the widget's files (the entry is `index.html`; all
 paths are relative). Each app is its own widget; Excel's includes the
 `xlsx-engine.wasm` worker engine.
 
+## 5. Or: one custom widget set for Workshop
+
+Foundry's custom widget sets run each editor as a Workshop widget with
+input and output variables, instead of a hosted page. One command builds the
+four editors (Word, Excel, PowerPoint, PDF) as a widget set and packs them in
+one zip:
+
+```bash
+npm run build:foundry-widgets -- --widget-set <your widget set's rid>
+```
+
+The zip lands in `out/officefoundry-widgets-<version>.zip`. Options:
+`--version`, `--out`, `--only word,excel` (a subset of widgets) and
+`--skip-build` (re-pack the last build). Upload it on the widget set's page
+(Upload release). Inside:
+
+```
+.palantir/widgets.config.json   the manifest: widgets, variables, events
+README.md                       setup, and every variable and event per widget
+word/          each editor: index.html, and
+  ui/          its interface (entry script, styles)
+  logic/       its engines, workers and wasm, and the widget runtime
+  libs/        third-party code it uses
+  assets/      fonts and pictures
+excel/         the same layout
+powerpoint/
+pdf/
+shared/        files byte-identical in two or more editors
+```
+
+Each widget takes the same Setup variables as the page configuration above
+(ontology, object type, the file and name properties, the save and create
+actions), a `documentId` to open, `readOnly`, and a `saveRequest` number that
+saves when it changes. It reports `fileName`, `dirty`, `lastSavedAt`,
+`lastError` and `selectedText`, plus each editor's own (page and word counts,
+the Excel selection and its values, the current slide, the current PDF
+page), and fires `documentLoaded`, `documentSaved`, `documentCreated`,
+`saveFailed`, `dirtyChanged`, `selectionChanged` and `statsChanged`. The
+widget list and variables live in `packages/host/src/widgets.json`.
+
+In the widget, files are read and saved through the Ontology API on Foundry's
+own origin, with the token Foundry gives custom widgets. The widget frame has
+no browser storage, so preferences and drafts last only while the widget is
+open.
+
 ## Deployment security
 
 Set these on the server or proxy that serves the widget's files; a page

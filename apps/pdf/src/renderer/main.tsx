@@ -1,3 +1,4 @@
+import './widget-runtime'
 // Node globals the back end expects, and the host, before any of it loads
 import '@genoffice/host/buffer-global'
 import '@genoffice/host/process-global'
