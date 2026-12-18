@@ -10,6 +10,7 @@
  * which only the rebuild layer knows (it adds `contentTop − firstBlock.top`).
  */
 import type { PageBlock, PageSection } from '../ir'
+import { isHiddenLine } from './blocks'
 
 /** spacing under this many points is noise — leave the field unset */
 const EMIT_MIN_PT = 2
@@ -27,6 +28,11 @@ export const isMicroTextBlock = (b: PageBlock): boolean =>
   b.lines.length > 0 &&
   b.lines.every((l) => l.spans.every((s) => s.fontSize < MICRO_TEXT_MAX_PT))
 
+/** hidden source text (PDF Tr 3/7) rebuilds as w:vanish on a hairline
+ * paragraph: like micro text it takes no part in the gap chain */
+export const isHiddenTextBlock = (b: PageBlock): boolean =>
+  b.kind === 'text' && b.lines.length > 0 && b.lines.every(isHiddenLine)
+
 /**
  * Fill spacingBeforePt across a page's sections. Chain rules:
  * - inside a column, each block's gap to the block above it;
@@ -41,7 +47,9 @@ export function applySpacingChain(sections: readonly PageSection[]): string[] {
 
   for (const section of sections) {
     for (const [ci, column] of section.columns.entries()) {
-      const flow = column.blocks.filter((b) => !isFloat(b) && !isMicroTextBlock(b))
+      const flow = column.blocks.filter(
+        (b) => !isFloat(b) && !isMicroTextBlock(b) && !isHiddenTextBlock(b),
+      )
       for (const [i, block] of flow.entries()) {
         let gap: number | null = null
         if (i > 0) {

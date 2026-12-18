@@ -470,6 +470,12 @@ export interface IrPage {
    */
   bgPanels?: ImageBlock[]
   /**
+   * runs of text set at a right angle (a sideways "CONTENTS" spine) — pulled
+   * out of the horizontal flow, where each glyph read as its own line, and
+   * rebuilt as page-anchored text boxes turned the same way
+   */
+  rotatedTexts?: RotatedText[]
+  /**
    * card regions (P20): backdrop plates whose text blocks rebuild inside an
    * anchored text box on flow pages. The plate's bgPanels entry carries the
    * matching cardId so the flow rebuild skips its behindDoc pin (canvas pages
@@ -527,4 +533,19 @@ export interface PageSection {
   dir: Dir
   /** a drawn rule runs inside a gutter → w:cols w:sep (P14 C) */
   colSep?: boolean
+}
+
+/** one run of right-angled text (see IrPage.rotatedTexts) */
+export interface RotatedText {
+  text: string
+  /** ink box (pt, page coords, y up) */
+  box: Rect
+  /** 'up': reads bottom to top (docx vert270); 'down': top to bottom (vert) */
+  direction: 'up' | 'down'
+  fontSize: number
+  fontFamily: string
+  bold: boolean
+  italic: boolean
+  /** hex RRGGBB */
+  color: string
 }

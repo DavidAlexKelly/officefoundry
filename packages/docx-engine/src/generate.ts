@@ -5523,6 +5523,8 @@ export interface AnchoredTextboxOptions {
   behindDoc?: boolean
   /** default: paragraph anchor wraps topAndBottom, page anchor wraps none */
   wrap?: 'topAndBottom' | 'none'
+  /** text direction inside the box (wps:bodyPr vert); omitted = horizontal */
+  vert?: TextboxVert
   /** exact line height (twips) for the holder <w:p>, so the anchor row adds no visible height */
   holderLineTwips?: number
   /** spacing-before (twips) on the holder <w:p> — the region's slot in the caller's spacing chain */
@@ -5577,7 +5579,7 @@ export function buildAnchoredTextboxParagraphXml(opts: AnchoredTextboxOptions): 
   const ins = opts.insetsEmu ?? { l: 91440, t: 45720, r: 91440, b: 45720 }
   // fixed box: a:noAutofit keeps overflowing content from growing the region
   const bodyPr =
-    `<wps:bodyPr wrap="square" lIns="${Math.round(ins.l)}" tIns="${Math.round(ins.t)}" ` +
+    `<wps:bodyPr${opts.vert ? ` vert="${opts.vert}"` : ''} wrap="square" lIns="${Math.round(ins.l)}" tIns="${Math.round(ins.t)}" ` +
     `rIns="${Math.round(ins.r)}" bIns="${Math.round(ins.b)}" anchor="t"><a:noAutofit/></wps:bodyPr>`
 
   const wsp =

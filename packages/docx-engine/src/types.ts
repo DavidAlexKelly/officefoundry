@@ -2176,6 +2176,8 @@ export interface NewImage {
   heightPx: number
   /** paragraph alignment for the image (w:jc) */
   align?: 'left' | 'center' | 'right'
+  /** left indent of the holder paragraph (w:ind w:left, twips): a picture set in from the margin */
+  indentLeftTwips?: number
   /** alternative text (wp:docPr descr) */
   altText?: string
   /** floating wrap mode; absent = inline */

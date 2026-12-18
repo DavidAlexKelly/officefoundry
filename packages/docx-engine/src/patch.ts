@@ -1278,10 +1278,12 @@ export async function saveDocx(
       spacingAttrs.push(`w:after="${Math.round(ps.afterTwips)}"`)
     if (ps?.lineTwips && ps.lineRule)
       spacingAttrs.push(`w:line="${Math.round(ps.lineTwips)}"`, `w:lineRule="${ps.lineRule}"`)
-    // schema order inside pPr: w:spacing before w:jc
+    // schema order inside pPr: w:spacing, w:ind, w:jc
     const spacing = spacingAttrs.length > 0 ? `<w:spacing ${spacingAttrs.join(' ')}/>` : ''
+    const indentLeft = Math.round(image.indentLeftTwips ?? 0)
+    const ind = indentLeft > 0 ? `<w:ind w:left="${indentLeft}"/>` : ''
     const jc = image.align && image.align !== 'left' ? `<w:jc w:val="${image.align}"/>` : ''
-    const pPr = spacing || jc ? `<w:pPr>${spacing}${jc}</w:pPr>` : ''
+    const pPr = spacing || ind || jc ? `<w:pPr>${spacing}${ind}${jc}</w:pPr>` : ''
     const drawing = inlinePictureDrawingXml({ ...image, rId, svgRId, docPrId })
     const xml = `<w:p>${pPr}<w:r>${drawing}</w:r></w:p>`
     // posH/posV are the margin-relative align pair (Word position presets);

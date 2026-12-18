@@ -3,7 +3,7 @@ import { parseDocx } from '@genoffice/docx-engine'
 import { describe, expect, it } from 'vitest'
 import { encodeRgbaPng } from '../src/extract'
 import type { ImageBlock, IrPage, Line, PageSection, Span, TableBlock, TextBlock } from '../src/ir'
-import { pagesToSaveBlocks, rebuildDocx, bytesToBase64 } from '../src/rebuild'
+import { pagesToSaveBlocks, rebuildDocx, bytesToBase64, spreadFooterParts } from '../src/rebuild'
 
 function span(text: string, over: Partial<Span> = {}): Span {
   return {
@@ -1547,5 +1547,116 @@ describe('rebuildDocx: first column under a photo-hugged margin', () => {
     expect(saved.section.columns).toBe(2)
     expect(indents[0]!).toBeGreaterThan(0)
     expect(indents[0]!).toBeLessThanOrEqual(Math.round((528 * (220 / 468) - 220 * 1.05) * 20) + 1)
+  })
+})
+
+describe('rebuildDocx: list item indents', () => {
+  const box = (x0: number, y0: number, x1: number, y1: number) => ({ x0, y0, x1, y1 })
+  it('takes the measured hang and text edge instead of the numbering default', () => {
+    // a dash item at the column edge whose wrapped line hangs 12pt further in
+    const lines = [
+      line([span('First item text runs to the edge', { box: box(72, 688, 240, 700) })], 700),
+      line([span('and wraps under its own text', { box: box(84, 674, 230, 686) })], 686),
+    ]
+    const item = textBlock(lines, {
+      box: box(72, 674, 240, 700),
+      list: { kind: 'bullet', level: 0, marker: '–' },
+    })
+    const saved = pagesToSaveBlocks([page([item])])
+    const fmt = saved.blocks.flatMap((b) =>
+      b.kind === 'generated' && b.block.type === 'listItem' ? [b.block.format] : [],
+    )[0]
+    expect(fmt?.indentFirstLine).toBe(-240)
+    // the text edge sits one hang past the marker, wherever the margin lands
+    expect(fmt?.indentLeft).toBeGreaterThanOrEqual(240)
+  })
+})
+
+describe('spreadFooterParts', () => {
+  const footer = (text: string, x0: number, x1: number): TextBlock =>
+    textBlock([line([span(text, { fontSize: 7, box: { x0, y0: 37, x1, y1: 45 } })], 45)])
+
+  it('splits a page-wide footer at its page number', () => {
+    expect(spreadFooterParts(footer('ii INTRODUCTION', 33, 569))).toEqual(['ii', 'INTRODUCTION'])
+    expect(spreadFooterParts(footer('INTRODUCTION iii', 38, 574))).toEqual(['INTRODUCTION', 'iii'])
+  })
+
+  it('leaves a footer set at its natural width alone', () => {
+    expect(spreadFooterParts(footer('ii INTRODUCTION', 33, 100))).toBeUndefined()
+  })
+
+  it('needs a page number at one end', () => {
+    expect(spreadFooterParts(footer('ANNUAL REPORT INTRODUCTION', 33, 569))).toBeUndefined()
+  })
+})
+
+describe('rebuildDocx: placed content', () => {
+  const documentXml = async (pages: IrPage[]): Promise<string> => {
+    const { default: JSZip } = await import('jszip')
+    const zip = await JSZip.loadAsync(await rebuildDocx(pages))
+    return zip.file('word/document.xml')!.async('string')
+  }
+
+  it('sets sideways text in a page-anchored box turned the same way', async () => {
+    const xml = await documentXml([
+      page([textBlock([line([span('body')])])], {
+        rotatedTexts: [
+          {
+            text: 'CONTENTS',
+            box: { x0: 20, y0: 300, x1: 44, y1: 420 },
+            direction: 'up',
+            fontSize: 20,
+            fontFamily: 'Helvetica',
+            bold: true,
+            italic: false,
+            color: '1F3864',
+          },
+        ],
+      }),
+    ])
+    expect(xml).toContain('CONTENTS')
+    expect(xml).toMatch(/<wps:bodyPr[^>]*vert="vert270"/)
+  })
+
+  it('keeps a left-set picture its offset from the column edge', async () => {
+    const pngBytes = encodeRgbaPng(new Uint8Array(4 * 4 * 4).fill(200), 4, 4)
+    const image: ImageBlock = {
+      kind: 'image',
+      box: { x0: 330, y0: 500, x1: 450, y1: 530 },
+      data: pngBytes,
+      mime: 'image/png',
+      pixelWidth: 4,
+      pixelHeight: 4,
+    }
+    const body = textBlock([
+      line([span('left body text', { box: { x0: 72, y0: 690, x1: 540, y1: 700 } })]),
+    ])
+    const xml = await documentXml([page([body, image])])
+    const m = /<w:ind w:left="(\d+)"\/><\/w:pPr><w:r><w:drawing>/.exec(xml)
+    expect(m).not.toBeNull()
+    expect(Number(m![1])).toBeGreaterThan(4000)
+  })
+
+  it('lays all-hidden text out as a hairline outside the gap chain', async () => {
+    const hidden = textBlock([
+      line(
+        [
+          span('stale template line', {
+            invisible: true,
+            box: { x0: 72, y0: 590, x1: 300, y1: 600 },
+          }),
+        ],
+        600,
+      ),
+    ])
+    const below = textBlock([
+      line([span('visible', { box: { x0: 72, y0: 490, x1: 140, y1: 500 } })], 500),
+    ])
+    const saved = pagesToSaveBlocks([page([textBlock([line([span('top')])]), hidden, below])])
+    const formats = saved.blocks.flatMap((b) =>
+      b.kind === 'generated' && b.block.type === 'paragraph' ? [b.block] : [],
+    )
+    const stale = formats.find((b) => b.runs?.some((r) => r.text.includes('stale')))
+    expect(stale?.format?.lineRawTwips).toBe(20)
   })
 })

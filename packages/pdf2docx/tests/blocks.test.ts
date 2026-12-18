@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { groupIntoBlocks } from '../src/analyze'
+import { isHiddenLine } from '../src/analyze/blocks'
 import type { Line, Span } from '../src/ir'
 import type { Rect } from '../src/geometry'
 
@@ -23,6 +24,8 @@ function mkLine(x0: number, x1: number, topY: number, fontSize = 10, text = 'x')
 // body: 72..540, line height 10. Tight leading: 12pt pitch → 2pt box gap.
 const LEFT = 72
 const RIGHT = 540
+/** body text whose first word is a realistic width (a few ems) */
+const PROSE = 'word '.repeat(12).trim()
 
 describe('paragraph clustering', () => {
   it('keeps tightly-leaded full lines in one block', () => {
@@ -75,14 +78,59 @@ describe('paragraph clustering', () => {
 
   it('splits after a short left-anchored line (paragraph end)', () => {
     const lines = [
-      mkLine(LEFT, RIGHT, 700),
-      mkLine(LEFT, RIGHT - 200, 688), // ends 200pt short of the right edge
-      mkLine(LEFT, RIGHT, 676),
-      mkLine(LEFT, RIGHT, 664),
+      mkLine(LEFT, RIGHT, 700, 10, PROSE),
+      mkLine(LEFT, RIGHT - 200, 688, 10, PROSE), // ends 200pt short of the right edge
+      mkLine(LEFT, RIGHT, 676, 10, PROSE),
+      mkLine(LEFT, RIGHT, 664, 10, PROSE),
     ]
     const blocks = groupIntoBlocks(lines)
     expect(blocks).toHaveLength(2)
     expect(blocks[0]!.lines).toHaveLength(2)
+  })
+
+  it('splits after a short line that closes a sentence', () => {
+    const lines = [
+      mkLine(LEFT, RIGHT, 700, 10, PROSE),
+      mkLine(LEFT, RIGHT - 60, 688, 10, PROSE + ' end.'),
+      mkLine(LEFT, RIGHT, 676, 10, PROSE),
+    ]
+    expect(groupIntoBlocks(lines)).toHaveLength(2)
+  })
+
+  it('keeps ragged-right prose whole when the next word would not have fitted', () => {
+    // each line stops 3.5–6 ems short mid-sentence, as a ragged wrap does
+    const lines = [
+      mkLine(LEFT, RIGHT - 35, 700, 10, 'the assertions I made in last year’s'),
+      mkLine(LEFT, RIGHT - 10, 688, 10, 'unprecedented capabilities and so on'),
+      mkLine(LEFT, RIGHT - 60, 676, 10, 'research and informed by our partners'),
+      mkLine(LEFT, RIGHT, 664, 10, 'interoperability with the joint force'),
+    ]
+    expect(groupIntoBlocks(lines)).toHaveLength(1)
+  })
+
+  it('ends a paragraph after a bold heading line over plain text', () => {
+    const heading = mkLine(LEFT, RIGHT - 150, 700, 10, 'Accelerate Delivery of Weapons.')
+    heading.spans[0]!.bold = true
+    const lines = [
+      heading,
+      mkLine(LEFT, RIGHT, 688, 10, PROSE),
+      mkLine(LEFT, RIGHT, 676, 10, PROSE),
+    ]
+    expect(groupIntoBlocks(lines).map((b) => b.lines.length)).toEqual([1, 2])
+  })
+
+  it('does not split where only the line boxes gap wider at the usual leading', () => {
+    // 12pt pitch throughout; one line's box is shorter (no descenders), so
+    // its gap to the next box is 5pt instead of 2pt
+    const lines = [
+      mkLine(LEFT, RIGHT, 700, 10, PROSE),
+      mkLine(LEFT, RIGHT, 688, 10, PROSE),
+      mkLine(LEFT, RIGHT, 676, 10, PROSE),
+      mkLine(LEFT, RIGHT, 664, 10, PROSE),
+      mkLine(LEFT, RIGHT, 652, 10, PROSE),
+    ]
+    lines[2] = { ...lines[2]!, box: { ...lines[2]!.box, y0: lines[2]!.box.y0 + 3 } }
+    expect(groupIntoBlocks(lines)).toHaveLength(1)
   })
 
   it('does not apply the short-line rule to centered lines', () => {
@@ -314,6 +362,20 @@ describe('run-on list-item split (P8 C)', () => {
     expect(blocks.slice(1).map((b) => b.lines)).toEqual(items.map((l) => [l]))
   })
 
+  it('keeps ragged prose whole although one line left room for the next word', () => {
+    // most lines run near the measure; one stops short before a capitalized
+    // word that would have fitted — still one wrapped paragraph, not a list
+    const para = [
+      mkLine(LEFT + 20, RIGHT, 700, 10, 'working to bring the 2022 Strategy'),
+      mkLine(LEFT + 20, RIGHT - 100, 688, 10, 'Update to fruition with a new office'),
+      mkLine(LEFT + 20, RIGHT - 10, 676, 10, 'focused on strategic initiatives and'),
+      mkLine(LEFT + 20, RIGHT - 20, 664, 10, 'emerging technologies across the'),
+      mkLine(LEFT + 20, RIGHT - 30, 652, 10, 'department as a whole.'),
+    ]
+    const blocks = groupIntoBlocks(para, { bodyLeft: LEFT, bodyRight: RIGHT })
+    expect(blocks).toHaveLength(1)
+  })
+
   it('keeps a narrow paragraph whole when its lines wrap greedily at its own width', () => {
     // a paragraph narrower than the page column (page body widened by an
     // unrelated wide title): its lines end short of the PAGE column but
@@ -472,5 +534,31 @@ describe('centered stack alignment (P30 A)', () => {
     ]
     const blocks = groupIntoBlocks(lines)
     expect(blocks[0]!.align ?? 'left').toBe('left')
+  })
+})
+
+describe('hidden source text', () => {
+  const ctx = { bodyLeft: LEFT, bodyRight: RIGHT }
+  const hidden = (line: Line): Line => ({
+    ...line,
+    spans: line.spans.map((sp) => ({ ...sp, invisible: true })),
+  })
+
+  it('never shares a paragraph with visible lines', () => {
+    // a stale template line hidden just above a visible name block
+    const lines = [
+      hidden(mkLine(LEFT, RIGHT - 40, 700, 10, PROSE)),
+      mkLine(LEFT + 250, LEFT + 350, 688, 10, 'Name Surname'),
+      mkLine(LEFT + 250, LEFT + 300, 676, 10, 'Title'),
+    ]
+    const blocks = groupIntoBlocks(lines, ctx)
+    expect(blocks).toHaveLength(2)
+    expect(blocks[0]!.kind === 'text' && blocks[0]!.lines).toHaveLength(1)
+    expect(blocks[1]!.box.x0).toBe(LEFT + 250)
+  })
+
+  it('tells hidden lines from visible ones', () => {
+    expect(isHiddenLine(hidden(mkLine(LEFT, RIGHT, 700)))).toBe(true)
+    expect(isHiddenLine(mkLine(LEFT, RIGHT, 700))).toBe(false)
   })
 })

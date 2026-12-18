@@ -2,8 +2,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   dedupeDoubleDrawnChars,
+  dropSwallowedSpaces,
   normalizeCjkDashes,
   normalizeRegionalFontArtifacts,
+  takeRotatedText,
 } from '../src/analyze/chars'
 import type { PdfChar } from '../src/ir'
 import { mkChar, mkText } from './helpers/chars'
@@ -174,5 +176,71 @@ describe('normalizeCjkDashes (P31 D)', () => {
     const chars = mkText('정적—다음', 100).chars
     normalizeCjkDashes(chars)
     expect(chars.map((c) => c.text).join('')).toBe('정적―다음')
+  })
+})
+
+describe('dropSwallowedSpaces', () => {
+  // "Modi" + an fi ligature (both chars share its box) + a space drawn back
+  // over the ligature + "cation", as one producer splits its text objects
+  const ligatureWord = (): PdfChar[] => [
+    mkChar('d', 100, { width: 5.5 }),
+    mkChar('f', 106, { width: 6 }),
+    mkChar('i', 106, { width: 6 }),
+    mkChar(' ', 109.4, { width: 3 }),
+    mkChar('c', 113.3, { width: 5.4 }),
+  ]
+
+  it('drops a space drawn over the glyph before it with no gap after', () => {
+    const chars = ligatureWord()
+    dropSwallowedSpaces(chars)
+    expect(chars.map((c) => c.text).join('')).toBe('dfic')
+  })
+
+  it('keeps a word space that opens a visible gap', () => {
+    const chars = [
+      mkChar('a', 100, { width: 5 }),
+      mkChar(' ', 105, { width: 3 }),
+      mkChar('b', 108.5, { width: 5 }),
+    ]
+    dropSwallowedSpaces(chars)
+    expect(chars.map((c) => c.text).join('')).toBe('a b')
+  })
+
+  it('keeps an overlapping space when the next glyph still sits a space away', () => {
+    const chars = [
+      mkChar('a', 100, { width: 5 }),
+      mkChar(' ', 103, { width: 3 }),
+      mkChar('b', 108, { width: 5 }),
+    ]
+    dropSwallowedSpaces(chars)
+    expect(chars.map((c) => c.text).join('')).toBe('a b')
+  })
+})
+
+describe('takeRotatedText', () => {
+  /** one glyph turned a quarter: its box is an em across and an advance along */
+  const sideways = (text: string, y: number, angle: number): PdfChar => {
+    const c = mkChar(text, 40, { angle, fontSize: 20 })
+    return { ...c, box: { x0: 40, x1: 60, y0: y, y1: y + 12 } }
+  }
+
+  it('pulls a sideways word out of the flow, read upward in stream order', () => {
+    const body = mkChar('a', 100)
+    const chars = [sideways('U', 300, Math.PI / 2), body, sideways('P', 313, Math.PI / 2)]
+    const runs = takeRotatedText(chars)
+    expect(runs).toHaveLength(1)
+    expect(runs[0]).toMatchObject({ text: 'UP', direction: 'up', fontSize: 20 })
+    expect(chars).toEqual([body])
+  })
+
+  it('reads downward when the stream runs down the page', () => {
+    const chars = [sideways('D', 313, -Math.PI / 2), sideways('N', 300, -Math.PI / 2)]
+    expect(takeRotatedText(chars)[0]).toMatchObject({ text: 'DN', direction: 'down' })
+  })
+
+  it('leaves a lone sideways glyph and horizontal text alone', () => {
+    const chars = [sideways('x', 300, Math.PI / 2), mkChar('a', 100), mkChar('b', 105)]
+    expect(takeRotatedText(chars)).toEqual([])
+    expect(chars).toHaveLength(3)
   })
 })
