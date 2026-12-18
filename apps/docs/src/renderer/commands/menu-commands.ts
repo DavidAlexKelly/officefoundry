@@ -2103,7 +2103,12 @@ export const MENU_COMMAND_HANDLERS: Record<ActionCommandId, Handler> = {
   'paragraph-dialog': (host) => {
     if (host.hasDoc) host.openDialog('paragraph')
   },
-  'page-setup': (host) => host.showLayoutTab(),
+  // the item reads "Page Setup…": it opens the margins/paper dialog, as
+  // Format > Document does, instead of only switching ribbon tabs
+  'page-setup': (host) => {
+    if (host.editor && host.hasDoc) host.openDialog('document')
+    else host.showLayoutTab()
+  },
   'mailings-select-recipients': (host) => {
     if (host.hasDoc) host.pickMergeDataSource()
   },

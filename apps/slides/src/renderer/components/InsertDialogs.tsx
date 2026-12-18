@@ -407,7 +407,7 @@ export function TableInsertDialog({
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" {...dialogProps} onClick={(e) => e.stopPropagation()}>
-        <h2 id={titleId}>{t('ribbonTableInsertDialog')}</h2>
+        <h2 id={titleId}>{t('ribbonTableInsertTitle')}</h2>
         <div className="dlg-two-col">
           {countInput(t('ribbonTableColsLabel'), cols, setCols, true)}
           {countInput(t('ribbonTableRowsLabel'), rows, setRows)}

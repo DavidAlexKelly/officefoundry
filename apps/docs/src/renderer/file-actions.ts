@@ -835,6 +835,9 @@ async function loadFileNow(
         .map((m) => (m.substitute ? `${m.name} → ${m.substitute}` : m.name))
         .join(', ')
       ctx.setStatus(t('appFontsMissing', { names: missing.length > 3 ? `${names}…` : names }))
+    } else if (result.unsaved && !result.path) {
+      // a converted file (a PDF, a .doc): what is open is a new document, not the file
+      ctx.setStatus(t('appOpenedConverted', { name: result.name }))
     } else {
       ctx.setStatus(t('appOpenedFile', { name: result.name }))
     }

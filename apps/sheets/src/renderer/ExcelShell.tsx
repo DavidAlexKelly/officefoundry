@@ -873,7 +873,12 @@ export function ExcelShell({
             </button>
           ))}
           <span className="ribbon-tabs-spacer" />
-          <span className="workbook-status" role="status" aria-live="polite">
+          <span
+            className="workbook-status"
+            role="status"
+            aria-live="polite"
+            title={statusMessage || undefined}
+          >
             {statusMessage}
           </span>
         </nav>
@@ -947,7 +952,6 @@ export function ExcelShell({
                   {t('appShowingFormulasActive')}
                 </span>
               )}
-              <span className="status-msg">{statusMessage}</span>
             </div>
             <div className="status-right">
               {/* One-of-N view switcher, so it is a radiogroup rather than a

@@ -363,6 +363,8 @@ export function FindPanel({
     } else if (highlightAll && matchesRef.current.length > 0) keep(matchesRef.current)
     else highlight([], 0)
     onClose()
+    // the keys go back to the document (closed with Esc, focus was left on nothing)
+    if (!editor.isDestroyed) editor.view.focus()
   }, [editor, flushPending, highlight, highlightAll, onClose, options])
 
   const setOption = (next: Partial<FindOptions>) => {

@@ -1311,6 +1311,9 @@ function bodyReading(editor: Editor, parsed: ParsedDocFull): ThemeReading {
   }
 }
 
+/** a status message stays at least this long before an edit clears it */
+const STATUS_MIN_SHOWN_MS = 3000
+
 export function App() {
   // subscribe to language switches for re-render; strings all go through module-level t, so memoized callbacks never capture stale closures
   const { lang } = useI18n()
@@ -10543,6 +10546,26 @@ export function App() {
     }
   }, [editor])
 
+  // a status line ("Saved", "Blank document created") is news about what just
+  // happened: once it has been up a moment, the next edit to the document
+  // clears it instead of leaving it there for the rest of the session
+  const statusShownAtRef = useRef(0)
+  useEffect(() => {
+    statusShownAtRef.current = Date.now()
+  }, [status])
+  useEffect(() => {
+    if (!editor) return
+    const onEdit = ({ transaction }: { transaction: { docChanged: boolean } }) => {
+      if (!transaction.docChanged) return
+      if (Date.now() - statusShownAtRef.current < STATUS_MIN_SHOWN_MS) return
+      setStatus((current) => (current ? '' : current))
+    }
+    editor.on('transaction', onEdit)
+    return () => {
+      editor.off('transaction', onEdit)
+    }
+  }, [editor])
+
   const ribbonActions = useStableCallbacks({
     onTableDialog: (kind: TableDialogKind) => {
       if (
@@ -12205,11 +12228,17 @@ export function App() {
                   </button>
                 </div>
               )}
-              <button className="zoom-btn" onClick={() => setZoom((z) => stepDocsZoom(z, -1))}>
+              <button
+                className="zoom-btn"
+                data-tip={t('ribbonZoomOut')}
+                aria-label={t('ribbonZoomOut')}
+                onClick={() => setZoom((z) => stepDocsZoom(z, -1))}
+              >
                 −
               </button>
               <input
                 className="zoom-slider"
+                aria-label={t('ribbonZoomDialog')}
                 type="range"
                 min={DOCS_ZOOM_MIN}
                 max={DOCS_ZOOM_MAX}
@@ -12217,7 +12246,12 @@ export function App() {
                 value={Math.round(zoom)}
                 onChange={(e) => setZoom(Number(e.target.value))}
               />
-              <button className="zoom-btn" onClick={() => setZoom((z) => stepDocsZoom(z, 1))}>
+              <button
+                className="zoom-btn"
+                data-tip={t('ribbonZoomIn')}
+                aria-label={t('ribbonZoomIn')}
+                onClick={() => setZoom((z) => stepDocsZoom(z, 1))}
+              >
                 +
               </button>
               <button
@@ -13149,6 +13183,8 @@ export function App() {
       {doc && showFontDialog && (
         <FontDialog
           editor={editor}
+          styles={liveStyles?.parsed === doc?.parsed ? liveStyles?.styles : doc?.parsed.styles}
+          docDefaults={liveDocDefaults}
           onDefault={(font) => {
             saveFontDefault(font)
             setStatus(t('appFontDefaultDone'))

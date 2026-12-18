@@ -12,19 +12,24 @@ export function pinnedStroke(size: number): number {
 
 export function Icon({
   size = 28,
+  pad = 0,
   children,
 }: {
   size?: number
+  /** canvas units added around the 24 canvas: edge-to-edge glyphs then sit in a
+      ribbon slot at the visual size of the padded ribbon icons */
+  pad?: number
   children: ReactNode
 }): ReactElement {
+  const canvas = 24 + 2 * pad
   return (
     <svg
       width={size}
       height={size}
-      viewBox="0 0 24 24"
+      viewBox={`${-pad} ${-pad} ${canvas} ${canvas}`}
       fill="none"
       stroke="currentColor"
-      strokeWidth={pinnedStroke(size)}
+      strokeWidth={(pinnedStroke(size) * canvas) / 24}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden
@@ -646,9 +651,16 @@ export const IconAiKeyPoints = () => (
   </svg>
 )
 
-export function IconComments({ size = 16 }: { size?: number }): ReactElement {
+export function IconComments({
+  size = 16,
+  ribbon = false,
+}: {
+  size?: number
+  /** the 28px ribbon slot, padded to match the other ribbon icons */
+  ribbon?: boolean
+}): ReactElement {
   return (
-    <Icon size={size}>
+    <Icon size={ribbon ? 28 : size} pad={ribbon ? 2 : 0}>
       <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z" />
     </Icon>
   )
@@ -656,9 +668,16 @@ export function IconComments({ size = 16 }: { size?: number }): ReactElement {
 
 // ── password dialog (Lucide eye / eye-off / alert, shared DS field icons) ──
 
-export function IconEye({ size = 16 }: { size?: number }): ReactElement {
+export function IconEye({
+  size = 16,
+  ribbon = false,
+}: {
+  size?: number
+  /** the 28px ribbon slot, padded to match the other ribbon icons */
+  ribbon?: boolean
+}): ReactElement {
   return (
-    <Icon size={size}>
+    <Icon size={ribbon ? 28 : size} pad={ribbon ? 2 : 0}>
       <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
       <circle cx="12" cy="12" r="3" />
     </Icon>
@@ -686,9 +705,16 @@ export function IconAlert({ size = 13 }: { size?: number }): ReactElement {
   )
 }
 
-export function IconLink({ size = 16 }: { size?: number }): ReactElement {
+export function IconLink({
+  size = 16,
+  ribbon = false,
+}: {
+  size?: number
+  /** the 28px ribbon slot, padded to match the other ribbon icons */
+  ribbon?: boolean
+}): ReactElement {
   return (
-    <Icon size={size}>
+    <Icon size={ribbon ? 28 : size} pad={ribbon ? 2 : 0}>
       <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
       <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
     </Icon>

@@ -18,6 +18,7 @@
   --slides-statusbar-active: rgb(0 0 0 / 8%);
   --slides-ctl-border: #8a8886;
   --slides-thumb-shadow: 0 0 1px rgb(0 0 0 / 28%), 0 1px 4px rgb(0 0 0 / 30%);
+  --slides-thumb-knob: #fff;
   --slides-text-disabled: #b0b0b0;
   --slides-hover-wash: color-mix(in srgb, var(--accent) 10%, transparent);
   --slides-hover-wash-soft: color-mix(in srgb, var(--accent) 8%, transparent);
@@ -157,6 +158,7 @@
   --slides-statusbar-active: rgb(255 255 255 / 12%);
   --slides-ctl-border: #777;
   --slides-thumb-shadow: 0 0 1px rgb(0 0 0 / 55%), 0 1px 4px rgb(0 0 0 / 60%);
+  --slides-thumb-knob: #d6d6d6;
   --slides-text-disabled: #666;
   --slides-hover-wash: color-mix(in srgb, var(--accent) 15%, transparent);
   --slides-hover-wash-soft: color-mix(in srgb, var(--accent) 12%, transparent);
@@ -206,6 +208,7 @@
     --slides-statusbar-active: rgb(255 255 255 / 12%);
     --slides-ctl-border: #777;
     --slides-thumb-shadow: 0 0 1px rgb(0 0 0 / 55%), 0 1px 4px rgb(0 0 0 / 60%);
+    --slides-thumb-knob: #d6d6d6;
     --slides-text-disabled: #666;
     --slides-hover-wash: color-mix(in srgb, var(--accent) 15%, transparent);
     --slides-hover-wash-soft: color-mix(in srgb, var(--accent) 12%, transparent);
@@ -491,6 +494,7 @@ button {
 .ribbon-tab-file:hover,
 .ribbon-tab-file.open {
   background: var(--accent-dark);
+  color: var(--slides-on-accent);
 }
 
 .file-tab-wrap {
@@ -1689,7 +1693,7 @@ body.vib .slide-list {
   height: 16px;
   border: none;
   border-radius: 50%;
-  background: var(--surface);
+  background: var(--slides-thumb-knob);
   box-shadow: var(--slides-thumb-shadow);
 }
 
@@ -4579,7 +4583,7 @@ body.vib .slide-list {
   height: 14px;
   border: none;
   border-radius: 50%;
-  background: var(--surface);
+  background: var(--slides-thumb-knob);
   /* crisp 1px contact ring + short drop so the knob pops off the light pane */
   box-shadow: var(--slides-thumb-shadow);
 }
@@ -4630,7 +4634,7 @@ body.vib .slide-list {
   top: calc(anchor(bottom) + 2px);
   right: anchor(right);
   position-try-fallbacks: flip-block;
-  position-visibility: anchors-visible;
+  position-visibility: anchor-visible;
   z-index: 80;
   box-sizing: border-box;
   width: 176px;
@@ -4900,7 +4904,7 @@ body.vib .slide-list {
   top: calc(anchor(bottom) + 4px);
   right: anchor(right);
   position-try-fallbacks: flip-block;
-  position-visibility: anchors-visible;
+  position-visibility: anchor-visible;
   z-index: 80;
 }
 
@@ -5087,7 +5091,7 @@ body.vib .slide-list {
     flip-block,
     flip-block flip-inline;
   /* trigger scrolled out of the ribbon → hide the panel with it */
-  position-visibility: anchors-visible;
+  position-visibility: anchor-visible;
   z-index: 60;
   background: var(--surface);
   border: 1px solid var(--border-strong);
@@ -5105,7 +5109,7 @@ body.vib .slide-list {
   content: '';
   position: fixed;
   position-anchor: --rb-drop-wrap;
-  position-visibility: anchors-visible;
+  position-visibility: anchor-visible;
   /* panel top (anchor bottom + 6px) minus half the 10px diamond */
   top: calc(anchor(bottom) + 0.5px);
   left: calc(anchor(center) - 5px);
@@ -5364,7 +5368,7 @@ body.vib .slide-list {
   top: calc(anchor(bottom) + 6px);
   left: anchor(left);
   position-try-fallbacks: flip-inline;
-  position-visibility: anchors-visible;
+  position-visibility: anchor-visible;
   z-index: 60;
 }
 
@@ -7386,7 +7390,7 @@ button.selection-pane-twisty.open {
 
 .comments-empty-sub {
   font-size: 11.5px !important;
-  color: var(--border-strong);
+  color: var(--text-muted);
 }
 
 .comment-card {

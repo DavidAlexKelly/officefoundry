@@ -1552,10 +1552,11 @@ button {
 
 /* ── Generic small dialogs (extract range etc.) ── */
 
+/* fixed, so the mask also covers the ribbon: nothing behind a dialog stays clickable */
 .pdf-modal-mask {
-  position: absolute;
+  position: fixed;
   inset: 0;
-  z-index: 50;
+  z-index: 200;
   background: var(--pdf-mask-bg);
   backdrop-filter: blur(4px);
   display: flex;
@@ -1787,8 +1788,23 @@ button {
 
 .pdf-bates-positions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, auto);
   column-gap: 16px;
+}
+
+/* Bates stacks its rows: .pdf-field is a single-line row elsewhere */
+.pdf-bates {
+  width: min(440px, calc(100vw - 32px));
+}
+
+.pdf-bates .pdf-field {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+}
+
+.pdf-bates .pdf-perm-row > span:first-child {
+  min-width: 120px;
 }
 
 /* Genspark DS modal footer buttons: secondary = bg-subtle, primary = black (#232425) */

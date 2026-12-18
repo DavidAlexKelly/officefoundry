@@ -375,7 +375,7 @@ export function TableInsertModal({
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <div className="modal">
-        <h2>{t('ribbonTableInsertDialog')}</h2>
+        <h2>{t('ribbonTableInsertTitle')}</h2>
         <div className="font-dialog-row">
           {countInput(t('ribbonTableColsLabel'), cols, MAX_TABLE_COLS, setCols)}
           {countInput(t('ribbonTableRowsLabel'), rows, MAX_TABLE_ROWS, setRows)}

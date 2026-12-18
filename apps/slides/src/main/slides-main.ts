@@ -56,6 +56,7 @@ import {
   mapScriptOps,
 } from '@genoffice/pptx-ops'
 import { insertOutlineSlides } from './outline-slides'
+import { newSlideLayoutPath } from './new-slide-layout'
 import { elementDurableId, matchesElementRef } from '@genoffice/pptx-engine/identity'
 import { animSchemeColors, parProgram, presetProgram } from '@genoffice/pptx-engine/anim-behaviors'
 import { animBuildOf, animTextStyles, animTextVariants } from './anim-text'
@@ -2730,9 +2731,13 @@ export function registerSlidesIpc(): void {
     const session = sessions.get(e.sender.id)
     if (!session) return null
     const before = session.opened.deck.slides.map((s) => s.path)
+    // PowerPoint's New Slide comes with the layout's empty placeholders to type into
+    const layoutPath = newSlideLayoutPath(session.opened, op.sourceIndex)
     const r = sessionTxn(session, {
       ops: [
-        { op: 'addBlankSlide', target: { slide: op.sourceIndex } },
+        layoutPath
+          ? { op: 'addSlideWithLayout', target: { slide: op.sourceIndex }, layoutPath }
+          : { op: 'addBlankSlide', target: { slide: op.sourceIndex } },
         // ops are validated against the pre-transaction deck, so move the existing
         // source slide down past the new one rather than targeting the new index
         ...(op.before

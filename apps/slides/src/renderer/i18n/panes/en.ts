@@ -8,8 +8,7 @@ export const en = {
   paneAnimPreview: 'Play animation preview for this slide',
   paneAnimCollapse: 'Collapse Animation Pane',
   paneAnimEmpty: 'No animations on this slide',
-  paneAnimEmptySub:
-    'Select a shape and pick an effect on the Animations tab. Animations are written into the pptx and play in PowerPoint too.',
+  paneAnimEmptySub: 'Select a shape and pick an effect on the Animations tab.',
   paneAnimDelete: 'Remove this animation',
   paneAnimSeconds: '{sec} s',
   paneAnimDelaySeconds: 'delay {sec} s',

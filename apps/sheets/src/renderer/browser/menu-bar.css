@@ -88,3 +88,31 @@
   margin: 4px 0;
   background: var(--border-subtle);
 }
+
+/* the bar sits above the workbook, which takes the rest of the window (the
+   shell's own 100vh used to push the status bar below the fold). Screen
+   only: print keeps the sheet flowing on its own */
+@media screen {
+  #root {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+  }
+
+  #root > .mb-bar {
+    flex: none;
+  }
+
+  #root > .app-shell {
+    flex: 1;
+    height: auto;
+    min-height: 0;
+  }
+}
+
+/* a modal dialog owns the window: the bar drops under its backdrop and takes
+   no clicks, so File ▸ Open can't run behind an open dialog */
+#root:has(.dialog-backdrop, .modal-backdrop) > .mb-bar {
+  z-index: auto;
+  pointer-events: none;
+}

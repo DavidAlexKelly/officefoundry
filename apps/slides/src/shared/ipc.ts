@@ -1103,7 +1103,7 @@ export interface PasteSlideResult extends SlideUpdate {
   sourceIds?: string[]
 }
 
-/** New blank page: inserted after slide sourceIndex, reusing its layout (background/decoration), content empty. */
+/** New slide after sourceIndex: its layout (a Title Slide is followed by Title and Content), with that layout's empty placeholders. */
 export interface AddBlankSlideOp {
   sourceIndex: number
   fitWidthPx: number

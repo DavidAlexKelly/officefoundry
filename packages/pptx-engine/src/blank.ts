@@ -74,13 +74,37 @@ const LAYOUT1_RELS =
   '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="../slideMasters/slideMaster1.xml"/>' +
   '</Relationships>'
 
+// PowerPoint's default sizes for title and body placeholders (44pt title,
+// 28/24/20/18/18pt body levels), so text typed into a layout placeholder of a
+// new deck does not fall back to 18pt
+const TITLE_STYLE =
+  '<p:titleStyle><a:lvl1pPr algn="l"><a:defRPr sz="4400" kern="1200">' +
+  '<a:solidFill><a:schemeClr val="tx1"/></a:solidFill>' +
+  '<a:latin typeface="+mj-lt"/><a:ea typeface="+mj-ea"/><a:cs typeface="+mj-cs"/>' +
+  '</a:defRPr></a:lvl1pPr></p:titleStyle>'
+const BODY_STYLE =
+  '<p:bodyStyle>' +
+  [2800, 2400, 2000, 1800, 1800]
+    .map(
+      (sz, i) =>
+        `<a:lvl${i + 1}pPr><a:defRPr sz="${sz}" kern="1200">` +
+        '<a:solidFill><a:schemeClr val="tx1"/></a:solidFill>' +
+        '<a:latin typeface="+mn-lt"/><a:ea typeface="+mn-ea"/><a:cs typeface="+mn-cs"/>' +
+        `</a:defRPr></a:lvl${i + 1}pPr>`,
+    )
+    .join('') +
+  '</p:bodyStyle>'
+
 const MASTER1 =
   XMLDECL +
   `<p:sldMaster xmlns:a="${NS_A}" xmlns:r="${NS_R}" xmlns:p="${NS_P}">` +
   `<p:cSld>${EMPTY_SPTREE}</p:cSld>` +
   '<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/>' +
   '<p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst>' +
-  '<p:txStyles><p:titleStyle/><p:bodyStyle/><p:otherStyle/></p:txStyles>' +
+  '<p:txStyles>' +
+  TITLE_STYLE +
+  BODY_STYLE +
+  '<p:otherStyle/></p:txStyles>' +
   '</p:sldMaster>'
 
 const MASTER1_RELS =

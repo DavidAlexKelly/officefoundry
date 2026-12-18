@@ -25,6 +25,8 @@ const api: PdfApi = {
   listPageImages: (path) => ipcRenderer.invoke(PDF_CHANNELS.listPageImages, path),
   listStaticFormFills: (path) => ipcRenderer.invoke(PDF_CHANNELS.listStaticFormFills, path),
   ocrPage: (png) => ipcRenderer.invoke(PDF_CHANNELS.ocrPage, png),
+  // the page build has no OCR engine (see main/ocr.ts)
+  ocrAvailable: false,
   pageImagePng: (request) => ipcRenderer.invoke(PDF_CHANNELS.pageImagePng, request),
   pagePreviewPng: (request) => ipcRenderer.invoke(PDF_CHANNELS.pagePreviewPng, request),
   extractPages: (request) => ipcRenderer.invoke(PDF_CHANNELS.extractPages, request),

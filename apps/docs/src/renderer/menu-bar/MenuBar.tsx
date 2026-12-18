@@ -14,7 +14,6 @@ import {
   getDocTheme,
   getUiTheme,
   onCommandState,
-  requestPastePlain,
   setDocTheme,
   setUiTheme,
 } from '../browser/desktop-api'
@@ -54,6 +53,14 @@ function shownChord(accelerator: string): string {
   return [...order.filter((m) => parts.includes(m)), key].join('+')
 }
 
+/** the keys the browser itself gives the edit roles (display only) */
+const ROLE_CHORDS: Partial<Record<MenuRole, string>> = {
+  cut: 'CmdOrCtrl+X',
+  copy: 'CmdOrCtrl+C',
+  paste: 'CmdOrCtrl+V',
+  selectAll: 'CmdOrCtrl+A',
+}
+
 function runRole(role: MenuRole): void {
   switch (role) {
     case 'cut':
@@ -61,12 +68,14 @@ function runRole(role: MenuRole): void {
     case 'selectAll':
       document.execCommand(role)
       return
+    // a web page may not run the browser's own paste (execCommand('paste') is
+    // refused, silently): the menu reads the clipboard the way the
+    // right-click Paste does
     case 'paste':
-      document.execCommand('paste')
+      dispatchMenuCommand('paste-as')
       return
     case 'pasteAndMatchStyle':
-      requestPastePlain()
-      document.execCommand('paste')
+      dispatchMenuCommand('paste-as', 'text')
       return
     case 'togglefullscreen':
       if (document.fullscreenElement) void document.exitFullscreen()
@@ -141,10 +150,16 @@ function modelOf(
         (def.role && id !== 'paste-match-style') || !showsChord
           ? undefined
           : menuAccelerator(overrides, bindingId(id, payload), builtIn)
+      // the browser's own edit keys: shown, like every other item's chord
+      const roleChord = def.role ? ROLE_CHORDS[def.role as MenuRole] : undefined
       items.push({
         key: `${id}:${payload ?? ''}:${index}`,
         label: text,
-        accelerator: accelerator ? shownChord(accelerator) : undefined,
+        accelerator: accelerator
+          ? shownChord(accelerator)
+          : roleChord && showsChord
+            ? shownChord(roleChord)
+            : undefined,
         chord: accelerator || undefined,
         disabled: state.disabled.includes(id),
         checked: def.toggle ? state.checked.includes(id) : undefined,
@@ -264,12 +279,14 @@ export function MenuBar(): ReactNode {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setOpen(null)
     }
+    const onBlur = () => setOpen(null)
     window.addEventListener('mousedown', close, true)
     window.addEventListener('keydown', onKey, true)
-    window.addEventListener('blur', () => setOpen(null), { once: true })
+    window.addEventListener('blur', onBlur, { once: true })
     return () => {
       window.removeEventListener('mousedown', close, true)
       window.removeEventListener('keydown', onKey, true)
+      window.removeEventListener('blur', onBlur)
     }
   }, [open])
 
@@ -300,19 +317,26 @@ export function MenuBar(): ReactNode {
   // UI state of the page, not document commands: the browser has no system settings window for these
   const themeMenu: ItemModel = {
     key: 'theme',
-    label: 'Theme',
+    label: label('menuTheme'),
     submenu: [
       ...(['light', 'dark', 'system'] as const).map((ui) => ({
         key: `ui-${ui}`,
-        label: ui === 'light' ? 'Light' : ui === 'dark' ? 'Dark' : 'Use System Setting',
+        label: label(
+          ui === 'light' ? 'menuThemeLight' : ui === 'dark' ? 'menuThemeDark' : 'menuThemeSystem',
+        ),
         checked: themes.ui === ui,
         run: () => pickUi(ui),
       })),
       { key: 'sep-doc', label: '', separator: true },
       ...(['follow', 'light', 'dark'] as const).map((doc) => ({
         key: `doc-${doc}`,
-        label:
-          doc === 'follow' ? 'Page Follows Theme' : doc === 'light' ? 'Light Page' : 'Dark Page',
+        label: label(
+          doc === 'follow'
+            ? 'menuPageFollowsTheme'
+            : doc === 'light'
+              ? 'menuLightPage'
+              : 'menuDarkPage',
+        ),
         checked: themes.doc === doc,
         run: () => pickDoc(doc),
       })),

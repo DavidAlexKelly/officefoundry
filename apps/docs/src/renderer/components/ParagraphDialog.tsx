@@ -357,18 +357,6 @@ export function ParagraphDialog({
                 />
               </label>
             </div>
-            <div className="para-checks">
-              <label className="font-check">
-                <input
-                  type="checkbox"
-                  name="collapsed"
-                  disabled={!canCollapse}
-                  checked={canCollapse && collapsed}
-                  onChange={(e) => setCollapsed(e.target.checked)}
-                />
-                {t('appParaCollapsedByDefault')}
-              </label>
-            </div>
             <div className="font-dialog-row">
               {line.choice === 'exact' || line.choice === 'atLeast' ? (
                 <label>
@@ -410,6 +398,18 @@ export function ParagraphDialog({
                   </span>
                 </label>
               )}
+            </div>
+            <div className="para-checks">
+              <label className="font-check">
+                <input
+                  type="checkbox"
+                  name="collapsed"
+                  disabled={!canCollapse}
+                  checked={canCollapse && collapsed}
+                  onChange={(e) => setCollapsed(e.target.checked)}
+                />
+                {t('appParaCollapsedByDefault')}
+              </label>
             </div>
             <div className="font-dialog-row">
               {indentInput(

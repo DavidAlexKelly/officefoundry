@@ -159,6 +159,7 @@ import { mayChangeProtection } from './protection-gate'
 import { MAX_REDACTION_REGIONS } from '../shared/ipc'
 import { usePrintJob } from './usePrintJob'
 import { PrintDialog } from './PrintDialog'
+import { ModalCard } from './ModalCard'
 import { PasswordDialog } from './PasswordDialog'
 import { PropertiesDialog } from './PropertiesDialog'
 import { LinkDialog, type LinkDraft } from './LinkDialog'
@@ -394,6 +395,7 @@ import {
   IconCrop,
   IconCutout,
   IconOpacity,
+  pinnedStroke,
 } from './icons'
 
 GlobalWorkerOptions.workerSrc = workerUrl
@@ -2593,6 +2595,8 @@ export default function App() {
     // the pass torn down below returns without unwinding; Recognize would stay greyed out
     setOcrRunning(false)
     if (!doc || sizes.length !== doc.numPages) return
+    // no engine: rendering scanned pages for a pass that recognizes nothing is wasted work
+    if (window.pdfApi.ocrAvailable === false) return
     startOcrPass(null)
     return () => {
       // tears down the pass this effect started, so its teardown still cancels
@@ -6872,9 +6876,11 @@ export default function App() {
   // Thumbnail context menu
   useDismissablePopover(thumbMenu != null, () => setThumbMenu(null), {
     inside: () => [thumbMenuRef.current],
+    escape: true,
   })
   useDismissablePopover(formMenu != null, () => setFormMenu(null), {
     inside: () => [formMenuRef.current],
+    escape: true,
   })
   // The field menu is tall; keep it inside the window when opened near the bottom/right edge
   useLayoutEffect(() => {
@@ -6887,9 +6893,11 @@ export default function App() {
   }, [formMenu])
   useDismissablePopover(redactFindOpen, () => setRedactFindOpen(false), {
     inside: () => [redactFindWrapRef.current],
+    escape: true,
   })
   useDismissablePopover(arrangeOpen, () => setArrangeOpen(false), {
     inside: () => [arrangeWrapRef.current],
+    escape: true,
   })
 
   // Draw-color palette (Annotate tab). Guarded by its own wrap ref — the
@@ -6897,12 +6905,15 @@ export default function App() {
   // which used to keep this popover open when that button was pressed.
   useDismissablePopover(colorOpen, () => setColorOpen(false), {
     inside: () => [drawColorWrapRef.current],
+    escape: true,
   })
   useDismissablePopover(widthOpen, () => setWidthOpen(false), {
     inside: () => [drawWidthWrapRef.current],
+    escape: true,
   })
   useDismissablePopover(pageMenu != null, () => setPageMenu(null), {
     inside: () => [pageMenuRef.current],
+    escape: true,
   })
   useLayoutEffect(() => {
     const el = pageMenuRef.current
@@ -6932,16 +6943,19 @@ export default function App() {
   }, [textDraft])
   useDismissablePopover(draftColorOpen, () => setDraftColorOpen(false), {
     inside: () => [draftColorWrapRef.current],
+    escape: true,
   })
 
   // Highlight split-button color popover
   useDismissablePopover(highlightColorOpen, () => setHighlightColorOpen(false), {
     inside: () => [highlightWrapRef.current],
+    escape: true,
   })
 
   // Transparency presets fold-out inside the image selection popup
   useDismissablePopover(opacityMenu, () => setOpacityMenu(false), {
     inside: () => [opacityBtnRef.current, opacityMenuRef.current],
+    escape: true,
   })
 
   // Color popover inside the static-text dialog (the dialog itself stays open)
@@ -6952,6 +6966,7 @@ export default function App() {
   // Converter dropdown (Home tab)
   useDismissablePopover(convertOpen, () => setConvertOpen(false), {
     inside: () => [convertWrapRef.current],
+    escape: true,
   })
 
   // Main process asked for a save (close prompt, menu Save, export) → save and report the result
@@ -7354,7 +7369,17 @@ export default function App() {
               className="tb-page-input"
               value={pageInput}
               onChange={(e) => setPageInput(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && commitPageInput()}
+              aria-label={t('pageNumber')}
+              onKeyDown={(e) => {
+                // leaving the box commits (onBlur), and hands PageUp/PageDown and
+                // the arrows back to the page view
+                if (e.key === 'Enter') e.currentTarget.blur()
+                else if (e.key === 'Escape') {
+                  setPageInput(String(currentPage))
+                  e.currentTarget.blur()
+                }
+              }}
+              onFocus={(e) => e.currentTarget.select()}
               onBlur={commitPageInput}
             />
             <span className="tb-page-total">{t('pageOf', { total: pageCount })}</span>
@@ -7559,7 +7584,11 @@ export default function App() {
 
   const completeForm = () => {
     if (missingRequiredFields.length > 0) {
-      showNotice(t('formMissingRequired', { count: missingRequiredFields.length }))
+      showNotice(
+        missingRequiredFields.length === 1
+          ? t('formMissingRequiredOne')
+          : t('formMissingRequired', { count: missingRequiredFields.length }),
+      )
       const firstMissing = formWidgets.find(
         (widget) => widget.fieldName === missingRequiredFields[0]!.name,
       )
@@ -7597,7 +7626,7 @@ export default function App() {
           onClick={() => setSidebar((v) => (v === 'comments' ? null : 'comments'))}
         >
           <span className="rb-big-icon">
-            <IconComments />
+            <IconComments ribbon />
           </span>
           <span>{t('commentsPanel')}</span>
         </button>
@@ -7608,12 +7637,12 @@ export default function App() {
         >
           <span className="rb-big-icon">
             <svg
-              width="20"
-              height="20"
+              width={28}
+              height={28}
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
-              strokeWidth="1.5"
+              strokeWidth={pinnedStroke(28)}
               strokeLinecap="round"
               strokeLinejoin="round"
               aria-hidden="true"
@@ -7631,12 +7660,12 @@ export default function App() {
         >
           <span className="rb-big-icon">
             <svg
-              width="20"
-              height="20"
+              width={28}
+              height={28}
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
-              strokeWidth="1.5"
+              strokeWidth={pinnedStroke(28)}
               strokeLinecap="round"
               strokeLinejoin="round"
               aria-hidden="true"
@@ -7774,7 +7803,7 @@ export default function App() {
               <button
                 className="tb-embed-btn"
                 data-tip={t('editInWordTip')}
-                disabled={convertBusy}
+                disabled={convertBusy || exporting !== null}
                 onClick={() => void convertTo('docx')}
               >
                 {t('editInWord')}
@@ -8140,7 +8169,7 @@ export default function App() {
                     }}
                   >
                     <span className="rb-big-icon">
-                      <IconLink />
+                      <IconLink ribbon />
                     </span>
                     <span>{t('editLink')}</span>
                   </button>
@@ -8424,9 +8453,11 @@ export default function App() {
                       : formDesignTool
                         ? t('formDesignPlaceHint')
                         : formFields.length + formWidgetEdits.size > 0
-                          ? t('formDesignPending', {
-                              count: formFields.length + formWidgetEdits.size,
-                            })
+                          ? formFields.length + formWidgetEdits.size === 1
+                            ? t('formDesignPendingOne')
+                            : t('formDesignPending', {
+                                count: formFields.length + formWidgetEdits.size,
+                              })
                           : t('formDesignEmptyHint')}
                   </span>
                 </div>
@@ -8510,12 +8541,12 @@ export default function App() {
                   >
                     <span className="rb-big-icon">
                       <svg
-                        width="20"
-                        height="20"
+                        width={28}
+                        height={28}
                         viewBox="0 0 24 24"
                         fill="none"
                         stroke="currentColor"
-                        strokeWidth="1.5"
+                        strokeWidth={pinnedStroke(28)}
                         strokeLinecap="round"
                         strokeLinejoin="round"
                         aria-hidden="true"
@@ -8640,22 +8671,26 @@ export default function App() {
           {ribbonTab === 'view' && (
             <>
               {viewNavGroup}
-              <div className="ribbon-sep" />
-              <div className="ribbon-group">
-                <div className="ribbon-group-items">
-                  <button
-                    className="rb-big"
-                    disabled={status !== 'ready' || ocrRunning}
-                    data-tip={t('ocrRecognizeTip')}
-                    onClick={() => startOcrPass(null, 0, Number.POSITIVE_INFINITY)}
-                  >
-                    <span className="rb-big-icon">
-                      <IconEye />
-                    </span>
-                    <span>{t('ocrRecognize')}</span>
-                  </button>
-                </div>
-              </div>
+              {window.pdfApi.ocrAvailable !== false && (
+                <>
+                  <div className="ribbon-sep" />
+                  <div className="ribbon-group">
+                    <div className="ribbon-group-items">
+                      <button
+                        className="rb-big"
+                        disabled={status !== 'ready' || ocrRunning}
+                        data-tip={t('ocrRecognizeTip')}
+                        onClick={() => startOcrPass(null, 0, Number.POSITIVE_INFINITY)}
+                      >
+                        <span className="rb-big-icon">
+                          <IconEye ribbon />
+                        </span>
+                        <span>{t('ocrRecognize')}</span>
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
               <div className="ribbon-sep" />
               {pageZoomGroup}
             </>
@@ -10396,7 +10431,12 @@ export default function App() {
                 >
                   ›
                 </button>
-                <button className="rb-icon" onClick={closeSearch}>
+                <button
+                  className="rb-icon"
+                  data-tip={t('searchClose')}
+                  aria-label={t('searchClose')}
+                  onClick={closeSearch}
+                >
                   ×
                 </button>
               </div>
@@ -10991,7 +11031,19 @@ export default function App() {
                   setTextInsertEditId(null)
                 }}
               >
-                <div className="pdf-modal" onClick={(e) => e.stopPropagation()}>
+                <ModalCard
+                  onCancel={() => {
+                    // Escape folds the open color popover first
+                    if (staticTextColorOpen) {
+                      setStaticTextColorOpen(false)
+                      return
+                    }
+                    setStaticTextDialog(false)
+                    setStaticTextEditTarget(null)
+                    setTextInsertEditId(null)
+                  }}
+                  label={t(staticTextPurpose === 'insert' ? 'insertTextTitle' : 'formAddTextTitle')}
+                >
                   <div className="pdf-modal-title">
                     {t(
                       staticTextPurpose === 'insert'
@@ -11080,7 +11132,7 @@ export default function App() {
                       {t('ok')}
                     </button>
                   </div>
-                </div>
+                </ModalCard>
               </div>
             )}
             {extractDlg && (
@@ -11234,7 +11286,7 @@ export default function App() {
             )}
             {pageSizeDlg && (
               <div className="pdf-modal-mask" onClick={() => setPageSizeDlg(false)}>
-                <div className="pdf-modal" onClick={(e) => e.stopPropagation()}>
+                <ModalCard onCancel={() => setPageSizeDlg(false)} label={t('pageSize')}>
                   <div className="pdf-modal-title">{t('pageSize')}</div>
                   <div className="pdf-modal-hint">{t('pageSizeHint', { total: pageCount })}</div>
                   <div className="pdf-modal-actions merge-pages-options">
@@ -11264,12 +11316,12 @@ export default function App() {
                       {t('cancel')}
                     </button>
                   </div>
-                </div>
+                </ModalCard>
               </div>
             )}
             {splitPagesDlg && (
               <div className="pdf-modal-mask" onClick={() => setSplitPagesDlg(false)}>
-                <div className="pdf-modal" onClick={(e) => e.stopPropagation()}>
+                <ModalCard onCancel={() => setSplitPagesDlg(false)} label={t('splitPages')}>
                   <div className="pdf-modal-title">{t('splitPages')}</div>
                   <div className="pdf-modal-hint">{t('splitPagesHint', { total: pageCount })}</div>
                   <div className="pdf-modal-actions merge-pages-options">
@@ -11284,7 +11336,7 @@ export default function App() {
                       {t('cancel')}
                     </button>
                   </div>
-                </div>
+                </ModalCard>
               </div>
             )}
             {pageCropDlg && (

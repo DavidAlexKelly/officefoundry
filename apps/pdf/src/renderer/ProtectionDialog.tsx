@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { TFunc } from './i18n/locale'
+import { useModalDialog } from './modal-dialog'
 import type { PdfPermissions } from '../shared/ipc'
 
 /**
@@ -32,6 +33,7 @@ export function ProtectionDialog({
   const [owner, setOwner] = useState('')
   const [perms, setPerms] = useState<PdfPermissions>(permissions)
   const [error, setError] = useState<string | null>(null)
+  const dialogRef = useModalDialog(onClose)
 
   const apply = (): void => {
     if (password.length === 0 || password !== confirm) {
@@ -59,6 +61,7 @@ export function ProtectionDialog({
   return (
     <div className="pdf-modal-mask" onClick={onClose}>
       <div
+        ref={dialogRef}
         className="pdf-modal"
         role="dialog"
         aria-modal="true"

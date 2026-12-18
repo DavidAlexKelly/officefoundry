@@ -7,6 +7,7 @@
 /// language and the workbook path that CELL("filename") reports.
 import { LifecycleService, LifecycleStages, LocaleType } from '@univerjs/core'
 import { UniverSheetsCoreWorkerPreset } from '@univerjs/preset-sheets-core/worker'
+import { UniverSheetsFilterWorkerPreset } from '@univerjs/preset-sheets-filter/worker'
 import type { Lang } from '@genoffice/i18n'
 import { installCellFilenameFunction } from './cell-function'
 import { createUniver } from './create-univer'
@@ -36,7 +37,8 @@ addEventListener('message', (event: MessageEvent) => {
 
 const runtime = createUniver({
   locale: LocaleType.EN_US,
-  presets: [UniverSheetsCoreWorkerPreset()],
+  // the page's filter mutations sync here too, so the worker registers them
+  presets: [UniverSheetsCoreWorkerPreset(), UniverSheetsFilterWorkerPreset()],
 })
 // before the page's first synced write
 installSyncedValueOrderFix(runtime)

@@ -13,9 +13,15 @@ export function useModalKeys(onClose: () => void) {
 
   useEffect(() => {
     const el = ref.current
-    if (!el || el.contains(document.activeElement)) return
-    const first = el.querySelector<HTMLElement>('input, textarea, select, button')
-    ;(first ?? el).focus()
+    // where the keys were before the dialog took them (the document, mostly):
+    // a dialog closed with Esc or Cancel hands them back, or the next keys
+    // typed land on <body> and are lost
+    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    if (el && !el.contains(document.activeElement)) {
+      const first = el.querySelector<HTMLElement>('input, textarea, select, button')
+      ;(first ?? el).focus()
+    }
+    return () => restoreFocus(before)
   }, [])
 
   // Clicking a canvas/img inside the modal blurs to body, where the React handler never sees Esc.
@@ -61,6 +67,21 @@ export function useModalHoldsFocus(ref: { current: HTMLElement | null }): void {
     document.addEventListener('focusin', back)
     return () => document.removeEventListener('focusin', back)
   }, [ref])
+}
+
+/**
+ * After a dialog closes, give the keys back to what had them before it opened,
+ * unless the close itself moved focus somewhere on purpose (OK running a
+ * command that focuses the editor, a follow-up dialog). Runs once the
+ * dialog's DOM is gone.
+ */
+export function restoreFocus(before: HTMLElement | null): void {
+  if (!before || before === document.body) return
+  queueMicrotask(() => {
+    const active = document.activeElement
+    if (active && active !== document.body) return
+    if (before.isConnected) before.focus({ preventScroll: true })
+  })
 }
 
 export function focusOutsideModal(container: HTMLElement | null): boolean {

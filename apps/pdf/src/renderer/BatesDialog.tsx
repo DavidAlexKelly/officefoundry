@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { TFunc } from './i18n/locale'
+import { useModalDialog } from './modal-dialog'
 import {
   BATES_MAX_FONT,
   BATES_MIN_FONT,
@@ -42,13 +43,20 @@ const COLOR_CHOICES: [number, number, number][] = [
   [0.1, 0.55, 0.28],
 ]
 
+const COLOR_LABELS = [
+  'batesColorBlack',
+  'batesColorRed',
+  'batesColorBlue',
+  'batesColorGreen',
+] as const
+
 const css = (rgb: [number, number, number]): string =>
   `rgb(${rgb.map((v) => Math.round(v * 255)).join(' ')})`
 
 /**
  * Review → Bates: sequential page identifiers through the text-insert pipeline.
- * The right column previews where the number lands — a top strip and a bottom
- * strip over a blank page outline, aligned as the chosen position aligns. The
+ * The preview shows where the number lands: one strip above or below a blank
+ * page outline, aligned as the chosen position aligns. The
  * dialog hands back the configuration only; the caller builds the inserts from
  * the real page geometry.
  */
@@ -72,6 +80,7 @@ export function BatesDialog({
   const [firstPage, setFirstPage] = useState('1')
   const [lastPage, setLastPage] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const dialogRef = useModalDialog(onClose)
 
   const cfg: BatesConfig = {
     prefix,
@@ -126,10 +135,25 @@ export function BatesDialog({
     />
   )
 
+  const previewStrip = (
+    <div
+      className="pdf-bates-preview-strip"
+      style={{
+        alignSelf: previewAlign,
+        color: css(color),
+        fontSize: previewFont,
+        textAlign: previewTextAlign,
+      }}
+    >
+      {sample}
+    </div>
+  )
+
   return (
     <div className="pdf-modal-mask" onClick={onClose}>
       <div
-        className="pdf-modal"
+        ref={dialogRef}
+        className="pdf-modal pdf-bates"
         role="dialog"
         aria-modal="true"
         aria-label={t('batesTitle')}
@@ -169,11 +193,13 @@ export function BatesDialog({
         <div className="pdf-field">
           <div className="pdf-modal-hint">{t('batesColor')}</div>
           <div className="pdf-perm-row">
-            {COLOR_CHOICES.map((choice) => (
+            {COLOR_CHOICES.map((choice, i) => (
               <button
                 key={choice.join()}
                 type="button"
-                aria-label={t('batesColor')}
+                aria-label={t(COLOR_LABELS[i] ?? 'batesColor')}
+                aria-pressed={color === choice}
+                data-tip={t(COLOR_LABELS[i] ?? 'batesColor')}
                 onClick={() => setColor(choice)}
                 style={{
                   width: 22,
@@ -218,29 +244,9 @@ export function BatesDialog({
         <div className="pdf-field">
           <div className="pdf-modal-hint">{t('batesPreview')}</div>
           <div className="pdf-bates-preview">
-            <div
-              className="pdf-bates-preview-strip"
-              style={{
-                alignSelf: previewAlign,
-                color: css(color),
-                fontSize: previewFont,
-                textAlign: previewTextAlign,
-              }}
-            >
-              {sample}
-            </div>
+            {position.startsWith('top') && previewStrip}
             <div className="pdf-bates-preview-page" />
-            <div
-              className="pdf-bates-preview-strip"
-              style={{
-                alignSelf: previewAlign,
-                color: css(color),
-                fontSize: previewFont,
-                textAlign: previewTextAlign,
-              }}
-            >
-              {sample}
-            </div>
+            {position.startsWith('bottom') && previewStrip}
           </div>
         </div>
 

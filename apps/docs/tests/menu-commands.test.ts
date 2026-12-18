@@ -243,7 +243,6 @@ const ROUTES: [ActionCommandId, string | undefined, keyof CommandHost, unknown[]
   ['autocorrect-options', undefined, 'openDialog', ['autocorrect']],
   ['preferences', undefined, 'openDialog', ['preferences']],
   ['shortcuts', undefined, 'openDialog', ['shortcuts']],
-  ['page-setup', undefined, 'showLayoutTab', []],
   ['find', undefined, 'openFind', ['find']],
   ['replace', undefined, 'openFind', ['replace']],
   ['goto', undefined, 'openFind', ['goto']],
@@ -269,6 +268,7 @@ const EDITOR_ROUTES: [ActionCommandId, keyof CommandHost, unknown[]][] = [
   ['insert-bookmark', 'openDialog', ['bookmark']],
   ['insert-caption', 'openDialog', ['caption']],
   ['format-document', 'openDialog', ['document']],
+  ['page-setup', 'openDialog', ['document']],
   ['format-equation-options', 'openDialog', ['equationOptions']],
   ['format-change-case', 'openDialog', ['changeCase']],
   ['insert-field-dialog', 'openDialog', ['field']],
@@ -1075,10 +1075,7 @@ describe('menu command handlers', () => {
 
     // none of them runs without a document, except Customize Keyboard
     const closed = makeHost({ editor, hasDoc: false })
-    for (const id of [
-      'mailings-select-recipients',
-      'mailings-finish-merge',
-    ] as const)
+    for (const id of ['mailings-select-recipients', 'mailings-finish-merge'] as const)
       runMenuCommand(closed, id)
     expect(closed.pickMergeDataSource).not.toHaveBeenCalled()
     expect(closed.openMailMerge).not.toHaveBeenCalled()

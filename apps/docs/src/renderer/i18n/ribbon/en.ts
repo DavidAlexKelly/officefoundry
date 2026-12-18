@@ -1685,6 +1685,7 @@ export const en = {
   ribbonTwoLinesBracketStyle: 'Bracket style',
   ribbonHivFit: 'Fit in line',
   ribbonFitText: 'Fit Text…',
+  ribbonFitTextTitle: 'Fit Text',
   ribbonFitWidth: 'New text width',
   ribbonFitRemove: 'Remove',
   ribbonAsianSelect: 'Select the text first (within one paragraph)',

@@ -1883,15 +1883,6 @@ button.check-item:hover {
   white-space: nowrap;
 }
 
-.status-msg {
-  display: block;
-  min-width: 0;
-  opacity: 0.85;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* Formula view (sheetView/@showFormulas) is a per-sheet state that a save
  * persists, so a sheet can open showing formulas instead of values. The flag
  * keeps saying so for as long as the sheet is in that mode: the one-off toast

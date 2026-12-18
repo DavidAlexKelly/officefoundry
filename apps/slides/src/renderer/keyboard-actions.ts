@@ -460,6 +460,17 @@ export function handleGlobalKeydown(
     } else if (mod && !e.altKey && !e.shiftKey && (e.key === 'x' || e.key === 'X')) {
       e.preventDefault()
       void slideActions.cutSlides(ctx, ctx.selectedSlides)
+    } else if (
+      mod &&
+      !e.altKey &&
+      !(mac && e.shiftKey) &&
+      !ctx.masterItems &&
+      ctx.slides.length > 0 &&
+      (e.key === 'd' || e.key === 'D')
+    ) {
+      // ⌘D with the rail focused duplicates the selected slides (PowerPoint)
+      e.preventDefault()
+      void slideActions.duplicateSlides(ctx, ctx.selectedSlides)
     }
     return
   }
