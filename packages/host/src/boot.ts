@@ -1,6 +1,8 @@
 import { createDesktopHost, desktopBridge } from './desktop'
 import { createFoundryHost, type FoundryConfig } from './foundry'
 import { setHost } from './index'
+import { widgetBridge } from './widget'
+import { createWidgetHost } from './widget-host'
 
 /**
  * Chooses the host before an editor mounts.
@@ -104,6 +106,12 @@ export function installPageHost(): 'local' | 'foundry' | 'desktop' {
   if (bridge) {
     setHost(createDesktopHost(bridge))
     return 'desktop'
+  }
+  // a Foundry custom widget: Workshop's parameters configure the host
+  const widget = widgetBridge()
+  if (widget) {
+    setHost(createWidgetHost(widget))
+    return 'foundry'
   }
   const config = readPageConfig()
   if (!config || config.kind !== 'foundry') return 'local'

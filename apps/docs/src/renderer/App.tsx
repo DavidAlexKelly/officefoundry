@@ -1089,6 +1089,7 @@ import {
   type ReviewContext,
 } from './review-actions'
 import { authorName, onAuthorNameChanged } from './author-name'
+import { useWidgetSync } from './widget-sync'
 
 const IS_MAC = navigator.platform.toLowerCase().includes('mac')
 
@@ -8058,6 +8059,16 @@ export function App() {
   const anyDirtyRef = useRef(false)
   const hasUnsavedChanges = isDocDirty(fileCtxRef.current)
   anyDirtyRef.current = hasUnsavedChanges
+
+  // as a Foundry widget: state out to Workshop, Workshop's save trigger in
+  useWidgetSync({
+    editor,
+    fileName: doc?.fileName ?? null,
+    pageCount: pageInfo.total,
+    wordCount,
+    isDirty: () => !!doc && (anyDirtyRef.current || dirtyRef.current),
+    save: () => save(false),
+  })
 
   // close guard: the main process queries dirty state before closing a tab/window; choosing "Save" runs a full save and reports back
   useEffect(() => {

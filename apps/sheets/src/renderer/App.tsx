@@ -562,6 +562,7 @@ import {
 } from './WorkbookVisuals'
 import { ChartFormatPane, SelectDataDialog } from './ChartPanels'
 import { handleSheetsControl, type ControlRequest } from './control'
+import { installSaveRequest, installSelectionReport, reportWorkbookState } from './widget-sync'
 
 /// LaTeX/OMML conversion is only needed once the dialog opens
 const EquationDialog = lazy(() =>
@@ -3188,6 +3189,8 @@ export function App({
           },
         })
       : () => undefined
+    // a Foundry widget reports the selection to Workshop (no-op elsewhere)
+    const disposeWidgetSelection = installSelectionReport(runtime.univerAPI)
     const selectionDisposable = runtime.univerAPI.addEvent(
       runtime.univerAPI.Event.SelectionChanged,
       () => {
@@ -3326,6 +3329,7 @@ export function App({
       journalDisposable.dispose()
       structuralDisposable.dispose()
       selectionDisposable.dispose()
+      disposeWidgetSelection()
       formatEchoDisposable.dispose()
       clickDisposable.dispose()
       if (contentTimer) clearTimeout(contentTimer)
@@ -4684,6 +4688,15 @@ export function App({
     }
   }
   handleSaveRef.current = handleSave
+
+  // a Foundry widget: Workshop's save trigger runs File ▸ Save, and the
+  // workbook's name and unsaved state go back to Workshop (no-ops elsewhere)
+  useEffect(() => installSaveRequest(() => void handleSaveRef.current('save')), [])
+  const widgetFileName = workbookFile?.name ?? null
+  const widgetDirty = pendingEdits > 0
+  useEffect(() => {
+    reportWorkbookState({ fileName: widgetFileName, dirty: widgetDirty })
+  }, [widgetFileName, widgetDirty])
 
   /// Re-renders the floating visuals after a journal mutation (edits and
   /// their undo/redo closures share it).

@@ -297,6 +297,7 @@ import { buildOcrBakeInserts } from './ocr-bake'
 import { planEditOps, reduceBucket } from './edit-ops'
 import type { Bucket, Op, OpContext, PlanResult } from './edit-ops'
 import { rectsNear } from './edit-state'
+import { useEmbedderSaveRequest, useWidgetSync } from './widget-sync'
 import type {
   StampConfig,
   SavedAnnot,
@@ -4687,6 +4688,10 @@ export default function App() {
     saveInFlightRef.current = tracked
     return tracked
   }
+
+  // as the PDF widget in Workshop: report the document's state, save on request
+  useWidgetSync({ filePath, dirty, currentPage, pageCount }, () => save())
+  useEmbedderSaveRequest(() => save())
 
   // Drain queued saves. This effect runs after every commit, so by the time it fires
   // the in-flight save's reload has rendered and `save` reads post-reload state: the

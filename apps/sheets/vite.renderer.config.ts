@@ -1,6 +1,11 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
-import { nodeShimAliasesWithMemfs } from '@genoffice/host/vite-browser'
+import {
+  nodeShimAliasesWithMemfs,
+  widgetOutDir,
+  widgetRollupOptions,
+  widgetWorkerRollupOptions,
+} from '@genoffice/host/vite-browser'
 import { fileURLToPath } from 'node:url'
 import type { Plugin } from 'vite'
 import { univerFieldStores } from './vite-univer-fields'
@@ -32,15 +37,18 @@ export default defineConfig({
   // the worker's save pipeline writes through node:fs: the in-memory file system
   resolve: { alias: nodeShimAliasesWithMemfs },
   build: {
-    outDir: '../../dist',
+    outDir: widgetOutDir('../../dist'),
     emptyOutDir: true,
     target: 'es2022',
     chunkSizeWarningLimit: 20_000,
+    // a Foundry widget build sorts the output into ui/, logic/, libs/ and assets/
+    rollupOptions: widgetRollupOptions(fileURLToPath(new URL('./src/renderer', import.meta.url))),
   },
   // workers are bundled with their own plugin list; the formula worker never
   // renders, so it gets a stand-in for the renderer (worker-engine-render.ts)
   worker: {
     format: 'es',
+    rollupOptions: widgetWorkerRollupOptions(),
     plugins: () => [univerFieldStores(), workerRenderStandIn()],
   },
   server: {

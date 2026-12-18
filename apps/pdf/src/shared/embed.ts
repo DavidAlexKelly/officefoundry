@@ -13,6 +13,8 @@ export const PDF_CONVERT_MESSAGE = 'genoffice:pdf-convert'
 export const PDF_READY_MESSAGE = 'genoffice:pdf-ready'
 /** Word tells the frame its theme changed */
 export const PDF_THEME_MESSAGE = 'genoffice:pdf-theme'
+/** Word asks the frame to save its PDF (Workshop's save trigger while a PDF is open) */
+export const PDF_SAVE_MESSAGE = 'genoffice:pdf-save'
 
 export type PdfConvertTarget = 'docx' | 'pptx' | 'xlsx'
 

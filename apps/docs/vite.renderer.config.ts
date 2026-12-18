@@ -1,6 +1,12 @@
+import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
-import { nodeShimAliases } from '@genoffice/host/vite-browser'
+import {
+  nodeShimAliases,
+  widgetOutDir,
+  widgetRollupOptions,
+  widgetWorkerRollupOptions,
+} from '@genoffice/host/vite-browser'
 import { prosemirrorFastSpans } from './vite-prosemirror-spans'
 import { pdfEditor } from './vite-pdf-editor'
 
@@ -12,12 +18,14 @@ export default defineConfig({
   plugins: [react(), prosemirrorFastSpans(), pdfEditor()],
   resolve: { alias: nodeShimAliases },
   build: {
-    outDir: '../../dist',
+    outDir: widgetOutDir('../../dist'),
     emptyOutDir: true,
     target: 'es2022',
     chunkSizeWarningLimit: 20_000,
+    // a Foundry widget build sorts the output into ui/, logic/, libs/ and assets/
+    rollupOptions: widgetRollupOptions(fileURLToPath(new URL('./src/renderer', import.meta.url))),
   },
-  worker: { format: 'es' },
+  worker: { format: 'es', rollupOptions: widgetWorkerRollupOptions() },
   server: {
     port: Number(process.env.DOCS_DEV_PORT) || 5173,
     strictPort: true,

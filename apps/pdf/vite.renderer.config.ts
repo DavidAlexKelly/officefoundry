@@ -4,7 +4,12 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
-import { nodeShimAliasesWithMemfs } from '@genoffice/host/vite-browser'
+import {
+  nodeShimAliasesWithMemfs,
+  widgetOutDir,
+  widgetRollupOptions,
+  widgetWorkerRollupOptions,
+} from '@genoffice/host/vite-browser'
 
 // The PDF editor as a static browser app. Word opens a PDF in it (a frame of
 // the Docs page, served from Docs' dist/pdf), and it builds on its own for
@@ -52,12 +57,16 @@ export default defineConfig({
   resolve: { alias: nodeShimAliasesWithMemfs },
   build: {
     // PDF_OUT_DIR: the Docs build places the editor in its own dist/pdf
-    outDir: process.env.PDF_OUT_DIR ? resolve(process.env.PDF_OUT_DIR) : resolve(here, 'dist'),
+    outDir: widgetOutDir(
+      process.env.PDF_OUT_DIR ? resolve(process.env.PDF_OUT_DIR) : resolve(here, 'dist'),
+    ),
     emptyOutDir: true,
     target: 'es2022',
     chunkSizeWarningLimit: 20_000,
+    // a Foundry widget build sorts the output into ui/, logic/, libs/ and assets/
+    rollupOptions: widgetRollupOptions(fileURLToPath(new URL('./src/renderer', import.meta.url))),
   },
-  worker: { format: 'es' },
+  worker: { format: 'es', rollupOptions: widgetWorkerRollupOptions() },
   server: {
     port: Number(process.env.PDF_DEV_PORT) || 5176,
     strictPort: true,

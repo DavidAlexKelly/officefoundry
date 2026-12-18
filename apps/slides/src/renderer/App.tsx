@@ -292,6 +292,7 @@ import type { NotesMath } from '../shared/notes-math'
 import { buildCtxItems } from './context-menu-items'
 import { isMac, nextSelection } from './platform-modifiers'
 import * as placeholderNav from './placeholder-nav'
+import { useWidgetSync } from './widget-sync'
 
 const AUTO_PREVIEW_KEY = 'ai-slides-anim-autopreview'
 
@@ -1135,6 +1136,17 @@ export function App() {
     (quiet = false): Promise<boolean> => fileActions.save(() => ctxRef.current, quiet),
     [],
   )
+
+  // Foundry Workshop widget: report the deck's state, save on Workshop's request
+  useWidgetSync({
+    fileName: path ? baseName(path) : t('appUntitledPresentation'),
+    dirty,
+    current,
+    slides,
+    selectedIds,
+    editingText: !!editing || !!editingCell,
+    save,
+  })
 
   // Close guard (closing tab/window) chose "Save": run the full save flow and report the result
   useEffect(() => {

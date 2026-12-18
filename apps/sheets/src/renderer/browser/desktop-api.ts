@@ -16,6 +16,7 @@ import type {
   WorkbookSaveRequest,
 } from '../../shared/desktop-api'
 import type { OpenRequest, PreparedSave, SheetsBackend } from '../../worker/backend'
+import { publicAssetUrl } from '@genoffice/host/asset-base'
 
 /**
  * `window.desktopApi` for the browser: the desktop build's preload bridge
@@ -66,7 +67,7 @@ function call<M extends BackendMethod>(
   method: M,
   ...args: Parameters<SheetsBackend[M]>
 ): Promise<Awaited<ReturnType<SheetsBackend[M]>>> {
-  ready ??= post({ method: 'init', wasmUrl: new URL('xlsx-engine.wasm', document.baseURI).href })
+  ready ??= post({ method: 'init', wasmUrl: publicAssetUrl('xlsx-engine.wasm') })
   return ready.then(() => {
     const transfer: Transferable[] = []
     for (const arg of args) {
