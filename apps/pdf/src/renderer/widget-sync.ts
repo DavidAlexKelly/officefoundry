@@ -9,7 +9,7 @@
  */
 import { useEffect, useRef } from 'react'
 import { widgetBridge, type WidgetBridge } from '@genoffice/host/widget'
-import { PDF_SAVE_MESSAGE, embeddingHostKind } from '../shared/embed'
+import { PDF_SAVE_MESSAGE, embeddingHostKind, fromEmbedder } from '../shared/embed'
 
 /** longest selection reported to Workshop */
 export const SELECTED_TEXT_LIMIT = 10_000
@@ -77,7 +77,7 @@ export function useEmbedderSaveRequest(save: () => unknown): void {
   useEffect(() => {
     if (!embeddingHostKind()) return
     const onMessage = (event: MessageEvent) => {
-      if (event.source !== window.parent || event.origin !== window.location.origin) return
+      if (!fromEmbedder(event)) return
       if ((event.data as { type?: unknown } | null)?.type !== PDF_SAVE_MESSAGE) return
       void saveRef.current()
     }

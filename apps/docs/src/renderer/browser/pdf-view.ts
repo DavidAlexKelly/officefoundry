@@ -1,7 +1,8 @@
 import type { HostDocument, OfficeHost } from '@genoffice/host'
-import { serveFrameHost } from '@genoffice/host/frame'
+import { fromPeer, peerTarget, serveFrameHost } from '@genoffice/host/frame'
 import { createLoadingCard } from '@genoffice/ui'
 import {
+  EMBED_META_NAME,
   PDF_CLOSE_MESSAGE,
   PDF_CONVERT_MESSAGE,
   PDF_READY_MESSAGE,
@@ -21,6 +22,13 @@ import { assetBase } from '@genoffice/host/asset-base'
  * (serveFrameHost) and run on Word's host, so a PDF saves where Word's
  * documents do. Its own requests (close, convert) arrive as messages from it;
  * nothing from another window is listened to.
+ *
+ * In a Foundry widget build the frame is not a page of its own: Workshop
+ * serves the widget's page and the files it loads, but refuses any other page
+ * opened inside the widget. There Word writes the frame's document itself
+ * (srcdoc), which loads the PDF editor's scripts from the PDF widget's folder
+ * through the loader the widget build writes (VITE_GENOFFICE_PDF_LOADER,
+ * see tools/build-foundry-widgets.mjs).
  */
 
 export interface PdfViewDeps {
@@ -49,11 +57,40 @@ let current: OpenView | null = null
 
 /** the frame's address: the editor next to Word's page, told the host kind and theme */
 export function pdfFrameUrl(hostKind: string, theme: string, base = assetBase()): string {
-  // a widget build shares the PDF widget's copy of the editor (../pdf/)
-  const url = new URL(import.meta.env.VITE_GENOFFICE_PDF_EDITOR ?? 'pdf/index.html', base)
+  const url = new URL('pdf/index.html', base)
   url.searchParams.set('host', hostKind)
   url.searchParams.set('theme', theme)
   return url.href
+}
+
+function escapeAttribute(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+}
+
+/**
+ * The frame's document, written by Word (widget builds): the editor's loader
+ * script by its full address, and the host kind and theme in the embed meta
+ * (the frame has no address of its own to carry them).
+ */
+export function pdfFrameDocument(
+  loader: string,
+  hostKind: string,
+  theme: string,
+  base = assetBase(),
+): string {
+  const params = new URLSearchParams({ host: hostKind, theme }).toString()
+  const src = new URL(loader, base).href
+  return (
+    '<!doctype html><html><head><meta charset="utf-8">' +
+    `<meta name="${EMBED_META_NAME}" content="${escapeAttribute(params)}">` +
+    '</head><body><div id="root"></div>' +
+    `<script type="module" src="${escapeAttribute(src)}"></script>` +
+    '</body></html>'
+  )
 }
 
 /** save the PDF open over Word, if one is; false when none is open */
@@ -105,7 +142,9 @@ export function openPdfView(doc: HostDocument, deps: PdfViewDeps): void {
   const frame = document.createElement('iframe')
   frame.className = 'pdf-view-frame'
   frame.title = doc.name
-  frame.src = pdfFrameUrl(host.kind, deps.theme())
+  const loader = import.meta.env.VITE_GENOFFICE_PDF_LOADER
+  if (loader) frame.srcdoc = pdfFrameDocument(loader, host.kind, deps.theme())
+  else frame.src = pdfFrameUrl(host.kind, deps.theme())
   overlay.appendChild(frame)
   // the frame paints nothing until its bundle has loaded; a bar covers it
   // until then, and the editor's own opening bar takes over from there
@@ -142,7 +181,7 @@ export function openPdfView(doc: HostDocument, deps: PdfViewDeps): void {
   }))
 
   const onMessage = (event: MessageEvent) => {
-    if (event.source !== frameWindow() || event.origin !== window.location.origin) return
+    if (event.source !== frameWindow() || !fromPeer(event)) return
     const data = event.data as { type?: unknown } | null
     if (data?.type === PDF_READY_MESSAGE) {
       hideLoading()
@@ -167,14 +206,14 @@ export function openPdfView(doc: HostDocument, deps: PdfViewDeps): void {
   }
   window.addEventListener('message', onMessage)
   const stopTheme = deps.watchTheme((theme) =>
-    frameWindow()?.postMessage({ type: PDF_THEME_MESSAGE, theme }, window.location.origin),
+    frameWindow()?.postMessage({ type: PDF_THEME_MESSAGE, theme }, peerTarget()),
   )
   const stopTitle = holdTitle(doc.name)
 
   document.body.appendChild(overlay)
   current = {
     overlay,
-    save: () => frameWindow()?.postMessage({ type: PDF_SAVE_MESSAGE }, window.location.origin),
+    save: () => frameWindow()?.postMessage({ type: PDF_SAVE_MESSAGE }, peerTarget()),
     stop: () => {
       stopServing()
       clearTimeout(fallback)

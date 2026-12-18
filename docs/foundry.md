@@ -170,6 +170,12 @@ page), and fires `documentLoaded`, `documentSaved`, `documentCreated`,
 `saveFailed`, `dirtyChanged`, `selectionChanged` and `statsChanged`. The
 widget list and variables live in `packages/host/src/widgets.json`.
 
+Word opens a PDF in the PDF editor, framed over its page, as it does
+elsewhere. Workshop serves only the widget's own page, so Word does not open
+`pdf/index.html` in that frame: it writes the frame's document itself, which
+loads the PDF widget's scripts through `pdf/logic/pdf-loader.js` (written by
+the build). Build the PDF widget with Word; `--only word` adds it.
+
 In the widget, files are read and saved through the Ontology API on Foundry's
 own origin, with the token Foundry gives custom widgets. The widget frame has
 no browser storage, so preferences and drafts last only while the widget is

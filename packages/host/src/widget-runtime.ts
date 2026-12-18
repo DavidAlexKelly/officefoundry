@@ -12,7 +12,12 @@
  *   folder below the widget's folder: ui/, logic/ or libs/), see asset-base.ts.
  * - A #root element for React, if the runtime's page has none.
  * - The Workshop bridge (widget.ts).
+ *
+ * The folder and #root also apply to a widget build's page that is not the
+ * runtime's own: Word's PDF frame, whose document Word writes (it has no
+ * address in the PDF widget's folder either), see Docs' pdf-view.ts.
  */
+/// <reference types="vite/client" />
 import { setAssetBase } from './asset-base'
 import { connectWidget, isWidgetRuntime } from './widget'
 
@@ -83,7 +88,9 @@ export function startWidgetRuntime(app: 'docs' | 'sheets' | 'slides' | 'pdf'): v
   if (started || typeof window === 'undefined') return
   started = true
   guardStorage()
-  if (!isWidgetRuntime()) return
+  const runtime = isWidgetRuntime()
+  const widgetBuild = import.meta.env?.VITE_GENOFFICE_WIDGET_BUILD === '1'
+  if (!runtime && !widgetBuild) return
   // this module is bundled into a script one folder below the widget's folder.
   // The path is a variable: Vite would read `new URL('<literal>', import.meta.url)`
   // as an asset to bundle.
@@ -98,5 +105,5 @@ export function startWidgetRuntime(app: 'docs' | 'sheets' | 'slides' | 'pdf'): v
   document.documentElement.style.height = '100%'
   document.body.style.height = '100%'
   document.body.style.margin = '0'
-  connectWidget(app)
+  if (runtime) connectWidget(app)
 }
