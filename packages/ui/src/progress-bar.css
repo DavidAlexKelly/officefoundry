@@ -1,0 +1,144 @@
+/*
+ * Shared loading bar: determinate (a fill that grows with the work done) or
+ * indeterminate (a sliding band while the work has no count). Colors come from
+ * the theme tokens and the app's own --accent.
+ */
+.gx-progress {
+  position: relative;
+  width: 100%;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--border-strong);
+}
+
+.gx-progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent, var(--color-brand-secondary));
+  transition: width 0.2s ease-out;
+}
+
+.gx-progress-indeterminate .gx-progress-fill {
+  position: absolute;
+  inset-block: 0;
+  width: 35%;
+  animation: gx-progress-slide 1.2s ease-in-out infinite;
+}
+
+@keyframes gx-progress-slide {
+  from {
+    left: -35%;
+  }
+  to {
+    left: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gx-progress-fill {
+    transition: none;
+  }
+  .gx-progress-indeterminate .gx-progress-fill {
+    left: 0;
+    width: 100%;
+    animation: gx-progress-pulse 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes gx-progress-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* a bar with a line of text above it: the "Opening…" card and loading overlays */
+.gx-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: min(320px, 80vw);
+  color: var(--text-secondary);
+  font:
+    13px/1.4 system-ui,
+    sans-serif;
+}
+
+.gx-loading-label {
+  text-align: center;
+}
+
+/* a whole-window loading layer (a frame that has not painted yet) */
+.gx-loading-layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--canvas);
+}
+
+/* the thin bar along the top of the window while background work runs */
+.gx-top-progress {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 100001;
+  height: 3px;
+  pointer-events: none;
+}
+
+.gx-top-progress .gx-progress {
+  height: 3px;
+  border-radius: 0;
+  background: transparent;
+}
+
+/* inline in a status bar */
+.gx-status-progress {
+  display: inline-block;
+  width: 120px;
+  margin-inline: 8px 4px;
+  vertical-align: middle;
+}
+
+/* BusyIndicator: blocking work dims the window under a card */
+.gx-busy-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-bg-overlay);
+}
+
+.gx-busy-card,
+.gx-busy-toast {
+  padding: 18px 22px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-menu);
+}
+
+/* background work: a small card at the bottom of the window */
+.gx-busy-toast {
+  position: fixed;
+  inset-inline-start: 50%;
+  bottom: 40px;
+  z-index: 100000;
+  padding: 12px 16px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+/* loading chrome never reaches a print or a PDF export */
+@media print {
+  .gx-busy-backdrop,
+  .gx-busy-toast,
+  .gx-top-progress,
+  .gx-loading-layer {
+    display: none !important;
+  }
+}

@@ -8,13 +8,15 @@ import App from './App'
 import { LocaleProvider } from './i18n/locale'
 import type { UiTheme } from '../shared/ipc'
 import '@genoffice/ui/tokens.css'
+import '@genoffice/ui/progress-bar.css'
 import '@genoffice/ui/screentip.css'
 import '@genoffice/ui/color-picker.css'
 import '@genoffice/ui/dropdown.css'
 import '@genoffice/ui/ribbon-collapse.css'
 import '@genoffice/ui/markdown.css'
 import './styles.css'
-import { installScreenTips } from '@genoffice/ui'
+import { BusyIndicator, installScreenTips } from '@genoffice/ui'
+import { PDF_READY_MESSAGE, postToEmbedder } from '../shared/embed'
 import { startPdfBackend } from '../browser/backend'
 
 installScreenTips()
@@ -38,6 +40,9 @@ void (async () => {
   createRoot(document.getElementById('root')!).render(
     <LocaleProvider initial={lang}>
       <App />
+      <BusyIndicator />
     </LocaleProvider>,
   )
+  // Word's frame overlay shows a loading bar until this page shows its own
+  requestAnimationFrame(() => postToEmbedder({ type: PDF_READY_MESSAGE }))
 })()

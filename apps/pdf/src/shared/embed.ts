@@ -9,6 +9,8 @@ export type EmbeddingHostKind = 'local' | 'foundry' | 'desktop'
 export const PDF_CLOSE_MESSAGE = 'genoffice:pdf-close'
 /** the frame hands its PDF to Word to convert (docx: and edit it there) */
 export const PDF_CONVERT_MESSAGE = 'genoffice:pdf-convert'
+/** the frame has painted its own UI: Word takes its loading layer down */
+export const PDF_READY_MESSAGE = 'genoffice:pdf-ready'
 /** Word tells the frame its theme changed */
 export const PDF_THEME_MESSAGE = 'genoffice:pdf-theme'
 

@@ -157,7 +157,7 @@ import type { PdfInternalLink } from '../shared/ipc'
 import type { SaveAsExportFormat } from '../shared/save-as-format'
 import { showToast } from './components/toast-bus'
 import { buildStandaloneHtml } from './html-export'
-import { shortFileError } from '@genoffice/ui'
+import { shortFileError, startBusy, withBusy } from '@genoffice/ui'
 
 /** An export waiting for the pagination preview to mount; resolve settles the caller's exportPdf promise. */
 export type PendingPdfExport = {
@@ -640,6 +640,16 @@ function requestFontAliases(declared: readonly string[]): void {
 }
 
 export async function loadFile(
+  ctx: FileActionContext,
+  result: OpenDocxResult,
+): Promise<LoadFileOutcome> {
+  if (!result || !ctx.editor || 'needsPassword' in result) return loadFileNow(ctx, result)
+  // parsing, fonts and layout of a big document take a while: a loading bar
+  // over the document being replaced (the start screen has its own)
+  return withBusy({ label: t('appStartOpening'), blocking: true }, () => loadFileNow(ctx, result))
+}
+
+async function loadFileNow(
   ctx: FileActionContext,
   result: OpenDocxResult,
 ): Promise<LoadFileOutcome> {
@@ -1639,9 +1649,19 @@ async function saveOnce(
     // identity snapshot: detects edits that arrive while the save is in flight
     const fontSettingsVersion = ctx.fontSettingsVersionRef?.current
     const docSnapshot = editor.state.doc
-    const fresh = await buildDoc(ctx)
-    const built = fresh?.bytes ?? null
-    const bytes = built && transform ? await transform(built) : built
+    // a loading bar while the document is written out (an autosave stays quiet);
+    // it is down again before any save dialog opens
+    const building = auto ? null : startBusy({ label: t('appSaving') })
+    let fresh: Awaited<ReturnType<typeof buildDoc>>
+    let built: Uint8Array | null
+    let bytes: Uint8Array | null
+    try {
+      fresh = await buildDoc(ctx)
+      built = fresh?.bytes ?? null
+      bytes = built && transform ? await transform(built) : built
+    } finally {
+      building?.done()
+    }
     // a transform that called the save off leaves what an earlier pass left behind
     if (built && !bytes) ctx.saveIncompleteRef.current = leftIncomplete
     if (!bytes) return false
@@ -1700,7 +1720,12 @@ async function saveOnce(
       if (result.dataUrl) fullBytes = await fetchDocBytes(result.dataUrl)
       if (!doc.filePath) pathlessDocSavedPath = savedPath
     } else {
-      const result = await window.desktop.saveDocx(savedPath, buffer, auto)
+      const target = savedPath
+      const result = auto
+        ? await window.desktop.saveDocx(target, buffer, auto)
+        : await withBusy({ label: t('appSaving') }, () =>
+            window.desktop.saveDocx(target, buffer, auto),
+          )
       if (!result.ok) {
         // external-modified: the main process already prompted (or the autosave
         // deferred to a manual save) — stay dirty, no second dialog/error banner
@@ -2024,8 +2049,13 @@ function savedFileName(savedPath: string | undefined | null, fallback: string): 
 
 let printJobActive = false
 
+/** exportPdf under a loading bar (it can run for many seconds on a long document) */
+export function exportPdf(ctx: FileActionContext, outPath?: string): Promise<boolean> {
+  return withBusy({ label: t('appExportingPdf') }, () => exportPdfNow(ctx, outPath))
+}
+
 /** Resolves true only when a PDF was written to disk. */
-export async function exportPdf(ctx: FileActionContext, outPath?: string): Promise<boolean> {
+async function exportPdfNow(ctx: FileActionContext, outPath?: string): Promise<boolean> {
   const { doc } = ctx
   if (!doc) return false
   await waitForFullContent()
@@ -2120,10 +2150,15 @@ export async function exportPdf(ctx: FileActionContext, outPath?: string): Promi
 /** PNG resolution of "Export as Images" (2x the 96 dpi screen page) */
 const IMAGE_EXPORT_DPI = 192
 
+/** exportImages under a loading bar (it can run for many seconds on a long document) */
+export function exportImages(ctx: FileActionContext): Promise<boolean> {
+  return withBusy({ label: t('appExportingImages') }, () => exportImagesNow(ctx))
+}
+
 /** Export as images: the PDF export (same pagination, mixed paper and chunking)
     runs against a temp file, which pdf.js then rasterizes one page per PNG into
     the picked folder. Resolves true only when every page was written. */
-export async function exportImages(ctx: FileActionContext): Promise<boolean> {
+async function exportImagesNow(ctx: FileActionContext): Promise<boolean> {
   const { doc } = ctx
   if (!doc) return false
   const target = await window.desktop.pickExportImagesTarget()
@@ -2200,8 +2235,13 @@ export async function exportImages(ctx: FileActionContext): Promise<boolean> {
   }
 }
 
+/** exportHtml under a loading bar (it can run for many seconds on a long document) */
+export function exportHtml(ctx: FileActionContext, outPath?: string): Promise<boolean> {
+  return withBusy({ label: t('appExportingHtml') }, () => exportHtmlNow(ctx, outPath))
+}
+
 /** Resolves true only when an HTML file was written to disk. */
-export async function exportHtml(ctx: FileActionContext, outPath?: string): Promise<boolean> {
+async function exportHtmlNow(ctx: FileActionContext, outPath?: string): Promise<boolean> {
   const { doc, editor } = ctx
   if (!doc || !editor) return false
   await waitForFullContent()
@@ -2224,8 +2264,13 @@ export async function exportHtml(ctx: FileActionContext, outPath?: string): Prom
   return result.ok
 }
 
+/** exportMarkdown under a loading bar (it can run for many seconds on a long document) */
+export function exportMarkdown(ctx: FileActionContext, outPath?: string): Promise<boolean> {
+  return withBusy({ label: t('appExportingMarkdown') }, () => exportMarkdownNow(ctx, outPath))
+}
+
 /** Resolves true only when a Markdown file was written to disk. */
-export async function exportMarkdown(ctx: FileActionContext, outPath?: string): Promise<boolean> {
+async function exportMarkdownNow(ctx: FileActionContext, outPath?: string): Promise<boolean> {
   const { doc, editor } = ctx
   if (!doc || !editor) return false
   await waitForFullContent()

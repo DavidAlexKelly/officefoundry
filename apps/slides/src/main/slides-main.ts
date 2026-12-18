@@ -369,6 +369,7 @@ import {
 import { buildPrintDocumentHtml } from '../shared/print-html'
 
 import { tm } from './i18n-main'
+import { withBusy } from '@genoffice/ui'
 import { tMenu } from './i18n/strings-menu'
 import { tiffToPng } from './tiff-decode'
 import {
@@ -876,7 +877,9 @@ async function preparePresentationForOpen(filePath: string): Promise<string | nu
   if (r.canceled || !r.filePath) return null
   try {
     const source = new Uint8Array(await readFile(filePath))
-    const out = await convertLegacyDeckInWorker(legacyPpt ? 'ppt' : 'odp', source)
+    const out = await withBusy({ label: tm('busyConverting'), blocking: true }, () =>
+      convertLegacyDeckInWorker(legacyPpt ? 'ppt' : 'odp', source),
+    )
     // atomic like the Docs and shell copies: a plain write leaves a truncated
     // .pptx where the user expects a deck if the process dies mid-write
     await atomicWriteFile(r.filePath, Buffer.from(out))
@@ -1498,7 +1501,11 @@ export function registerSlidesIpc(): void {
     const prepared = await preparePresentationForOpen(r.filePaths[0])
     if (!prepared) return null
     if (await rejectLegacyPpt(prepared)) return null
-    return openAndBuild(e.sender, prepared, fitWidthPx)
+    // this "main" runs in the page: the deck's parse and first render sit
+    // under the app's loading bar (raised only once the pick is made)
+    return withBusy({ label: tm('busyOpening'), blocking: true }, () =>
+      openAndBuild(e.sender, prepared, fitWidthPx),
+    )
   })
 
   ipcMain.handle('slides:open-path', async (e, path: string, fitWidthPx: number) => {
@@ -1510,7 +1517,9 @@ export function registerSlidesIpc(): void {
     const prepared = await preparePresentationForOpen(path)
     if (!prepared) return null
     if (await rejectLegacyPpt(prepared)) return null
-    return openAndBuild(e.sender, prepared, fitWidthPx)
+    return withBusy({ label: tm('busyOpening'), blocking: true }, () =>
+      openAndBuild(e.sender, prepared, fitWidthPx),
+    )
   })
 
   ipcMain.handle('slides:consume-pending-open', async (e, fitWidthPx: number) => {

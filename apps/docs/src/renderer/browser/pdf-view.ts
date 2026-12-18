@@ -1,11 +1,14 @@
 import type { HostDocument, OfficeHost } from '@genoffice/host'
 import { serveFrameHost } from '@genoffice/host/frame'
+import { createLoadingCard } from '@genoffice/ui'
 import {
   PDF_CLOSE_MESSAGE,
   PDF_CONVERT_MESSAGE,
+  PDF_READY_MESSAGE,
   PDF_THEME_MESSAGE,
   type PdfConvertMessage,
 } from '@genoffice/pdf/embed'
+import { t } from '../i18n/locale'
 
 /**
  * Word opens a PDF in the PDF editor (apps/pdf, built into Docs' dist/pdf),
@@ -34,6 +37,9 @@ interface OpenView {
   overlay: HTMLDivElement
   stop(): void
 }
+
+/** how long after the frame loads its loading bar may stay without word from it */
+const LOADING_FALLBACK_MS = 20_000
 
 let current: OpenView | null = null
 
@@ -89,6 +95,26 @@ export function openPdfView(doc: HostDocument, deps: PdfViewDeps): void {
   frame.title = doc.name
   frame.src = pdfFrameUrl(host.kind, deps.theme())
   overlay.appendChild(frame)
+  // the frame paints nothing until its bundle has loaded; a bar covers it
+  // until then, and the editor's own opening bar takes over from there
+  const loading = document.createElement('div')
+  loading.className = 'gx-loading-layer'
+  loading.appendChild(createLoadingCard(t('appLoadingPdf')).element)
+  overlay.appendChild(loading)
+  // down when the editor says it has painted; a frame that never says so
+  // (it failed to start) is not hidden behind the bar for good
+  let fallback: ReturnType<typeof setTimeout> | undefined
+  const hideLoading = () => {
+    clearTimeout(fallback)
+    loading.remove()
+  }
+  frame.addEventListener(
+    'load',
+    () => {
+      fallback = setTimeout(hideLoading, LOADING_FALLBACK_MS)
+    },
+    { once: true },
+  )
 
   const frameWindow = () => frame.contentWindow
   // the frame's host: Word's, except that its document is this PDF
@@ -106,6 +132,10 @@ export function openPdfView(doc: HostDocument, deps: PdfViewDeps): void {
   const onMessage = (event: MessageEvent) => {
     if (event.source !== frameWindow() || event.origin !== window.location.origin) return
     const data = event.data as { type?: unknown } | null
+    if (data?.type === PDF_READY_MESSAGE) {
+      hideLoading()
+      return
+    }
     if (data?.type === PDF_CLOSE_MESSAGE) {
       if (current?.overlay === overlay) closePdfView()
       return
@@ -134,6 +164,7 @@ export function openPdfView(doc: HostDocument, deps: PdfViewDeps): void {
     overlay,
     stop: () => {
       stopServing()
+      clearTimeout(fallback)
       stopTheme()
       window.removeEventListener('message', onMessage)
       stopTitle()

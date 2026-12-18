@@ -4,7 +4,7 @@
  * (Printing lives in components/PrintDialog.tsx — preview + options dialog.)
  */
 import type { RenderSlide } from '@genoffice/pptx-render'
-import { shortFileError } from '@genoffice/ui'
+import { shortFileError, startBusy, withBusy } from '@genoffice/ui'
 import type { ExportPdfLink } from '../shared/ipc'
 import { baseName } from '../shared/base-name'
 import type { ActionCtx } from './action-context'
@@ -91,7 +91,10 @@ export async function save(getCtx: () => ActionCtx, quiet = false): Promise<bool
     // No name is proposed here: a save never waits on a model round-trip. An
     // untitled deck keeps the app's own name, the localized "Untitled
     // presentation" the main process produces in `pickDraftPath`.
-    const r = await window.slidesApi.save()
+    // a manual save shows a loading bar; the 30 s autosave stays quiet
+    const r = quiet
+      ? await window.slidesApi.save()
+      : await withBusy({ label: t('appStatusSaving') }, () => window.slidesApi.save())
     if (r.ok) {
       if (r.slides) adoptSavedSlides(ctx, r.slides)
       if (r.path) ctx.setPath(r.path)
@@ -188,6 +191,7 @@ export async function exportImages(ctx: ActionCtx, format: 'png' | 'jpg' = 'png'
   const dir = await window.slidesApi.pickExportDir()
   if (!dir) return
   ctx.setStatus(t('appExportImagesProgress', { count: visible.length }))
+  const busy = startBusy({ label: t('appExportImagesProgress', { count: visible.length }) })
   try {
     const pages = await renderSlidesToImageBase64(visible, ctx.images, { format })
     const r = await window.slidesApi.exportImages({
@@ -203,6 +207,8 @@ export async function exportImages(ctx: ActionCtx, format: 'png' | 'jpg' = 'png'
     )
   } catch (err) {
     ctx.setStatus(t('appExportImagesFailed', { error: String(err) }))
+  } finally {
+    busy.done()
   }
 }
 
@@ -275,6 +281,7 @@ export async function exportPdf(ctx: ActionCtx, outPath?: string): Promise<boole
   const target = outPath ?? (await window.slidesApi.pickExportPdfPath(`${exportBaseName(ctx)}.pdf`))
   if (!target) return false
   ctx.setStatus(t('appExportPdfProgress'))
+  const busy = startBusy({ label: t('appExportPdfProgress') })
   try {
     const { pages, fontCss } = await renderSlidesToPdfPages(visible, ctx.images)
     const links = await collectPdfLinks(ctx)
@@ -295,5 +302,7 @@ export async function exportPdf(ctx: ActionCtx, outPath?: string): Promise<boole
   } catch (err) {
     ctx.setStatus(t('appExportPdfFailed', { error: String(err) }))
     return false
+  } finally {
+    busy.done()
   }
 }

@@ -15,6 +15,7 @@ export const en = {
   appStatusOpened: 'Opened {name} ({count} slides)',
   appStatusNewBlank: 'Created a blank presentation',
   appStatusSaved: 'Saved',
+  appStatusSaving: 'Saving…',
   appStatusSaveFailed: 'Save failed: {error}',
   appErrorCanceled: 'Canceled',
   appUnknownError: 'Unknown error',

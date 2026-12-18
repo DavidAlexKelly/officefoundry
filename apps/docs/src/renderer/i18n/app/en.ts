@@ -352,6 +352,11 @@ export const en = {
   appUndoTyping: 'Typing',
   appStartOpening: 'Opening…',
   appStartConvertingPdf: 'Converting PDF… {percent}%',
+  appConvertingDocument: 'Converting document…',
+  appConvertingToPptx: 'Converting to PowerPoint… {percent}%',
+  appConvertingToXlsx: 'Converting to Excel… {percent}%',
+  appLoadingPdf: 'Opening PDF…',
+  appSaving: 'Saving…',
   appImportTooLarge: '{name} is too large to open. Files up to {max} MB can be opened.',
   appPdfImportTooLarge: '{name} is too large to open. PDF files up to {max} MB can be opened.',
   appPdfImportTooManyPages:
