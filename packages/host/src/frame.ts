@@ -9,6 +9,11 @@
  * Preferences and recovery drafts are browser storage of the shared origin,
  * which the frame reads directly. Both sides check the other is the expected
  * window of the same origin; a message from anywhere else is ignored.
+ *
+ * In Foundry's custom widget runtime the page has an opaque origin ("null"),
+ * and so does the frame it writes: there a message can be addressed only to
+ * "*", and arrives from origin "null". The window check is what holds then
+ * (see peerTarget / fromPeer).
  */
 import { createIndexedDbDraftStore, createLocalPrefStore } from './stores'
 import type {
@@ -48,18 +53,51 @@ interface ReplyMessage {
 }
 
 /**
+ * This page's origin. `self.origin`, not `location.origin`: a frame whose
+ * document its parent wrote (srcdoc, Word's PDF frame in a widget build) has
+ * the address about:srcdoc, whose location.origin reads "null" while the
+ * frame's origin is its parent's.
+ */
+function pageOrigin(): string {
+  return typeof self !== 'undefined' && typeof self.origin === 'string'
+    ? self.origin
+    : location.origin
+}
+
+/**
+ * The target origin for a message between the editor page and its frame:
+ * this page's origin, or "*" where it is opaque and can be named no other way
+ * (the receiving window is still the one the sender holds).
+ */
+export function peerTarget(): string {
+  const origin = pageOrigin()
+  return origin === 'null' ? '*' : origin
+}
+
+/**
+ * Did this message come from a page of this one's origin? With an opaque
+ * origin every sender reads "null"; callers check the sending window as well.
+ */
+export function fromPeer(event: MessageEvent): boolean {
+  return event.origin === pageOrigin()
+}
+
+/**
  * The frame side: an OfficeHost whose file operations run in `parent`.
  * `kind` is the parent host's kind, which editors read to word their prompts.
  */
 export function createFrameHost(
   parent: Window,
   kind: OfficeHost['kind'],
-  origin: string = location.origin,
+  origin?: string,
 ): OfficeHost {
+  const target = origin ?? peerTarget()
+  const fromParent = (event: MessageEvent) =>
+    origin === undefined ? fromPeer(event) : event.origin === origin
   let seq = 0
   const pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>()
   window.addEventListener('message', (event: MessageEvent) => {
-    if (event.source !== parent || event.origin !== origin) return
+    if (event.source !== parent || !fromParent(event)) return
     const data = event.data as ReplyMessage
     if (data?.type !== REPLY) return
     const call = pending.get(data.id)
@@ -72,7 +110,7 @@ export function createFrameHost(
     new Promise<T>((resolve, reject) => {
       const id = ++seq
       pending.set(id, { resolve: resolve as (value: unknown) => void, reject })
-      parent.postMessage({ type: REQUEST, id, method, args } satisfies RequestMessage, origin)
+      parent.postMessage({ type: REQUEST, id, method, args } satisfies RequestMessage, target)
     })
   return {
     kind,
@@ -95,19 +133,21 @@ export function createFrameHost(
 export function serveFrameHost(
   frame: () => Window | null,
   host: () => OfficeHost,
-  origin: string = location.origin,
+  origin?: string,
 ): () => void {
+  const target = origin ?? peerTarget()
   const onMessage = (event: MessageEvent) => {
     const source = frame()
-    if (!source || event.source !== source || event.origin !== origin) return
+    if (!source || event.source !== source) return
+    if (origin === undefined ? !fromPeer(event) : event.origin !== origin) return
     const data = event.data as RequestMessage
     if (data?.type !== REQUEST || !METHODS.has(data.method) || !Array.isArray(data.args)) return
     const reply = (message: Omit<ReplyMessage, 'type' | 'id'>) =>
-      source.postMessage({ type: REPLY, id: data.id, ...message } satisfies ReplyMessage, origin)
-    const target = host()
-    const run = target[data.method] as (...args: unknown[]) => Promise<unknown>
+      source.postMessage({ type: REPLY, id: data.id, ...message } satisfies ReplyMessage, target)
+    const served = host()
+    const run = served[data.method] as (...args: unknown[]) => Promise<unknown>
     Promise.resolve()
-      .then(() => run.apply(target, data.args))
+      .then(() => run.apply(served, data.args))
       .then(
         (value) => reply({ ok: true, value }),
         (error: unknown) =>

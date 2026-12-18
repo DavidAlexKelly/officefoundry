@@ -24,7 +24,9 @@ import { PDF_CHANNELS, type PdfConvertFormat, type UiTheme } from '../shared/ipc
 import {
   PDF_CONVERT_MESSAGE,
   PDF_THEME_MESSAGE,
+  embedParam,
   embeddingHostKind,
+  fromEmbedder,
   postToEmbedder,
 } from '../shared/embed'
 import { loadAuthorName } from './desktop-utils'
@@ -76,7 +78,7 @@ export const PREF_THEME = 'ui.theme'
 
 /** the theme in the frame's address, until Word says it changed */
 function embeddedTheme(): UiTheme | null {
-  const theme = new URLSearchParams(window.location.search).get('theme')
+  const theme = embedParam('theme')
   return theme === 'light' || theme === 'dark' || theme === 'system' ? theme : null
 }
 
@@ -88,7 +90,7 @@ function registerShellChannels(): void {
   ipcMain.handle(PDF_CHANNELS.getTheme, () => theme)
   if (embedded) {
     window.addEventListener('message', (event: MessageEvent) => {
-      if (event.source !== window.parent || event.origin !== window.location.origin) return
+      if (!fromEmbedder(event)) return
       const data = event.data as { type?: string; theme?: unknown } | null
       if (data?.type !== PDF_THEME_MESSAGE) return
       if (data.theme === 'light' || data.theme === 'dark' || data.theme === 'system') {
