@@ -136,6 +136,7 @@ export const en = {
   appCharacter: 'Character',
   appUntitledDocx: 'Untitled.docx',
   appOpenedFile: 'Opened {name}',
+  appOpenedConverted: 'Converted to {name}, not saved yet',
   appOpenFailed: 'Open failed: {error}',
   appDocTooLargeBlocks:
     '{name}: the document is too large to open ({blocks} paragraphs, {chars} characters)',

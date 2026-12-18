@@ -31,6 +31,8 @@ import {
 import { IRenderManagerService, SHEET_VIEWPORT_KEY } from '@univerjs/engine-render'
 import { SheetSkeletonManagerService } from '@univerjs/preset-sheets-core'
 import { columnLabel, formatAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
+import type { FRange, FWorksheet } from '@univerjs/sheets/facade'
+import { inferContinuousRegion } from './table-actions'
 import type { WorkbookOperation } from '@genoffice/xlsx-gateway/domain/workbook-dsl'
 import type { ApplyOutcome } from '@genoffice/xlsx-gateway/domain/workbook.types'
 import { SET_ROW_IS_AUTO_HEIGHT_COMMAND } from './autofit-multi-row'
@@ -1868,18 +1870,52 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
         range.setFontColor((argument === 'auto' ? null : argument) as unknown as string)
         break
       case 'sort': {
-        if (range.getHeight() < 2) {
+        // Excel's quick sort: a single cell sorts its current region by the
+        // cell's column; a header row it can recognise stays on top.
+        let target = range
+        let sortColumn = 0
+        if (worksheet && range.getHeight() === 1 && range.getWidth() === 1) {
+          const region = inferContinuousRegion(worksheet, range.getRow(), range.getColumn())
+          if (region) {
+            target = worksheet.getRange(
+              region.startRow,
+              region.startColumn,
+              region.endRow - region.startRow + 1,
+              region.endColumn - region.startColumn + 1,
+            )
+            sortColumn = range.getColumn() - region.startColumn
+          }
+        }
+        if (worksheet && target.getHeight() >= 3 && looksLikeHeaderRow(target.getValues())) {
+          target = worksheet.getRange(
+            target.getRow() + 1,
+            target.getColumn(),
+            target.getHeight() - 1,
+            target.getWidth(),
+          )
+        }
+        if (target.getHeight() < 2) {
           ctx.setMessage(t('appSortSelectRows'))
           return
         }
         // Set the outcome message first: if the streaming gate cancels the
         // sort command, its explanation lands afterwards and wins.
         ctx.setMessage(argument === 'asc' ? t('appSortedAsc') : t('appSortedDesc'))
-        range.sort({ column: 0, ascending: argument === 'asc' })
+        target.sort({ column: sortColumn, ascending: argument === 'asc' })
         return
       }
       case 'autofn': {
         if (!worksheet) return
+        // Excel's AutoSum on one cell: aggregate the numbers right above it
+        // (or, failing that, to its left) into the cell itself
+        if (range.getHeight() === 1 && range.getWidth() === 1) {
+          const source = numericRunBeside(worksheet, range.getRow(), range.getColumn())
+          if (source) {
+            range.setFormula(`=${argument}(${source})`)
+            ctx.setMessage(t('appAutofnInsertedHere', { fn: argument, range: source }))
+            return
+          }
+        }
         if (range.getHeight() < 2) {
           ctx.setMessage(t('appAutofnSelectCells', { fn: argument }))
           return
@@ -2266,4 +2302,35 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
   } catch (error: unknown) {
     ctx.setMessage(error instanceof Error ? error.message : t('appCommandFailed'))
   }
+}
+
+type CellRead = ReturnType<FRange['getValue']>
+
+/**
+ * Excel's header guess: the first row is all text while some column below it
+ * holds numbers, so the first row names the columns rather than sorting with them.
+ */
+export function looksLikeHeaderRow(values: readonly (readonly CellRead[])[]): boolean {
+  const [first, ...rest] = values
+  if (!first || rest.length === 0) return false
+  if (!first.every((value) => typeof value === 'string' && value !== '')) return false
+  return first.some((_, index) => rest.some((cells) => typeof cells[index] === 'number'))
+}
+
+/**
+ * The A1 range of the numbers directly above (row, column), or failing that to
+ * its left, as AutoSum on a single cell picks them; null when there are none.
+ */
+export function numericRunBeside(sheet: FWorksheet, row: number, column: number): string | null {
+  const isNumber = (r: number, c: number) => typeof sheet.getRange(r, c).getValue() === 'number'
+  let top = row
+  while (top > 0 && isNumber(top - 1, column)) top -= 1
+  if (top < row) {
+    const letter = columnLabel(column)
+    return `${letter}${top + 1}:${letter}${row}`
+  }
+  let left = column
+  while (left > 0 && isNumber(row, left - 1)) left -= 1
+  if (left < column) return `${columnLabel(left)}${row + 1}:${columnLabel(column - 1)}${row + 1}`
+  return null
 }

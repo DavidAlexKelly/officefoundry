@@ -73,8 +73,8 @@ export const BUILTIN_LAYOUTS: BuiltinLayoutDef[] = [
     name: 'Section Header',
     type: 'secHead',
     placeholders: [
-      { type: 'title', x: 831850, y: 4589463, cx: 10515600, cy: 1500187 },
-      { type: 'body', idx: '1', x: 831850, y: 1709738, cx: 10515600, cy: 2852737 },
+      { type: 'title', x: 831850, y: 1709738, cx: 10515600, cy: 2852737 },
+      { type: 'body', idx: '1', x: 831850, y: 4589463, cx: 10515600, cy: 1500187 },
     ],
   },
   {

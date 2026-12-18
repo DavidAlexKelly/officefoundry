@@ -1,4 +1,4 @@
-/** the message boxes the desktop main process showed, now drawn by the page (browser/desktop-api.ts) */
+/** the page's own message boxes (browser/desktop-api.ts) and File/View menus (browser/FileMenu.tsx) */
 export const en = {
   btnCancel: 'Cancel',
   csvFormulaLossMsg: 'This sheet contains formulas that CSV cannot keep.',
@@ -7,6 +7,20 @@ export const en = {
   csvKeepXlsxBtn: 'Save as .xlsx',
   csvContinueBtn: 'Continue as CSV',
   csvKeepFormatMsg: 'Keep saving in CSV format?',
+  menuFile: 'File',
+  menuView: 'View',
+  menuOpen: 'Open…',
+  menuSave: 'Save',
+  menuSaveAs: 'Save As…',
+  menuExportCsv: 'Export as CSV…',
+  menuExportPdf: 'Export as PDF…',
+  menuPrint: 'Print…',
+  menuThemeLight: 'Light',
+  menuThemeDark: 'Dark',
+  menuThemeSystem: 'Use System Setting',
+  menuGridFollowsTheme: 'Grid Follows Theme',
+  menuLightGrid: 'Light Grid',
+  menuDarkGrid: 'Dark Grid',
   csvKeepFormatDetail:
     'CSV keeps plain values of a single sheet only — formulas, formatting, and any additional sheets are not saved to the .csv file.',
 }

@@ -537,6 +537,8 @@ html.genoffice-popover-open .ribbon-tabs {
 
 .ribbon-tab-file:hover,
 .ribbon-tab-file.open {
+  /* the tabs' blue hover text would vanish on the File button's blue */
+  color: var(--docs-on-accent);
   background: var(--word-blue-dark);
 }
 

@@ -38,7 +38,7 @@ export function FitTextDialog({
           if (twips !== width) onApply(twips)
         }}
       >
-        <h2>{t('ribbonFitText')}</h2>
+        <h2>{t('ribbonFitTextTitle')}</h2>
         <div className="modal-row margin-row">
           <label>
             {t('ribbonFitWidth')}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { DocTheme, MenuAction, UiTheme } from '../../shared/desktop-api'
+import { tBrowser } from '../i18n/strings-browser'
 import { getDocTheme, getUiTheme, sendMenuAction, setDocTheme, setUiTheme } from './desktop-api'
 
 /**
@@ -60,7 +61,8 @@ export function FileMenu(): ReactNode {
   useEffect(() => {
     if (open === null) return
     const close = (event: Event) => {
-      if (barRef.current && event.target instanceof Node && barRef.current.contains(event.target)) return
+      if (barRef.current && event.target instanceof Node && barRef.current.contains(event.target))
+        return
       setOpen(null)
     }
     const onKey = (event: KeyboardEvent) => {
@@ -85,28 +87,36 @@ export function FileMenu(): ReactNode {
 
   const menus: { label: string; items: Entry[] }[] = [
     {
-      label: 'File',
+      label: tBrowser('menuFile'),
       items: [
-        action('Open…', 'open', `${MOD}O`),
+        action(tBrowser('menuOpen'), 'open', `${MOD}O`),
         'sep',
-        action('Save', 'save', `${MOD}S`),
-        action('Save As…', 'save-as', IS_MAC ? '⇧⌘S' : 'Ctrl+Shift+S'),
+        action(tBrowser('menuSave'), 'save', `${MOD}S`),
+        action(tBrowser('menuSaveAs'), 'save-as', IS_MAC ? '⇧⌘S' : 'Ctrl+Shift+S'),
         'sep',
-        action('Export as CSV…', 'export-csv'),
-        action('Export as PDF…', 'export-pdf'),
-        action('Print…', 'print', `${MOD}P`),
+        action(tBrowser('menuExportCsv'), 'export-csv'),
+        action(tBrowser('menuExportPdf'), 'export-pdf'),
+        action(tBrowser('menuPrint'), 'print', `${MOD}P`),
       ],
     },
     {
-      label: 'View',
+      label: tBrowser('menuView'),
       items: [
-        { label: 'Light', checked: ui === 'light', run: () => pickUi('light') },
-        { label: 'Dark', checked: ui === 'dark', run: () => pickUi('dark') },
-        { label: 'Use System Setting', checked: ui === 'system', run: () => pickUi('system') },
+        { label: tBrowser('menuThemeLight'), checked: ui === 'light', run: () => pickUi('light') },
+        { label: tBrowser('menuThemeDark'), checked: ui === 'dark', run: () => pickUi('dark') },
+        {
+          label: tBrowser('menuThemeSystem'),
+          checked: ui === 'system',
+          run: () => pickUi('system'),
+        },
         'sep',
-        { label: 'Grid Follows Theme', checked: doc === 'follow', run: () => pickDoc('follow') },
-        { label: 'Light Grid', checked: doc === 'light', run: () => pickDoc('light') },
-        { label: 'Dark Grid', checked: doc === 'dark', run: () => pickDoc('dark') },
+        {
+          label: tBrowser('menuGridFollowsTheme'),
+          checked: doc === 'follow',
+          run: () => pickDoc('follow'),
+        },
+        { label: tBrowser('menuLightGrid'), checked: doc === 'light', run: () => pickDoc('light') },
+        { label: tBrowser('menuDarkGrid'), checked: doc === 'dark', run: () => pickDoc('dark') },
       ],
     },
   ]

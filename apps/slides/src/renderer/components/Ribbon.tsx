@@ -1561,6 +1561,7 @@ export function Ribbon({
   // ribbon-tabs window drag region (drag regions swallow mousedown, so a
   // press there could never dismiss otherwise)
   const anyPanelOpen =
+    fileOpen ||
     tableOpen ||
     colorOpen ||
     translateOpen ||
@@ -1588,7 +1589,7 @@ export function Ribbon({
   // onMouseDown without stealing focus, collapsing naturally when the edit
   // commits). The shared installer covers outside mousedown, window blur and
   // the shell app:chrome-pressed relay; panels survive via stopPropagation.
-  useDismissablePopover(anyPanelOpen, closePanels)
+  useDismissablePopover(anyPanelOpen, closePanels, { escape: true })
 
   // ── Responsive collapse (PowerPoint model): the collapsed set is a pure
   // function of the current width, never of resize history — pick the fewest

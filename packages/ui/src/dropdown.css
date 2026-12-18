@@ -70,7 +70,7 @@
     flip-block,
     flip-inline,
     flip-block flip-inline;
-  position-visibility: anchors-visible;
+  position-visibility: anchor-visible;
   z-index: 80;
   box-sizing: border-box;
   display: flex;

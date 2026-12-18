@@ -1,16 +1,29 @@
 /** The PDF print dialog; every field comes off usePrintJob's return value, it owns no state. */
 import { useI18n } from './i18n/locale'
+import { useModalDialog } from './modal-dialog'
 import { IS_MAC, PRINT_DUPLEX_MODES, PRINT_SYSTEM_DIALOG, type PrintJobApi } from './usePrintJob'
 import type { PageParity } from './print'
 import type { PrintDuplex } from '../shared/ipc'
 
 export function PrintDialog({ print }: { print: PrintJobApi }) {
-  const { t } = useI18n()
   // the mask covers the whole app, so mount only when open
   if (!print.printDlg) return null
+  return <PrintDialogCard print={print} />
+}
+
+function PrintDialogCard({ print }: { print: PrintJobApi }) {
+  const { t } = useI18n()
+  const dialogRef = useModalDialog(() => print.setPrintDlg(false))
   return (
     <div className="pdf-modal-mask" onClick={() => print.setPrintDlg(false)}>
-      <div className="pdf-modal" onClick={(e) => e.stopPropagation()}>
+      <div
+        ref={dialogRef}
+        className="pdf-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label={t('print')}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="pdf-modal-title">{t('print')}</div>
         <label className="pdf-modal-row pdf-print-field">
           <span>{t('printPrinter')}</span>
@@ -157,7 +170,6 @@ export function PrintDialog({ print }: { print: PrintJobApi }) {
             }}
             onKeyDown={(e) => {
               if (e.key === 'Enter') print.confirmPrint()
-              else if (e.key === 'Escape') print.setPrintDlg(false)
             }}
           />
         )}

@@ -3,7 +3,8 @@ import { withStepName } from '../commands/undo-names'
 import type { Editor } from '@tiptap/core'
 import type { Mark } from '@tiptap/pm/model'
 import type { Selection, Transaction } from '@tiptap/pm/state'
-import type { RunOpenType } from '@genoffice/docx-engine'
+import type { DocDefaults, RunOpenType, StyleInfo } from '@genoffice/docx-engine'
+import { effectiveSizeHalfPoints, selectedFonts } from '../editor/text-style-resolve'
 import { Dropdown, isSymbolFontFamily, type DropdownOption } from '@genoffice/ui'
 import { useI18n, type StringKey } from '../i18n/locale'
 import { fontFamiliesFor, systemFamiliesBesidesCandidates } from '../font-list'
@@ -296,10 +297,15 @@ export function fontDefaultColor(colorHex: string): string | undefined {
 
 export function FontDialog({
   editor,
+  styles,
+  docDefaults,
   onDefault,
   onClose,
 }: {
   editor: Editor
+  /** the document's styles and defaults, so untouched fields show the inherited font */
+  styles?: Map<string, StyleInfo> | undefined
+  docDefaults?: DocDefaults | undefined
   /** Default…: the dialog's font becomes what new blank documents start with */
   onDefault: (font: FontDefault) => void
   onClose: () => void
@@ -324,10 +330,16 @@ export function FontDialog({
       : 'regular'
 
   const [tab, setTab] = useState<Tab>('font')
-  const [fontEastAsia, setFontEastAsia] = useState((textAttrs.font as string | null) ?? '')
-  const [fontLatin, setFontLatin] = useState((textAttrs.fontAscii as string | null) ?? '')
+  // untouched fields are never applied, so showing the inherited face and size is safe
+  const [inherited] = useState(() => selectedFonts(editor, styles, docDefaults))
+  const [fontEastAsia, setFontEastAsia] = useState(
+    (textAttrs.font as string | null) ?? inherited.fontEastAsia ?? '',
+  )
+  const [fontLatin, setFontLatin] = useState(
+    (textAttrs.fontAscii as string | null) ?? inherited.fontLatin ?? '',
+  )
   const [size, setSize] = useState(
-    textAttrs.sizeHalfPoints ? Number(textAttrs.sizeHalfPoints) / 2 : 11,
+    () => (effectiveSizeHalfPoints(editor, styles, docDefaults) ?? 22) / 2,
   )
   const [style, setStyle] = useState<string>(initialStyle)
   const [color, setColor] = useState(`#${(textAttrs.color as string | null) ?? '000000'}`)

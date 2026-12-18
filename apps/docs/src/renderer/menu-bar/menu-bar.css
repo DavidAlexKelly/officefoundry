@@ -89,6 +89,27 @@
   background: var(--border-subtle);
 }
 
+/* the bar sits above the editor, which takes the rest of the window (it used
+   to take the whole window height too, pushing the status bar off-screen and
+   letting the page scroll the menu bar away). Screen only: print keeps the
+   document flowing on its own */
+@media screen {
+  #root {
+    display: flex;
+    flex-direction: column;
+  }
+
+  #root > .mb-bar {
+    flex: none;
+  }
+
+  #root > .app {
+    flex: 1;
+    height: auto;
+    min-height: 0;
+  }
+}
+
 /* the menu bar is page chrome: a print job (and Save as PDF) is the document alone */
 @media print {
   .mb-bar,

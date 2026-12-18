@@ -310,6 +310,7 @@ import { installSortFormulaRefs } from './sort-formula-refs'
 import { installFilterRangeOutlineSuppression } from './filter-range-outline'
 import { createSheetTabActions } from './sheet-tab-actions'
 import { installVeryHiddenSheetGuard } from './very-hidden-sheets'
+import { installSheetTabLiftFix } from './sheet-tab-lift-fix'
 import { installFormulaBarAutosize } from './formula-bar-autosize'
 import {
   createFunctionArgumentsHost,
@@ -596,6 +597,9 @@ function dateTextKind(value: string): 'date-like' | 'text' {
   return kind
 }
 
+/** how long a finished status message stays in the status area */
+const STATUS_MESSAGE_MS = 8000
+
 export function App({
   queuedWorkbookAtBoot = false,
 }: {
@@ -879,6 +883,13 @@ export function App({
   const [progressivePreview, setProgressivePreview] = useState<
     'appReadOnlyIndexing' | 'appReadOnlyMetadataFailed' | null
   >(null)
+  // a status message is news, not a label: it fades after a while unless it
+  // describes something still under way (opening, a preview, a "…" step)
+  useEffect(() => {
+    if (!message || openingWorkbook || progressivePreview || message.endsWith('…')) return
+    const timer = window.setTimeout(() => setMessage(''), STATUS_MESSAGE_MS)
+    return () => window.clearTimeout(timer)
+  }, [message, openingWorkbook, progressivePreview])
   const previewLock = useRef<string | null>(null)
   const lastPreviewToast = useRef(0)
   const installingFileSkeleton = useRef(false)
@@ -1589,6 +1600,7 @@ export function App({
     // lifecycle Rendered, and Excel draws no outline around a filtered range
     installFilterRangeOutlineSuppression(runtime)
     installVeryHiddenSheetGuard(runtime, lazyWorkbookRef)
+    installSheetTabLiftFix(runtime.univerAPI)
     loadSnapshotIntoUniver(runtime, initialSnapshot, 'new-workbook', 'Untitled')
     univerRef.current = runtime
     // The hidden spare can have a canvas/editor before Univer finishes booting.

@@ -1,10 +1,14 @@
 // What the formula worker gets for `@univerjs/engine-render` (aliased in
 // vite.renderer.config.ts, worker build only). In the worker only
 // `@univerjs/sheets` imports the renderer, for three names: the skeleton its
-// SheetSkeletonService builds per sheet, and two helpers its commands use.
+// SheetSkeletonService builds per sheet, and two helpers its commands use;
+// `@univerjs/sheets-filter` adds the default text color.
 // Commands run on the page, so the worker never lays a sheet out; the real
 // module would bring about 1.1 MB of canvas, font (opentype.js) and language
 // detection (franc) code into the worker for nothing.
+
+/** engine-render's default text color, which the filter's by-color criteria compare against */
+export const COLOR_BLACK_RGB = 'rgb(0,0,0)'
 
 /** Rounds `num` to `accurate` decimal places, as engine-render does. */
 export function precisionTo(num: number, accurate: number): number {

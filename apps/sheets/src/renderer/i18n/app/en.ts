@@ -291,7 +291,7 @@ export const en = {
   appSavedTwoPhase: 'Saved.',
   appSaveSecondFailed:
     'The structure is saved, but the second phase (PivotTables/tables/defined names) failed: {reason}',
-  appReadyInitial: 'Ready for a local, deterministic AI command.',
+  appReadyInitial: 'Ready',
   appAiThinking: 'AI is thinking…',
   appAiDone: 'AI finished',
   appAiTurnLimit:
@@ -353,7 +353,7 @@ export const en = {
   appPreviewOtherWorkbook: 'The preview belonged to a different workbook — create a new one.',
   appPreviewSheetGone: 'The previewed sheet no longer exists — create a new preview.',
   appWorkbookChangedSincePreview: 'The workbook changed since the preview — create a new preview.',
-  appAppliedJournaled: 'Applied — the changes are journaled; save with ⌘S.',
+  appAppliedJournaled: 'Applied — save with ⌘S.',
   appUndoCommitted: 'Undo committed as revision {revision}.',
   appUndoFailed: 'Unable to undo.',
   appAutoFilterCreateFailed: 'Unable to create the auto-filter.',
@@ -474,7 +474,7 @@ export const en = {
     'Workbook statistics: {sheets} sheets · {cells} cells with data · {formulas} formulas{note}.',
   appFrozenAtSelection: 'Frozen at the selection — saves with ⌘S.',
   appSelectCellsFirst: 'Select the cells first.',
-  appCellStyleApplied: 'Cell style applied — it journals like any format edit (⌘S to save).',
+  appCellStyleApplied: 'Cell style applied — save with ⌘S.',
   appSelectRangeFirst: 'Select a cell range first.',
   appSettingNeedsFile: 'Open an XLSX file first — this setting saves to the file only.',
   appTooManyCellsForSetting: 'Select fewer than 10,000 cells for this setting.',
@@ -485,6 +485,7 @@ export const en = {
   appAutofnSelectCells: 'Select the cells to aggregate — {fn} goes in the row below.',
   appRowBelowStreaming: 'The row below is still streaming in — try again in a moment.',
   appAutofnInserted: '{fn} inserted below the selection.',
+  appAutofnInsertedHere: '{fn} of {range} inserted.',
   appSortedCustom: 'Sorted by your custom levels.',
   appDedupeNeedsFullLoad:
     'Removing duplicates needs the fully-loaded mode — this workbook is too large and streams partially.',
@@ -633,7 +634,7 @@ export const en = {
   appLinkSheetNotFound: 'Sheet "{name}" was not found.',
   appLinkJumpFailed: 'Unable to jump to {location}.',
   appClosureActive:
-    '{count} formulas recalculate live (closure mode); the rest of the workbook streams on demand.',
+    '{count} formulas recalculate live; the rest of the workbook loads as you scroll.',
   appRecalcPartial:
     'Formulas recalculated from your edits — {count} kept cached values (functions the fallback engine lacks).',
   appRecalcDone: 'Formulas recalculated from your edits ({count} cells, engine fallback).',
@@ -643,7 +644,7 @@ export const en = {
   appIndexing: 'Indexing {name}: {rows} rows ready.',
   appStreamingRows: 'Streaming {name}: {rows} rows available.',
   appLoadRangeFailed: 'Unable to load the visible range.',
-  appFullyLoaded: 'Workbook fully loaded — formulas recalculate live, rows/columns editable.',
+  appFullyLoaded: 'Workbook fully loaded.',
   appRangeMustBeVector: '{range} must be a single row or a single column of cells.',
   appRangeTooManyCells: '{range} covers more than {max} cells.',
   appCopyLoadingRange: 'Loading {range} for copy…',

@@ -140,7 +140,7 @@ export const en = {
   appStatusIconInserted: 'Inserted icon "{name}"',
   appStatusIconInsertFailed: 'Failed to insert icon',
   appStatusImageUnsupported: '{ext} images are not supported yet',
-  appStatusChartInserted: 'Chart inserted (sample data; you can edit the data in PowerPoint)',
+  appStatusChartInserted: 'Chart inserted with sample data; use Edit Data to change it',
   appStatusSmartArtInserted: 'Inserted SmartArt "{name}" (shape group; double-click to edit text)',
   appStatusDiagramInserted: 'Inserted SmartArt "{name}" (double-click to edit its text)',
   appSmartArtTextTitle: 'SmartArt Text',
@@ -168,7 +168,7 @@ export const en = {
   appStatusRecordingUnavailable:
     'Screen recording unavailable (permission denied or selection canceled)',
   appStatusTransitionAll: 'Transition applied to all slides',
-  appStatusTransitionSet: 'Transition set (takes effect in PowerPoint slide shows)',
+  appStatusTransitionSet: 'Transition applied',
   appStatusAnimRemoved: 'Animations removed from the selected shapes',
   appStatusAnimSet:
     'Animation set (plays step by step during slide shows; also works in PowerPoint)',
@@ -404,7 +404,7 @@ export const en = {
   appSectionHeaderTitle: 'Click to collapse/expand; right-click to manage the section',
   appNotesLabel: 'Notes',
   appNotesClickToAdd: 'Click to add notes',
-  appNotesPlaceholder: 'Click to add speaker notes (saved into the .pptx)',
+  appNotesPlaceholder: 'Click to add notes',
   appNotesShow: 'Show notes',
   appNotesHide: 'Hide notes',
   appAiRailExpand: 'Expand AI assistant',

@@ -5911,7 +5911,7 @@ export function App() {
       {propsDialog && (
         <PropertiesDialog
           props={propsDialog}
-          fileName={path ? baseName(path) : t('appStatusNewBlank')}
+          fileName={path ? baseName(path) : t('appUntitledPresentation')}
           slideCount={slides.length}
           onClose={() => setPropsDialog(null)}
           onApply={(changes) => {
