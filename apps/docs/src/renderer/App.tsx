@@ -60,7 +60,14 @@ import {
 } from '@tiptap/pm/model'
 import { NodeSelection, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { CellSelection } from '@tiptap/pm/tables'
-import { Dropdown, ImageViewer, createZoomWheelClassifier, useAutoSavePref } from '@genoffice/ui'
+import {
+  BusyIndicator,
+  Dropdown,
+  ImageViewer,
+  LoadingCard,
+  createZoomWheelClassifier,
+  useAutoSavePref,
+} from '@genoffice/ui'
 import { commentAnchors, commentIdsAt } from './editor/comments'
 import { isCommandLetter } from './command-letter'
 import {
@@ -11933,9 +11940,14 @@ export function App() {
                   </div>
                 ) : (
                   <div className="start-screen start-booting">
-                    {importProgress
-                      ? t('appStartConvertingPdf', { percent: importPercent(importProgress) })
-                      : t('appStartOpening')}
+                    <LoadingCard
+                      label={
+                        importProgress
+                          ? t('appStartConvertingPdf', { percent: importPercent(importProgress) })
+                          : t('appStartOpening')
+                      }
+                      value={importProgress ? importPercent(importProgress) / 100 : undefined}
+                    />
                   </div>
                 )}
               </main>
@@ -13544,6 +13556,9 @@ export function App() {
           onCancel={cancelDocPwd}
         />
       )}
+      {/* slow work (converting, opening, saving, exporting) shows a loading bar;
+          before a document exists the start screen shows it instead */}
+      {doc && <BusyIndicator />}
 
       {showProtectDialog && (
         <ProtectDialog

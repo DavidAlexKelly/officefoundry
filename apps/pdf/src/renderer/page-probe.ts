@@ -28,15 +28,18 @@ const FALLBACK: PageGeometry = { width: 595, height: 842, rotate: 0, origin: [0,
  * document over a single getPage rejection, leaving a white viewer and the
  * error only in the console).
  */
-export async function probePageGeometry(doc: {
-  numPages: number
-  getPage: (n: number) => Promise<{
-    getViewport: (o: { scale: number; rotation: number }) => { width: number; height: number }
-    rotate?: number | null
-    view: number[]
-    userUnit?: number | null
-  }>
-}): Promise<PageProbeResult> {
+export async function probePageGeometry(
+  doc: {
+    numPages: number
+    getPage: (n: number) => Promise<{
+      getViewport: (o: { scale: number; rotation: number }) => { width: number; height: number }
+      rotate?: number | null
+      view: number[]
+      userUnit?: number | null
+    }>
+  },
+  onProgress?: (done: number, total: number) => void,
+): Promise<PageProbeResult> {
   const pages: PageGeometry[] = []
   const failures: PageProbeFailure[] = []
   let lastGood = FALLBACK
@@ -58,6 +61,7 @@ export async function probePageGeometry(doc: {
       failures.push({ page: i, message: err instanceof Error ? err.message : String(err) })
       pages.push(lastGood)
     }
+    onProgress?.(i, doc.numPages)
   }
   return { pages, failures }
 }

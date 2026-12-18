@@ -655,6 +655,7 @@ export const en = {
   exportImagesJpg: 'Export as JPG',
   exportImagesAllJpg: 'Export every page as a separate JPG',
   exporting: 'Exporting…',
+  comparing: 'Comparing documents…',
   convertPdf: 'PDF Converter',
   convertPdfTip: 'Convert this PDF to Word / Excel / PPT',
   convertToWord: 'PDF to Word',

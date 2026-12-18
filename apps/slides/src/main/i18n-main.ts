@@ -28,6 +28,8 @@ export const tMain = createI18n({
     filterSupported: 'Supported Files',
     filterAll: 'All Files',
     untitledDeck: 'Untitled Presentation',
+    busyOpening: 'Opening…',
+    busyConverting: 'Converting presentation…',
     autosaveFoundTitle: 'Recovered version found',
     autosaveDiskNewer:
       'Note: the file on disk was modified after this recovery copy was saved. Restoring replaces those newer changes.',

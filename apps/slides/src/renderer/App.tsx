@@ -203,6 +203,7 @@ import { defaultNewSlideSize } from './slide-size'
 import { defaultNewGrid } from './use-grid-guides'
 import { CutoutDialog } from './components/CutoutDialog'
 import {
+  LoadingCard,
   createWheelPager,
   createZoomWheelClassifier,
   useAutoSavePref,
@@ -4682,7 +4683,9 @@ export function App() {
           )}
           <div className="workspace">
             {!slide ? (
-              <div className="start-screen start-booting">{t('appStartOpening')}</div>
+              <div className="start-screen start-booting">
+                <LoadingCard label={t('appStartOpening')} />
+              </div>
             ) : viewMode === 'reading' ? (
               (() => {
                 // Reading view: page fills the available area, click/arrow keys to turn pages, Esc to exit

@@ -561,6 +561,7 @@ export const en = {
   appNoEditsToSave: 'No edits to save yet.',
   appSheetOrderReadFailed: 'Unable to read the sheet order — try again.',
   appSavingEdits: 'Saving {count} edit(s)…',
+  appSaving: 'Saving…',
   appSaveCanceled: 'Save canceled.',
   appSaved: 'Saved.',
   appSaveFailed: 'Unable to save the workbook.',

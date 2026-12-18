@@ -45,7 +45,8 @@ import {
   PDF_IMPORT_MAX_PAGES,
   PdfImportError,
 } from './pdf-import'
-import { setImportProgress } from './import-progress'
+import { importPercent, setImportProgress } from './import-progress'
+import { withBusy } from '@genoffice/ui'
 
 /**
  * The browser's stand-in for the desktop bridge Docs was written against.
@@ -292,7 +293,15 @@ const pdfViewDeps = {
   async exportConverted(name: string, pdf: Uint8Array, format: 'pptx' | 'xlsx'): Promise<void> {
     let bytes: Uint8Array
     try {
-      bytes = await convertPdfInWorker(pdf, format)
+      const label = format === 'pptx' ? 'appConvertingToPptx' : 'appConvertingToXlsx'
+      bytes = await withBusy(
+        { label: t(label, { percent: 0 }), value: 0, blocking: true },
+        (busy) =>
+          convertPdfInWorker(pdf, format, undefined, undefined, (progress) => {
+            const percent = importPercent(progress)
+            busy.update({ label: t(label, { percent }), value: percent / 100 })
+          }),
+      )
     } catch (error) {
       window.alert(importFailureMessage(name, error))
       return
@@ -334,13 +343,28 @@ async function convertLegacy(
   bytes: Uint8Array,
 ) {
   // untrusted files: each conversion runs in a worker of its own
-  if (kind !== 'pdf') return convertLegacyToDocxInWorker(kind, bytes)
-  setImportProgress({ done: 0, total: 1 })
-  try {
-    return await convertPdfToDocxInWorker(bytes, undefined, undefined, setImportProgress)
-  } finally {
-    setImportProgress(null)
+  // the result replaces what Word shows: a blocking bar while it converts
+  // (the start screen shows the same progress when no document is open yet)
+  if (kind !== 'pdf') {
+    return withBusy({ label: t('appConvertingDocument'), blocking: true }, () =>
+      convertLegacyToDocxInWorker(kind, bytes),
+    )
   }
+  setImportProgress({ done: 0, total: 1 })
+  return withBusy(
+    { label: t('appStartConvertingPdf', { percent: 0 }), value: 0, blocking: true },
+    async (busy) => {
+      try {
+        return await convertPdfToDocxInWorker(bytes, undefined, undefined, (progress) => {
+          setImportProgress(progress)
+          const percent = importPercent(progress)
+          busy.update({ label: t('appStartConvertingPdf', { percent }), value: percent / 100 })
+        })
+      } finally {
+        setImportProgress(null)
+      }
+    },
+  )
 }
 
 const known = new Map<string, string>()

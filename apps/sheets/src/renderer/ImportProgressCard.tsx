@@ -8,6 +8,7 @@
  */
 import type { ImportProgress } from './import-progress'
 import { importPercent } from './import-progress'
+import { ProgressBar } from '@genoffice/ui'
 
 export interface ImportProgressCardProps {
   /** how far the import is, or null when nothing is importing */
@@ -30,6 +31,8 @@ export function ImportProgressCard({
   return (
     <div className="workbook-opening-card">
       <div>{label}</div>
+      {/* no count (a .xlsx parse reports none): the shared bar slides */}
+      {!progress && <ProgressBar className="workbook-opening-bar" label={label} />}
       {progress && (
         <>
           <div

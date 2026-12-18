@@ -5158,3 +5158,8 @@ button {
   color: var(--danger);
   font-size: 12px;
 }
+
+/* the OCR toast's loading bar */
+.pdf-toast-progress {
+  width: 140px;
+}

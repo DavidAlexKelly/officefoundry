@@ -68,7 +68,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react'
-import { useAutoSavePref, ImageViewer } from '@genoffice/ui'
+import { BusyIndicator, useAutoSavePref, ImageViewer, withBusy } from '@genoffice/ui'
 
 import {
   CellValueType,
@@ -4568,7 +4568,14 @@ export function App({
     if (mode === 'recovery' && gate.busy) return { ok: false }
     return gate.run(async () => {
       if (!(await commitActiveEditor())) return { ok: false }
-      return handleSaveImpl(saveContext(), mode, quiet, explicitTarget, defaultName)
+      // a plain save shows a loading bar while the workbook is written; quiet
+      // saves and recovery copies stay silent, and Save As has its dialog first
+      if (mode !== 'save' || quiet) {
+        return handleSaveImpl(saveContext(), mode, quiet, explicitTarget, defaultName)
+      }
+      return withBusy({ label: t('appSaving') }, () =>
+        handleSaveImpl(saveContext(), mode, quiet, explicitTarget, defaultName),
+      )
     })
   }
   async function updateWorkbookPassword(newPassword: string): Promise<string | null> {
@@ -5068,6 +5075,7 @@ export function App({
         onGetConsolidateDefault={() => consolidateDefaultReferenceImpl(dataToolsContext())}
         onApplyHeaderFooter={(result) => handleApplyHeaderFooterImpl(pageLayoutContext(), result)}
       />
+      <BusyIndicator />
       {openingWorkbook && (
         <div className="workbook-opening-screen" role="status" aria-live="polite">
           <ImportProgressCard

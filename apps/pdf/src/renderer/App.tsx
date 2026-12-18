@@ -205,7 +205,14 @@ import {
 import type { CharStyle } from './color-runs'
 import { platformShortcuts } from '@genoffice/i18n'
 import { PDF_CLOSE_MESSAGE, embeddingHostKind, postToEmbedder } from '../shared/embed'
-import { Dropdown, useDismissablePopover, useRibbonCollapse } from '@genoffice/ui'
+import {
+  Dropdown,
+  LoadingCard,
+  ProgressBar,
+  startBusy,
+  useDismissablePopover,
+  useRibbonCollapse,
+} from '@genoffice/ui'
 import { useI18n } from './i18n/locale'
 import type { StringKey } from './i18n/locale'
 import { useAutosave } from './useAutosave'
@@ -442,6 +449,8 @@ export default function App() {
   })
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null)
   const [filePath, setFilePath] = useState('')
+  /** how far the open has got (share of pages probed), for the opening screen's bar */
+  const [openProgress, setOpenProgress] = useState<number | undefined>(undefined)
   const [status, setStatus] = useState<'loading' | 'error' | 'empty' | 'password' | 'ready'>(
     'loading',
   )
@@ -1122,6 +1131,25 @@ export default function App() {
   /** A pass is in flight: the Recognize command must not start a second one
       over the same controller. */
   const [ocrRunning, setOcrRunning] = useState(false)
+  // saving, exporting and comparing put a loading bar up for as long as they run
+  useEffect(() => {
+    if (saveState !== 'saving') return
+    const busy = startBusy({ label: t('saving') })
+    return () => busy.done()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- t is not stable (CLAUDE.md)
+  }, [saveState])
+  useEffect(() => {
+    if (exporting === null) return
+    const busy = startBusy({ label: t('exporting') })
+    return () => busy.done()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- t is not stable (CLAUDE.md)
+  }, [exporting])
+  useEffect(() => {
+    if (!compareBusy) return
+    const busy = startBusy({ label: t('comparing') })
+    return () => busy.done()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- t is not stable (CLAUDE.md)
+  }, [compareBusy])
   const [ocrRun, setOcrRun] = useState<{
     done: number
     total: number
@@ -1342,7 +1370,11 @@ export default function App() {
           diskPasswordRef.current = null
         }
         setProtectionDirty(false)
-        const probe = await probePageGeometry(loaded)
+        const probe = await probePageGeometry(loaded, (done, total) => {
+          // the opening screen's bar: probing every page is the long part of a big PDF
+          const share = Math.floor((100 * done) / total) / 100
+          setOpenProgress((prev) => (prev === share ? prev : share))
+        })
         for (const geo of probe.pages) {
           all.push({ width: geo.width, height: geo.height })
           rots.push(geo.rotate)
@@ -4778,6 +4810,7 @@ export default function App() {
         pendingDiskPasswordRef.current = undefined
       }
       setFilePath(targetPath)
+      setOpenProgress(undefined)
       setStatus('loading')
       try {
         await loadDoc(targetPath, doc)
@@ -7174,6 +7207,7 @@ export default function App() {
           }}
           onSubmit={() => {
             passwordRef.current = pwInput
+            setOpenProgress(undefined)
             setStatus('loading')
             void openPath(filePath)
           }}
@@ -7193,13 +7227,17 @@ export default function App() {
     return (
       <div className="app">
         <div className="pdf-placeholder">
-          {status === 'loading'
-            ? t('loading')
-            : status === 'error'
-              ? openError
-                ? `${t('loadError')}: ${openError}`
-                : t('loadError')
-              : t('noFile')}
+          {status === 'loading' ? (
+            <LoadingCard label={t('loading')} value={openProgress} />
+          ) : status === 'error' ? (
+            openError ? (
+              `${t('loadError')}: ${openError}`
+            ) : (
+              t('loadError')
+            )
+          ) : (
+            t('noFile')
+          )}
         </div>
       </div>
     )
@@ -7488,6 +7526,7 @@ export default function App() {
     setCertSignDlg(false)
     const scrollTop = scrollRef.current?.scrollTop ?? 0
     setFilePath(path)
+    setOpenProgress(undefined)
     setStatus('loading')
     try {
       await loadDoc(path, doc)
@@ -10603,6 +10642,13 @@ export default function App() {
                         })
                       : t('ocrStopped', { done: ocrRun.done, total: ocrRun.total })}
                 </span>
+                {ocrRun.stop === null && (
+                  <ProgressBar
+                    className="pdf-toast-progress"
+                    value={ocrRun.total > 0 ? ocrRun.done / ocrRun.total : undefined}
+                    label={t('ocrRunning', { done: ocrRun.done, total: ocrRun.total })}
+                  />
+                )}
                 {ocrRun.stop === null ? (
                   <button type="button" onClick={() => ocrAbortRef.current?.abort()}>
                     {t('cancel')}

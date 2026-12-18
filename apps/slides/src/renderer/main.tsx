@@ -10,8 +10,10 @@ import { installCanvasKerning } from './canvas-kerning'
 import { AudienceWindow } from './components/AudienceWindow'
 import { MenuBar } from './menu-bar/MenuBar'
 import { LocaleProvider, setModuleLang } from './i18n/locale'
+import { BusyIndicator } from '@genoffice/ui'
 import type { UiTheme } from '../shared/ipc'
 import '@genoffice/ui/tokens.css'
+import '@genoffice/ui/progress-bar.css'
 import '@genoffice/ui/screentip.css'
 import '@genoffice/ui/color-picker.css'
 import '@genoffice/ui/dropdown.css'
@@ -80,6 +82,7 @@ async function bootstrap(): Promise<void> {
           <div className="slides-frame">
             <MenuBar />
             <App />
+            <BusyIndicator />
           </div>
         )}
       </LocaleProvider>
