@@ -20,13 +20,13 @@ import {
   registerPdfIpc,
   setPdfFontsReady,
 } from '../main/pdf-main'
-import { PDF_CHANNELS, type PdfConvertFormat, type UiTheme } from '../shared/ipc'
+import { PDF_CHANNELS, type UiTheme } from '../shared/ipc'
 import {
   PDF_CONVERT_MESSAGE,
-  PDF_THEME_MESSAGE,
-  embedParam,
+  type PdfConvertTarget,
+  embeddedTheme as wordTheme,
   embeddingHostKind,
-  fromEmbedder,
+  onEmbedderTheme,
   postToEmbedder,
 } from '../shared/embed'
 import { loadAuthorName } from './desktop-utils'
@@ -76,10 +76,13 @@ async function loadBundledFonts(): Promise<void> {
 
 export const PREF_THEME = 'ui.theme'
 
-/** the theme in the frame's address, until Word says it changed */
+const isUiTheme = (value: unknown): value is UiTheme =>
+  value === 'light' || value === 'dark' || value === 'system'
+
+/** Word's theme, while the editor works inside Word */
 function embeddedTheme(): UiTheme | null {
-  const theme = embedParam('theme')
-  return theme === 'light' || theme === 'dark' || theme === 'system' ? theme : null
+  const theme = wordTheme()
+  return isUiTheme(theme) ? theme : null
 }
 
 /** what the desktop shell answered for every editor window */
@@ -89,14 +92,11 @@ function registerShellChannels(): void {
   let theme: UiTheme = embeddedTheme() ?? getHost().prefs.get<UiTheme>(PREF_THEME, 'system')
   ipcMain.handle(PDF_CHANNELS.getTheme, () => theme)
   if (embedded) {
-    window.addEventListener('message', (event: MessageEvent) => {
-      if (!fromEmbedder(event)) return
-      const data = event.data as { type?: string; theme?: unknown } | null
-      if (data?.type !== PDF_THEME_MESSAGE) return
-      if (data.theme === 'light' || data.theme === 'dark' || data.theme === 'system') {
-        theme = data.theme
-        send(PDF_CHANNELS.themeChanged, theme)
-      }
+    // Word's theme, each time Word opens the editor and while it is open
+    onEmbedderTheme((next) => {
+      if (!isUiTheme(next) || next === theme) return
+      theme = next
+      send(PDF_CHANNELS.themeChanged, theme)
     })
   } else {
     getHost().prefs.subscribe(PREF_THEME, (value) => {
@@ -108,7 +108,7 @@ function registerShellChannels(): void {
   ipcMain.on('app:chrome-pressed', () => undefined)
 }
 
-const CONVERTIBLE: ReadonlySet<PdfConvertFormat> = new Set(['docx', 'pptx', 'xlsx'])
+const CONVERTIBLE: ReadonlySet<string> = new Set<PdfConvertTarget>(['docx', 'pptx', 'xlsx'])
 
 /**
  * Convert ▸ Word / Excel / PowerPoint: Word converts (it has the converter and
@@ -117,7 +117,8 @@ const CONVERTIBLE: ReadonlySet<PdfConvertFormat> = new Set(['docx', 'pptx', 'xls
  */
 function registerConvert(): void {
   ipcMain.handle(PDF_CHANNELS.convertOffice, async (event, format: unknown) => {
-    if (typeof format !== 'string' || !CONVERTIBLE.has(format as PdfConvertFormat)) return
+    if (typeof format !== 'string' || !CONVERTIBLE.has(format)) return
+    const target = format as PdfConvertTarget
     if (!embeddingHostKind()) {
       await showMessageBox({
         type: 'info',
@@ -132,7 +133,7 @@ function registerConvert(): void {
     const bytes = new Uint8Array(await readFile(path))
     postToEmbedder({
       type: PDF_CONVERT_MESSAGE,
-      format,
+      format: target,
       name: hostNameOf(path) || basename(path),
       bytes,
     })
@@ -158,11 +159,19 @@ export function startPdfBackend(): Promise<void> {
     registerShellChannels()
     registerPdfIpc()
     registerConvert()
-    const initial = await getHost()
-      .initialDocument('docs')
-      .catch(() => null)
-    openPdfInPage(initial ? adoptHostDocument(initial) : null)
+    await openHostDocument()
     await import('../preload/index')
   })()
   return started
+}
+
+/**
+ * Show the host's document: at start, and each time Word opens another PDF
+ * in the editor (the host's initialDocument is then that PDF).
+ */
+export async function openHostDocument(): Promise<void> {
+  const initial = await getHost()
+    .initialDocument('docs')
+    .catch(() => null)
+  openPdfInPage(initial ? adoptHostDocument(initial) : null)
 }

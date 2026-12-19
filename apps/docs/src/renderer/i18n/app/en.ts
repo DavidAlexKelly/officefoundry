@@ -365,6 +365,7 @@ export const en = {
   appPdfImportPassword:
     '{name} is password protected. Password-protected PDF files cannot be opened.',
   appPdfImportFailed: '{name}: this PDF file could not be converted.',
+  appPdfEditorFailed: '{name}: the PDF editor could not open this file.',
   appDocPwdTitle: 'Password Protected',
   appDocPwdBody: '"{name}" is password protected. Enter the password to open it.',
   appDocPwdLabel: 'Password',

@@ -3,9 +3,10 @@
   "version": "0.1.0",
   "license": "Apache-2.0",
   "private": true,
-  "description": "PDF editor for the browser: PDF.js render and text layer, PDFium and pdf-lib edits; Word opens PDFs in it",
+  "description": "PDF editor for the browser: PDF.js render and text layer, PDFium and pdf-lib edits; Word runs it in its own page to open PDFs",
   "exports": {
-    "./embed": "./src/shared/embed.ts"
+    "./embed": "./src/shared/embed.ts",
+    "./embedded": "./src/embedded.tsx"
   },
   "scripts": {
     "dev": "vite --config vite.renderer.config.ts",

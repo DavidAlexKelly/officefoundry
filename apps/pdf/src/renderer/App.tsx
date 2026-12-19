@@ -297,7 +297,7 @@ import { buildOcrBakeInserts } from './ocr-bake'
 import { planEditOps, reduceBucket } from './edit-ops'
 import type { Bucket, Op, OpContext, PlanResult } from './edit-ops'
 import { rectsNear } from './edit-state'
-import { useEmbedderSaveRequest, useWidgetSync } from './widget-sync'
+import { useEmbedderSaveRequest } from './embed-save'
 import type {
   StampConfig,
   SavedAnnot,
@@ -402,7 +402,8 @@ import {
 GlobalWorkerOptions.workerSrc = workerUrl
 
 /** framed in Word's window: the ribbon offers Edit in Word and Close */
-const EMBEDDED = embeddingHostKind() !== null
+/** inside Word: read when the editor renders (Word opens it after this module loads) */
+const isEmbedded = (): boolean => embeddingHostKind() !== null
 
 /** How close (display px) a click or the eraser must come to a drawn shape's stroke */
 const ERASE_REACH_PX = 8
@@ -4690,7 +4691,6 @@ export default function App() {
   }
 
   // as the PDF widget in Workshop: report the document's state, save on request
-  useWidgetSync({ filePath, dirty, currentPage, pageCount }, () => save())
   useEmbedderSaveRequest(() => save())
 
   // Drain queued saves. This effect runs after every commit, so by the time it fires
@@ -7803,7 +7803,7 @@ export default function App() {
               XFA
             </span>
           )}
-          {EMBEDDED && (
+          {isEmbedded() && (
             <>
               <button
                 className="tb-embed-btn"

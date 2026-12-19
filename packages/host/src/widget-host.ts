@@ -135,8 +135,7 @@ export function createWidgetHost(bridge: WidgetBridge): OfficeHost {
       }
       if (!id) return null
       try {
-        // the create action's `app` parameter names the editor; the PDF widget says "pdf"
-        const doc = await host.initialDocument(bridge.widget === 'pdf' ? ('pdf' as OfficeApp) : app)
+        const doc = await host.initialDocument(app)
         openedId = doc?.id ?? null
         if (doc) report('documentLoaded', { fileName: doc.name, dirty: false, lastError: '' })
         return doc && readOnly ? { ...doc, readOnly: true } : doc
