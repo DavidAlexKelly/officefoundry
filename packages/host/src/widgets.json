@@ -22,6 +22,10 @@
       "displayName": "Setup: version property (optional)",
       "type": "string"
     },
+    "modifiedProperty": {
+      "displayName": "Setup: last modified property (optional; File > Open lists newest first)",
+      "type": "string"
+    },
     "saveVersionAction": {
       "displayName": "Setup: save version action",
       "type": "string"
@@ -65,8 +69,8 @@
   },
   "events": {
     "documentLoaded": {
-      "displayName": "Document loaded",
-      "parameterUpdateIds": ["fileName", "dirty", "lastError"]
+      "displayName": "Document loaded (at start, from File > Open, or a new Document)",
+      "parameterUpdateIds": ["documentId", "fileName", "dirty", "lastError"]
     },
     "documentSaved": {
       "displayName": "Document saved",

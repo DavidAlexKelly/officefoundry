@@ -25,6 +25,7 @@ function fakeBridge(): WidgetBridge & { reports: unknown[]; fireSave: () => void
       return () => (saveHandler = null)
     },
     reload: () => undefined,
+    reportedValue: () => undefined,
     reports,
     fireSave: () => saveHandler?.(),
   }

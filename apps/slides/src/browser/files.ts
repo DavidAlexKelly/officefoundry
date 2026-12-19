@@ -130,6 +130,11 @@ export function newExportDir(): string {
   return dir
 }
 
+/** the host document behind a path; its id is null until a new document's first save */
+export function trackedDocument(path: string): { id: string | null; name: string } | null {
+  return tracked.get(path) ?? null
+}
+
 /** the host id behind a path, for draft keys and titles */
 export function hostIdOf(path: string): string | null {
   return tracked.get(path)?.id ?? null

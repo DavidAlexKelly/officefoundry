@@ -40,6 +40,7 @@ const SETUP = {
 
 beforeEach(() => vi.resetModules())
 afterEach(() => {
+  document.body.replaceChildren()
   delete window.__PALANTIR_WIDGET_API__
   vi.unstubAllGlobals()
   vi.useRealTimers()
@@ -123,7 +124,124 @@ describe('createWidgetHost', () => {
     expect((init.headers as Record<string, string>).Authorization).toBe('Bearer widgets-auth')
     expect(runtime.events()[0]).toMatchObject({
       eventId: 'documentLoaded',
-      parameterUpdates: { fileName: 'Plan.docx', dirty: false, lastError: '' },
+      parameterUpdates: { documentId: 'pk-7', fileName: 'Plan.docx', dirty: false, lastError: '' },
+    })
+  })
+
+  /** objects by primary key; any other request is the File ▸ Open list */
+  function ontologyFetch(objects: Record<string, string>) {
+    return vi.fn(async (url: string, _init?: RequestInit) => {
+      const content = /\/objects\/Doc\/([^/]+)\/attachments\/file\/content$/.exec(url)
+      if (content) return new Response(new Uint8Array([7]))
+      const one = /\/objects\/Doc\/([^/?]+)$/.exec(url)
+      if (one && one[1] !== 'search')
+        return new Response(JSON.stringify({ name: objects[decodeURIComponent(one[1]!)] }))
+      return new Response(
+        JSON.stringify({
+          data: Object.entries(objects).map(([pk, name]) => ({ __primaryKey: pk, name })),
+        }),
+      )
+    })
+  }
+
+  it("File ▸ Open lists the Foundry documents and keeps the chosen one's key", async () => {
+    const fetchMock = ontologyFetch({
+      'pk-1': 'Plan.docx',
+      'pk-2': 'Budget.xlsx',
+      'pk-3': 'Scan.pdf',
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const { runtime, host } = await setup({ ...SETUP })
+    await host.initialDocument('docs')
+    const picked = host.pickDocument({ accept: ['.docx', '.pdf'], description: 'Word documents' })
+    await vi.waitFor(() =>
+      expect(document.querySelectorAll('.gx-docpick li[data-index]').length).toBe(2),
+    )
+    const names = [...document.querySelectorAll('.gx-docpick li[data-index] span')].map(
+      (span) => span.textContent,
+    )
+    expect(names).toEqual(['Plan.docx', 'Scan.pdf'])
+    const search = fetchMock.mock.calls.find(([url]) => url.endsWith('/objects/Doc/search'))!
+    expect(JSON.parse(String(search[1]!.body))).toMatchObject({ select: ['name'], pageSize: 100 })
+    ;(document.querySelectorAll('.gx-docpick li[data-index]')[1] as HTMLElement).click()
+    ;(document.querySelector('.gx-docpick-primary') as HTMLButtonElement).click()
+    const doc = await picked
+    expect(doc).toMatchObject({ id: 'pk-3', name: 'Scan.pdf' })
+    expect(document.querySelector('.gx-docpick')).toBeNull()
+    // the editor puts it on screen: Workshop's documentId follows
+    host.opened!({ id: doc!.id, name: doc!.name })
+    expect(runtime.events().at(-1)).toMatchObject({
+      eventId: 'documentLoaded',
+      parameterUpdates: { documentId: 'pk-3', fileName: 'Scan.pdf' },
+    })
+  })
+
+  it('File ▸ Open can still take a file from this computer, as a new document', async () => {
+    vi.stubGlobal('fetch', ontologyFetch({}))
+    const { host } = await setup({ ...SETUP })
+    await host.initialDocument('docs')
+    const picked = host.pickDocument({ accept: ['.docx'], description: 'Word documents' })
+    await vi.waitFor(() => expect(document.querySelector('.gx-docpick')).not.toBeNull())
+    const input = new Promise<HTMLInputElement>((resolve) => {
+      const observer = new MutationObserver(() => {
+        const found = document.querySelector<HTMLInputElement>('input[type=file]')
+        if (found) {
+          observer.disconnect()
+          resolve(found)
+        }
+      })
+      observer.observe(document.body, { childList: true, subtree: true })
+    })
+    const local = [...document.querySelectorAll<HTMLButtonElement>('.gx-docpick button')].find(
+      (button) => button.textContent === 'From this computer…',
+    )!
+    local.click()
+    const fileInput = await input
+    Object.defineProperty(fileInput, 'files', {
+      value: [new File([new Uint8Array([1])], 'Mine.docx')],
+    })
+    fileInput.dispatchEvent(new Event('change'))
+    expect(await picked).toMatchObject({ id: '', name: 'Mine.docx' })
+  })
+
+  it('opens a document chosen in Workshop later, in place', async () => {
+    vi.stubGlobal('fetch', ontologyFetch({ 'pk-1': 'One.docx', 'pk-2': 'Two.docx' }))
+    const { runtime, host } = await setup({ ...SETUP, documentId: 'pk-1' })
+    const requests: string[] = []
+    host.onOpenRequest!((doc) => {
+      requests.push(doc.id)
+      host.opened!({ id: doc.id, name: doc.name })
+    })
+    await host.initialDocument('docs')
+    // Workshop echoing the key it was told about is not a request
+    runtime.params({ ...SETUP, documentId: 'pk-1' })
+    runtime.params({ ...SETUP, documentId: 'pk-2' })
+    await vi.waitFor(() => expect(requests).toEqual(['pk-2']))
+    expect(runtime.events().at(-1)).toMatchObject({
+      eventId: 'documentLoaded',
+      parameterUpdates: { documentId: 'pk-2', fileName: 'Two.docx' },
+    })
+    expect(runtime.sent.some((m) => m.type === 'widget.reload')).toBe(false)
+  })
+
+  it('asks before a document chosen in Workshop replaces unsaved work', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.stubGlobal('fetch', ontologyFetch({ 'pk-1': 'One.docx', 'pk-2': 'Two.docx' }))
+    const confirm = vi.fn(() => false)
+    vi.stubGlobal('confirm', confirm)
+    const { connectWidget } = await import('../src/widget')
+    const { runtime, host } = await setup({ ...SETUP, documentId: 'pk-1' })
+    const requests: string[] = []
+    host.onOpenRequest!((doc) => requests.push(doc.id))
+    await host.initialDocument('docs')
+    connectWidget('docs')!.report({ dirty: true })
+    runtime.params({ ...SETUP, documentId: 'pk-2' })
+    await vi.waitFor(() => expect(confirm).toHaveBeenCalled())
+    expect(requests).toEqual([])
+    // Workshop's variable goes back to the document still on screen
+    expect(runtime.events().at(-1)).toMatchObject({
+      eventId: 'documentLoaded',
+      parameterUpdates: { documentId: 'pk-1' },
     })
   })
 

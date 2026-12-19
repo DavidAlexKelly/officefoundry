@@ -94,6 +94,19 @@ export interface OfficeHost {
   exportFile(request: ExportRequest): Promise<SaveResult>
   /** the user's display name, for comment and revision authors */
   userName(): Promise<string>
+  /**
+   * The editor tells the host which document is now on screen (opened from
+   * File ▸ Open, at start-up or by the host's own request); `id` is '' for a
+   * file no host document holds. Optional: only hosts that report it (the
+   * Foundry widget tells Workshop) implement it.
+   */
+  opened?(doc: { id: string; name: string }): void
+  /**
+   * The host asks the editor to open a document as File ▸ Open would (a
+   * Workshop variable chose another one). The editor subscribes once it can
+   * open documents; returns an unsubscribe. Optional, as `opened`.
+   */
+  onOpenRequest?(listener: (doc: HostDocument) => void): () => void
   readonly prefs: PrefStore
   readonly drafts: DraftStore
 }

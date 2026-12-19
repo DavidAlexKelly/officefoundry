@@ -387,12 +387,13 @@ export function createBrowserDesktopApi(): DesktopApi {
     onChromePressed: () => () => undefined,
     async selectWorkbook() {
       await initialDocument()
-      const doc =
+      const doc: QueuedDocument | null =
         queued.shift() ??
         (await host.pickDocument({ accept: WORKBOOK_ACCEPT, description: 'Spreadsheets' }))
       if (!doc) return null
       const file = await openDocument(doc)
       document.title = file.name
+      if (!doc.newBlank) host.opened?.({ id: doc.id, name: doc.name })
       return file
     },
     openEncryptedWorkbook: unsupported('Opening password-protected workbooks'),
@@ -547,6 +548,8 @@ let pendingEdits = 0
 /** installs window.desktopApi and the unsaved-work guard on the tab */
 export function installBrowserDesktopApi(): void {
   ;(window as unknown as { desktopApi: DesktopApi }).desktopApi = createBrowserDesktopApi()
+  // the host asks for a document (Workshop chose another): it opens as File ▸ Open would
+  getHost().onOpenRequest?.((doc) => queueDroppedFile(doc))
   window.addEventListener('beforeunload', (event) => {
     if (pendingEdits > 0) event.preventDefault()
   })

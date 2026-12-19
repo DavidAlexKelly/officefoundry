@@ -374,7 +374,15 @@ button increment it.
 
 - Saving writes a new version through the save version action; the first save of a new
   document runs the create document action and fires *Document created* with its key.
-- Choosing a different document in Workshop reloads the widget with it.
+- File ▸ Open lists the documents of the object type (search by name; newest first when
+  **Setup: last modified property** names a timestamp property), and still offers
+  *From this computer…*. A document chosen from the list keeps its key, so Save records a
+  new version of it; a file from the computer is a new document until its first save.
+- Whatever comes on screen (at start, from File ▸ Open, or chosen in Workshop) fires
+  *Document loaded* with its key in \`documentId\` ('' for a file from the computer), so a
+  Workshop variable bound to **Document** follows the editor.
+- Choosing a different document in Workshop opens it in place; with unsaved changes the
+  widget asks first, and puts the variable back if the answer is no.
 - Preferences last for the widget's lifetime: Foundry widgets have no browser storage.
 - Exports (PDF, images, CSV) are downloads.
 

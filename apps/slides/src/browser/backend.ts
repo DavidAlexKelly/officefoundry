@@ -17,12 +17,17 @@ import carlitoRegular from '@genoffice/ui/fonts/Carlito-Regular.ttf?url'
 import carlitoBold from '@genoffice/ui/fonts/Carlito-Bold.ttf?url'
 import carlitoItalic from '@genoffice/ui/fonts/Carlito-Italic.ttf?url'
 import carlitoBoldItalic from '@genoffice/ui/fonts/Carlito-BoldItalic.ttf?url'
-import { queueSlidesOpen, registerSlidesIpc } from '../main/slides-main'
+import {
+  openSlidesNow,
+  queueSlidesOpen,
+  registerSlidesIpc,
+  setSlidesOpenedHook,
+} from '../main/slides-main'
 import type { AutoSaveDefault, UiTheme } from '../shared/ipc'
 import { loadAuthorName } from './desktop-utils'
 import { ipcMain, webContents } from './electron'
 import { BUNDLED_FONT_DIR } from './font-paths'
-import { adoptHostDocument, installFileBridge, setSaveErrorHandler } from './files'
+import { adoptHostDocument, installFileBridge, setSaveErrorHandler, trackedDocument } from './files'
 import { installMenuKeys } from './menu-keys'
 import { showMessageBox } from '@genoffice/ui/message-box'
 import { registerShowChannels } from './show-windows'
@@ -130,9 +135,18 @@ export function startSlidesBackend(options: { audience?: boolean } = {}): Promis
     registerShowChannels(audience ? 'audience' : 'presenter')
     registerSlidesIpc()
     if (!audience) {
-      const initial = await getHost()
-        .initialDocument('slides')
-        .catch(() => null)
+      const host = getHost()
+      // the deck on screen, as the host knows it ('' for a file from the computer);
+      // a new deck no host document holds yet is reported when its first save lands
+      setSlidesOpenedHook((_wc, path) => {
+        const doc = trackedDocument(path)
+        if (doc?.id != null) host.opened?.({ id: doc.id, name: doc.name })
+      })
+      // the host asks for a document (Workshop chose another): it opens as File ▸ Open would
+      host.onOpenRequest?.((doc) => {
+        void adoptHostDocument(doc).then(openSlidesNow)
+      })
+      const initial = await host.initialDocument('slides').catch(() => null)
       if (initial) queueSlidesOpen(await adoptHostDocument(initial))
     }
     await import('../preload/index')

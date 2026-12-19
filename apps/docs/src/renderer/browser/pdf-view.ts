@@ -180,6 +180,7 @@ function hostFor(doc: HostDocument, host: OfficeHost): OfficeHost {
     userName: () => host.userName(),
     prefs: host.prefs,
     drafts: host.drafts,
+    ...(host.opened ? { opened: (opened) => host.opened?.(opened) } : {}),
   }
 }
 
