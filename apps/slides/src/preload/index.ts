@@ -175,7 +175,7 @@ const api: SlidesApi = {
     ipcRenderer.on('slides:fonts-changed', listener)
     return () => ipcRenderer.removeListener('slides:fonts-changed', listener)
   },
-  openPptx: (fitWidthPx) => ipcRenderer.invoke('slides:open', fitWidthPx),
+  openPptx: (fitWidthPx, source) => ipcRenderer.invoke('slides:open', fitWidthPx, source),
   openPptxPath: (path, fitWidthPx) => ipcRenderer.invoke('slides:open-path', path, fitWidthPx),
   consumePendingOpen: (fitWidthPx) => ipcRenderer.invoke('slides:consume-pending-open', fitWidthPx),
   newBlank: (fitWidthPx, size, grid) =>

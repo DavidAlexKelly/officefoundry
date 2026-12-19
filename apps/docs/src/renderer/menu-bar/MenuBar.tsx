@@ -18,6 +18,7 @@ import {
   setUiTheme,
 } from '../browser/desktop-api'
 import { useKeyOverrides } from '../key-layer'
+import { splitsOpen } from '../browser/open-split'
 import { MENU_STRINGS, type MenuStringKey } from './menu-strings'
 
 /**
@@ -124,10 +125,14 @@ function modelOf(
     }
     if (typeof node === 'string' || 'cmd' in node) {
       const id: CommandId = typeof node === 'string' ? node : node.cmd
+      // Open from This Computer… exists only next to Open from Foundry…
+      const split = splitsOpen()
+      if (id === 'open-local' && !split) return
       const labelKey = typeof node === 'string' ? undefined : node.label
       const payload = typeof node === 'string' ? undefined : node.payload
       const def: CommandDef = COMMANDS[id]
-      let text = label(labelKey ?? def.menuKey ?? id)
+      const ownKey = id === 'open' && split ? 'menuOpenFoundry' : def.menuKey
+      let text = label(labelKey ?? ownKey ?? id)
       if (id === 'undo' && state.undoName) text = label('menuUndoNamed', { name: state.undoName })
       const redoText = state.redoName
         ? label('menuRedoNamed', { name: state.redoName })

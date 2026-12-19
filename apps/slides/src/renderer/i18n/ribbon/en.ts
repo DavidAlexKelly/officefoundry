@@ -47,6 +47,8 @@ export const en = {
   ribbonLineDot: 'Dotted',
   ribbonLineDashDot: 'Dash-Dot',
   ribbonFileOpen: 'Open…',
+  ribbonFileOpenFoundry: 'Open from Foundry…',
+  ribbonFileOpenLocal: 'Open from This Computer…',
   ribbonFileSave: 'Save',
   ribbonFileSaveAs: 'Save As…',
   aiNameFile: 'Name with AI…',

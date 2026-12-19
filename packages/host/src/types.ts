@@ -41,6 +41,12 @@ export interface PickOptions {
   accept: readonly string[]
   /** shown in the picker's file-type list */
   description: string
+  /**
+   * Where to pick from, for hosts that keep documents of their own (Foundry):
+   * 'host' lists the host's documents only, 'local' asks the computer only;
+   * left out, the host's list offers the computer as well. Other hosts ignore it.
+   */
+  source?: 'host' | 'local'
 }
 
 export interface SaveRequest {

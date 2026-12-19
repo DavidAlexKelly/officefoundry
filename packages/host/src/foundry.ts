@@ -246,15 +246,20 @@ export function createFoundryHost(config: FoundryConfig): FoundryHost {
       // the documents of the object type first; a file from this computer is
       // still an option. A Foundry document keeps its primary key, so Save
       // records a new version of it; a local file is a new document until saved.
-      const choice = await showDocumentPicker({
-        title: 'Open',
-        accept: options.accept,
-        list: listDocuments,
-      })
-      if (!choice) return null
-      if (choice.kind === 'object') return loadDocument(choice.id)
-      const { createLocalHost } = await import('./local')
-      const picked = await createLocalHost().pickDocument(options)
+      if (options.source !== 'local') {
+        const choice = await showDocumentPicker({
+          title: options.source === 'host' ? 'Open from Foundry' : 'Open',
+          accept: options.accept,
+          list: listDocuments,
+          offerLocal: options.source !== 'host',
+        })
+        if (!choice) return null
+        if (choice.kind === 'object') return loadDocument(choice.id)
+      }
+      // the plain file input: a widget frame may not show the browser's file
+      // picker, and a Foundry save needs no file handle
+      const { pickLocalFile } = await import('./local')
+      const picked = await pickLocalFile(options)
       return picked ? { ...picked, id: '' } : null
     },
     async saveDocument(request: SaveRequest): Promise<SaveResult> {

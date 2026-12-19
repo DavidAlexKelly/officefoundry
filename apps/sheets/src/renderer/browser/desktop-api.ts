@@ -385,11 +385,15 @@ export function createBrowserDesktopApi(): DesktopApi {
     getCsvImportLimit: async () => 256,
     onAutoSaveDefaultChanged: (handler) => watchPref<AutoSaveDefault>(PREF_AUTOSAVE, handler),
     onChromePressed: () => () => undefined,
-    async selectWorkbook() {
+    async selectWorkbook(source) {
       await initialDocument()
       const doc: QueuedDocument | null =
         queued.shift() ??
-        (await host.pickDocument({ accept: WORKBOOK_ACCEPT, description: 'Spreadsheets' }))
+        (await host.pickDocument({
+          accept: WORKBOOK_ACCEPT,
+          description: 'Spreadsheets',
+          ...(source ? { source } : {}),
+        }))
       if (!doc) return null
       const file = await openDocument(doc)
       document.title = file.name

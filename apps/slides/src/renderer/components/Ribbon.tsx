@@ -241,6 +241,7 @@ import {
   saveDefaultNewSlideSize,
 } from '../slide-size'
 import { NO_ROTATION } from '@genoffice/pptx-engine/model3d'
+import { splitsOpen } from '../open-split'
 
 const IS_MAC = navigator.platform.toLowerCase().includes('mac')
 /** shell tab mode: the tab strip above owns traffic lights / caption buttons */
@@ -1221,6 +1222,7 @@ export function Ribbon({
   autoSave,
   onAutoSaveChange,
   onOpen,
+  onOpenLocal,
   onSave,
   onUndo,
   onRedo,
@@ -2373,8 +2375,19 @@ export function Ribbon({
                     onOpen()
                   }}
                 >
-                  {t('ribbonFileOpen')} <span className="file-menu-key">Ctrl+O</span>
+                  {t(splitsOpen() ? 'ribbonFileOpenFoundry' : 'ribbonFileOpen')}{' '}
+                  <span className="file-menu-key">Ctrl+O</span>
                 </button>
+                {splitsOpen() && onOpenLocal && (
+                  <button
+                    onClick={() => {
+                      setFileOpen(false)
+                      onOpenLocal()
+                    }}
+                  >
+                    {t('ribbonFileOpenLocal')}
+                  </button>
+                )}
                 <button
                   disabled={!hasDoc}
                   onClick={() => {

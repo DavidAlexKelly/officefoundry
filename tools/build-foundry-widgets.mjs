@@ -374,10 +374,11 @@ button increment it.
 
 - Saving writes a new version through the save version action; the first save of a new
   document runs the create document action and fires *Document created* with its key.
-- File ▸ Open lists the documents of the object type (search by name; newest first when
-  **Setup: last modified property** names a timestamp property), and still offers
-  *From this computer…*. A document chosen from the list keeps its key, so Save records a
-  new version of it; a file from the computer is a new document until its first save.
+- File has two Open items. *Open from Foundry…* (Ctrl+O) lists the documents of the object
+  type (search by name; newest first when **Setup: last modified property** names a
+  timestamp property); a document chosen there keeps its key, so Save records a new
+  version of it. *Open from This Computer…* takes a file from the computer, which is a new
+  document until its first save.
 - Whatever comes on screen (at start, from File ▸ Open, or chosen in Workshop) fires
   *Document loaded* with its key in \`documentId\` ('' for a file from the computer), so a
   Workshop variable bound to **Document** follows the editor.

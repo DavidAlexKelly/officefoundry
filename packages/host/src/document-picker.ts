@@ -25,6 +25,8 @@ export interface PickerOptions {
   accept: readonly string[]
   /** one page of documents whose names match `query` ('' for all) */
   list(query: string, pageToken: string | null): Promise<PickerPage>
+  /** show "From this computer…" (default true) */
+  offerLocal?: boolean
 }
 
 export type PickerChoice = { kind: 'object'; id: string; name: string } | { kind: 'local' } | null
@@ -115,7 +117,7 @@ export function showDocumentPicker(options: PickerOptions): Promise<PickerChoice
       el(
         'footer',
         {},
-        localButton,
+        ...(options.offerLocal === false ? [] : [localButton]),
         el('span', { className: 'gx-docpick-spacer' }),
         cancelButton,
         openButton,

@@ -11,6 +11,7 @@ import { MENU_LAYOUT, type MenuNode, type MenuSlot } from '../../shared/menu-lay
 import { webContents } from '../../browser/electron'
 import { onCommandState } from '../../browser/menu-state'
 import { isMenuStringKey, tMenu } from '../../main/i18n/strings-menu'
+import { splitsOpen } from '../open-split'
 import { tm } from '../../main/i18n-main'
 import './menu-bar.css'
 
@@ -97,9 +98,13 @@ function modelOf(nodes: readonly MenuNode[], state: CommandMenuState): ItemModel
     }
     if (typeof node === 'string' || 'cmd' in node) {
       const id: CommandId = typeof node === 'string' ? node : node.cmd
+      // Open from This Computer… exists only next to Open from Foundry…
+      const split = splitsOpen()
+      if (id === 'open-local' && !split) return
       const payload = typeof node === 'string' ? undefined : node.payload
       const def: CommandDef = COMMANDS[id]
-      const labelKey = typeof node === 'string' ? (def.menuKey ?? id) : node.label
+      const ownKey = id === 'open' && split ? 'menuOpenFoundry' : (def.menuKey ?? id)
+      const labelKey = typeof node === 'string' ? ownKey : node.label
       const accelerator = payload === undefined ? acceleratorFor(id, IS_MAC) : undefined
       items.push({
         key: `${id}:${payload ?? ''}:${index}`,

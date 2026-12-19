@@ -45,6 +45,20 @@ function abortError(error: unknown): boolean {
   return error instanceof DOMException && error.name === 'AbortError'
 }
 
+/**
+ * A file from the computer through <input type=file>, as a document no host
+ * file holds (its id is a fresh local id): for hosts that save elsewhere
+ */
+export async function pickLocalFile(options: PickOptions): Promise<HostDocument | null> {
+  const file = await inputPick(options.accept)
+  if (!file) return null
+  return {
+    id: localId(file.name),
+    name: file.name,
+    bytes: new Uint8Array(await file.arrayBuffer()),
+  }
+}
+
 /** <input type=file>, for browsers without the File System Access API */
 function inputPick(accept: readonly string[]): Promise<File | null> {
   return new Promise((resolve) => {
@@ -140,16 +154,12 @@ export function createLocalHost(): OfficeHost {
           return { id, name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) }
         } catch (error) {
           if (abortError(error)) return null
-          throw error
+          // a frame the picker is refused in (a cross-origin widget frame) still
+          // has the plain file input
+          if (!(error instanceof DOMException && error.name === 'SecurityError')) throw error
         }
       }
-      const file = await inputPick(options.accept)
-      if (!file) return null
-      return {
-        id: localId(file.name),
-        name: file.name,
-        bytes: new Uint8Array(await file.arrayBuffer()),
-      }
+      return pickLocalFile(options)
     },
     async saveDocument(request: SaveRequest): Promise<SaveResult> {
       const handle = request.id ? handles.get(request.id) : undefined

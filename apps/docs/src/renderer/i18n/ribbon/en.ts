@@ -85,6 +85,8 @@ export const en = {
   ribbonAuto: 'Auto',
   ribbonAutomatic: 'Automatic',
   ribbonOpen: 'Open…',
+  ribbonOpenFoundry: 'Open from Foundry…',
+  ribbonOpenLocal: 'Open from This Computer…',
   ribbonSave: 'Save',
   ribbonSaveAs: 'Save As…',
   ribbonNameWithAi: 'Name with AI…',

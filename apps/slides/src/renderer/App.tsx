@@ -1121,10 +1121,13 @@ export function App() {
     [enteredGroupNode],
   )
 
-  const openDialog = useCallback(async () => {
-    const r = await window.slidesApi.openPptx(FIT_WIDTH)
-    applyOpen(r)
-  }, [applyOpen])
+  const openDialog = useCallback(
+    async (source?: 'host' | 'local') => {
+      const r = await window.slidesApi.openPptx(FIT_WIDTH, source)
+      applyOpen(r)
+    },
+    [applyOpen],
+  )
 
   // Save/export flows live in file-actions.ts; the editing-active flag lets ⌘S wait for the edit overlay to commit
   const editingActiveRef = useRef(false)
@@ -3897,7 +3900,7 @@ export function App() {
   // Menu commands. Cut/copy/paste dispatch by context: text mode goes back to the native clipboard, canvas mode uses the element clipboard
   const commandHostRef = useRef<CommandHost>(null as unknown as CommandHost)
   commandHostRef.current = {
-    open: () => void openDialog(),
+    open: (source) => void openDialog(source),
     save: () => void save(),
     saveAs: () => void saveAs(),
     exportPdf: () => void exportPdf(),
@@ -4205,7 +4208,8 @@ export function App() {
         editing={!!editing || !!editingCell}
         autoSave={autoSave}
         onAutoSaveChange={setAutoSave}
-        onOpen={() => void openDialog()}
+        onOpen={() => void openDialog('host')}
+        onOpenLocal={() => void openDialog('local')}
         onSave={() => void save()}
         onUndo={() => void undo()}
         onRedo={() => void redo()}

@@ -392,6 +392,8 @@ export interface Props {
   autoSave: boolean
   onAutoSaveChange: (on: boolean) => void
   onOpen: () => void
+  /** Foundry only: Open from This Computer… */
+  onOpenLocal?: () => void
   onSave: () => void
   onUndo: () => void
   onRedo: () => void

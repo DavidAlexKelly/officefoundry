@@ -10,6 +10,8 @@ export const en = {
   menuFile: 'File',
   menuView: 'View',
   menuOpen: 'Open…',
+  menuOpenFoundry: 'Open from Foundry…',
+  menuOpenLocal: 'Open from This Computer…',
   menuSave: 'Save',
   menuSaveAs: 'Save As…',
   menuExportCsv: 'Export as CSV…',

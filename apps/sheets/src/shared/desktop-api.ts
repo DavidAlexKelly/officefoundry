@@ -3300,7 +3300,10 @@ export interface DesktopApi {
    * press for dismissing open popovers
    */
   onChromePressed(handler: () => void): () => void
-  selectWorkbook(): Promise<WorkbookFile | { passwordRequired: true; path: string } | null>
+  /// `source`: Foundry's list ('host') or the computer ('local') where the host has both
+  selectWorkbook(
+    source?: 'host' | 'local',
+  ): Promise<WorkbookFile | { passwordRequired: true; path: string } | null>
   /** How far a delimited import is: 'read' parses the text, 'write' builds the
    *  workbook. The fraction is 0..1 within the phase. `null` means the import
    *  is over — the bar belongs to one import and must not outlive it. */
@@ -3438,7 +3441,16 @@ export interface DesktopApi {
 }
 
 export type MenuAction =
-  'open' | 'save' | 'save-as' | 'print' | 'export-pdf' | 'export-csv' | 'undo' | 'redo'
+  | 'open'
+  /** Foundry only: Open from This Computer… (Open lists Foundry's documents there) */
+  | 'open-local'
+  | 'save'
+  | 'save-as'
+  | 'print'
+  | 'export-pdf'
+  | 'export-csv'
+  | 'undo'
+  | 'redo'
 
 /// A workbook's data connections that can be refreshed: a web query fills a
 /// range on a sheet, and its URL lives in the workbook's connection part.

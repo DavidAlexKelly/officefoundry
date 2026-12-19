@@ -19,6 +19,8 @@ export interface CommandDef {
 export const COMMANDS = {
   new: { menuKey: 'menuNewDoc', accelerator: 'CmdOrCtrl+N' },
   open: { menuKey: 'menuOpen', accelerator: 'CmdOrCtrl+O' },
+  // Foundry only: Open lists Foundry's documents, this takes a file from the computer
+  'open-local': { menuKey: 'menuOpenLocal' },
   'open-path': {},
   save: { menuKey: 'menuSave', accelerator: 'CmdOrCtrl+S' },
   'save-as': { menuKey: 'menuSaveAs', accelerator: 'Shift+CmdOrCtrl+S' },

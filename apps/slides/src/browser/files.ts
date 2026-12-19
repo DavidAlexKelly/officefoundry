@@ -86,7 +86,9 @@ export async function adoptHostDocument(doc: {
   bytes: Uint8Array
 }): Promise<string> {
   const name = safeFileName(doc.name)
-  const path = `/open/${encodeURIComponent(doc.id)}/${name}`
+  // a file from the computer has no host id: its own folder still (an empty
+  // segment would fold into its parent, and the save would miss the document)
+  const path = `/open/${encodeURIComponent(doc.id || `local-${++seq}`)}/${name}`
   putFile(path, doc.bytes.slice())
   tracked.set(path, { id: doc.id, name })
   try {

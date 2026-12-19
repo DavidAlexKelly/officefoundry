@@ -206,7 +206,8 @@ export interface CommandHost {
   /** size (pt) of the default paragraph style: what a character grid's pitch is counted from */
   gridBasePt: number
   newFile(): void
-  openFile(): void
+  /** File ▸ Open: 'host' is Foundry's list where the host has one, 'local' the computer */
+  openFile(source?: 'host' | 'local'): void
   openRecent(path: string): void
   save(saveAs: boolean): void
   /** a new untitled document from a template the user picks */
@@ -1236,7 +1237,8 @@ const select = (part: 'table' | 'column' | 'row' | 'cell'): Handler =>
 
 export const MENU_COMMAND_HANDLERS: Record<ActionCommandId, Handler> = {
   new: (host) => host.newFile(),
-  open: (host) => host.openFile(),
+  open: (host) => host.openFile('host'),
+  'open-local': (host) => host.openFile('local'),
   'open-path': (host, payload) => {
     if (payload) host.openRecent(payload)
   },

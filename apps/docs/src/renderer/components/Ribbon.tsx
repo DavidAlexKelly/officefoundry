@@ -124,6 +124,7 @@ import {
   styleLabel,
   stylePreviewCss,
 } from '../style-gallery'
+import { splitsOpen } from '../browser/open-split'
 import { RibbonColorPalette } from './ribbon-color-palette'
 import { HeaderFooterTab, type HfEditingInfo } from './ribbon-hf-tab'
 import { fontFamiliesFor, systemFamiliesBesidesCandidates } from '../font-list'
@@ -1903,8 +1904,19 @@ function RibbonInner({
                     onOpen()
                   }}
                 >
-                  {t('ribbonOpen')} <span className="file-menu-key">Ctrl+O</span>
+                  {t(splitsOpen() ? 'ribbonOpenFoundry' : 'ribbonOpen')}{' '}
+                  <span className="file-menu-key">Ctrl+O</span>
                 </button>
+                {splitsOpen() && (
+                  <button
+                    onClick={() => {
+                      setDropdown(null)
+                      runCommand('open-local')
+                    }}
+                  >
+                    {t('ribbonOpenLocal')}
+                  </button>
+                )}
                 <button
                   disabled={!hasDoc}
                   onClick={() => {
