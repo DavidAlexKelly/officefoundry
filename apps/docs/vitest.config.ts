@@ -21,7 +21,6 @@ export default defineConfig({
       '@genoffice/redact/redact-range': local('../../packages/redact/src/redact-range.ts'),
       '@genoffice/host/one-shot-worker': local('../../packages/host/src/one-shot-worker.ts'),
       '@genoffice/host/widget': local('../../packages/host/src/widget.ts'),
-      '@genoffice/host/frame': local('../../packages/host/src/frame.ts'),
       '@genoffice/host/asset-base': local('../../packages/host/src/asset-base.ts'),
       '@genoffice/host': local('../../packages/host/src/index.ts'),
       '@genoffice/pdf2docx': local('../../packages/pdf2docx/src/index.ts'),

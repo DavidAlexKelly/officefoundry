@@ -1,4 +1,6 @@
 import './widget-runtime'
+// Word and the PDF editor share the page: before anything listens to it
+import './browser/input-zones'
 // Buffer for the shared engines: first, before any of them evaluates
 import '@genoffice/host/buffer-global'
 import '@genoffice/host/page-host'

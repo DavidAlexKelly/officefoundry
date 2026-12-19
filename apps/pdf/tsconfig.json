@@ -8,6 +8,7 @@
   "include": [
     "src",
     "vite.renderer.config.ts",
+    "vite-pdfjs-assets.ts",
     "vitest.config.ts",
     "../../packages/pdf2docx/src/bidi-js.d.ts"
   ]

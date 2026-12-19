@@ -2,21 +2,25 @@ import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import {
-  nodeShimAliases,
+  nodeShimAliasesWithMemfs,
   widgetOutDir,
   widgetRollupOptions,
   widgetWorkerRollupOptions,
 } from '@genoffice/host/vite-browser'
+import { copyPdfjsAssets } from '../pdf/vite-pdfjs-assets'
 import { prosemirrorFastSpans } from './vite-prosemirror-spans'
-import { pdfEditor } from './vite-pdf-editor'
 
 // Word as a static browser app: `vite build` writes dist/ (relative URLs, so it
-// can be served from any path, a Foundry widget set's included)
+// can be served from any path, a Foundry widget set's included).
+//
+// Word opens PDFs in the PDF editor (apps/pdf), which runs inside Word's page
+// and is built with it: its back end reads and writes the in-memory file
+// system (node:fs), and PDF.js loads its data from pdfjs/ next to the page.
 export default defineConfig({
   root: 'src/renderer',
   base: './',
-  plugins: [react(), prosemirrorFastSpans(), pdfEditor()],
-  resolve: { alias: nodeShimAliases },
+  plugins: [react(), prosemirrorFastSpans(), copyPdfjsAssets()],
+  resolve: { alias: nodeShimAliasesWithMemfs },
   build: {
     outDir: widgetOutDir('../../dist'),
     emptyOutDir: true,

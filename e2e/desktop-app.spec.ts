@@ -134,7 +134,7 @@ test('a PDF from the OS opens in the PDF editor inside Word', async () => {
   await writeFile(path, textPdf(['A statement opened from the desktop']))
   const app = await launch([path])
   const word = await windowFor(app, 'docs')
-  const frame = word.frameLocator('iframe.pdf-view-frame')
+  const frame = word.locator('[data-pdf-editor]')
   await expect(frame.locator('.textLayer').first()).toContainText(
     'A statement opened from the desktop',
     { timeout: 60_000 },

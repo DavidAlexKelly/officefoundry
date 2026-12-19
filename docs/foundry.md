@@ -134,8 +134,8 @@ paths are relative). Each app is its own widget; Excel's includes the
 
 Foundry's custom widget sets run each editor as a Workshop widget with
 input and output variables, instead of a hosted page. One command builds the
-four editors (Word, Excel, PowerPoint, PDF) as a widget set and packs them in
-one zip:
+three editors (Word, Excel, PowerPoint) as a widget set and packs them in one
+zip:
 
 ```bash
 npm run build:foundry-widgets -- --widget-set <your widget set's rid>
@@ -156,7 +156,6 @@ word/          each editor: index.html, and
   assets/      fonts and pictures
 excel/         the same layout
 powerpoint/
-pdf/
 shared/        files byte-identical in two or more editors
 ```
 
@@ -165,16 +164,14 @@ Each widget takes the same Setup variables as the page configuration above
 actions), a `documentId` to open, `readOnly`, and a `saveRequest` number that
 saves when it changes. It reports `fileName`, `dirty`, `lastSavedAt`,
 `lastError` and `selectedText`, plus each editor's own (page and word counts,
-the Excel selection and its values, the current slide, the current PDF
-page), and fires `documentLoaded`, `documentSaved`, `documentCreated`,
+the Excel selection and its values, the current slide), and fires `documentLoaded`, `documentSaved`, `documentCreated`,
 `saveFailed`, `dirtyChanged`, `selectionChanged` and `statsChanged`. The
 widget list and variables live in `packages/host/src/widgets.json`.
 
-Word opens a PDF in the PDF editor, framed over its page, as it does
-elsewhere. Workshop serves only the widget's own page, so Word does not open
-`pdf/index.html` in that frame: it writes the frame's document itself, which
-loads the PDF widget's scripts through `pdf/logic/pdf-loader.js` (written by
-the build). Build the PDF widget with Word; `--only word` adds it.
+Word opens PDFs itself. A PDF opens in Word's PDF editor and stays a PDF: it
+is edited and saved as one, and Edit in Word converts it to a Word document.
+The editor runs inside Word's page, not in a frame (Workshop serves one page
+per widget and refuses any other opened inside it), so it ships in `word/`.
 
 In the widget, files are read and saved through the Ontology API on Foundry's
 own origin, with the token Foundry gives custom widgets. The widget frame has

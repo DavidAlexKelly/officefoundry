@@ -4901,6 +4901,8 @@ export function App() {
     if (!doc || !el) return
     let lastWidth = -1
     const ro = new ResizeObserver(() => {
+      // a pane not on screen (a PDF open over Word) has no width to fit
+      if (el.clientWidth === 0) return
       const raw = rawFitWidth()
       if (raw == null) return
       const widthChanged = el.clientWidth !== lastWidth

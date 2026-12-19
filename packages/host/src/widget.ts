@@ -56,7 +56,7 @@ interface EventDefinition {
 }
 
 export interface WidgetBridge {
-  /** the widget's key in widgets.json: word, excel, powerpoint or pdf */
+  /** the widget's key in widgets.json: word, excel or powerpoint */
   readonly widget: WidgetKey
   /** latest loaded parameter values (absent until Workshop sends them) */
   readonly values: Readonly<Record<string, WidgetParamValue | undefined>>
@@ -86,7 +86,6 @@ const WIDGET_FOR_APP: Record<string, WidgetKey> = {
   docs: 'word',
   sheets: 'excel',
   slides: 'powerpoint',
-  pdf: 'pdf',
 }
 
 /** events of one widget: the common ones, with the widget's own taking precedence */
@@ -116,7 +115,7 @@ export function widgetBridge(): WidgetBridge | null {
 
 /**
  * Connect to Foundry. Called once, first thing on the page, by
- * widget-runtime.ts; `app` names the editor (docs, sheets, slides or pdf).
+ * widget-runtime.ts; `app` names the editor (docs, sheets or slides).
  */
 export function connectWidget(app: string): WidgetBridge | null {
   if (bridge) return bridge
