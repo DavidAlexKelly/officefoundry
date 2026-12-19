@@ -3396,10 +3396,10 @@ export function App() {
   }, [commitOpenedFile, editor, loadFile, resetFile])
 
   const openFile = useCallback(
-    () =>
+    (source?: 'host' | 'local') =>
       runGuardedCandidate(
         () => window.desktop.confirmDocumentReplace(),
-        () => window.desktop.openDocx(),
+        () => window.desktop.openDocx(source),
         commitOpenedFile,
         replacesDocument,
       ),
@@ -8179,7 +8179,7 @@ export function App() {
       }
       if ((e.metaKey || e.ctrlKey) && isCommandLetter(e, 'o')) {
         e.preventDefault()
-        void openFile()
+        void openFile('host')
       }
       if ((e.metaKey || e.ctrlKey) && isCommandLetter(e, 'f')) {
         e.preventDefault()
@@ -8525,7 +8525,7 @@ export function App() {
       return gridBasePtRef.current
     },
     newFile: () => void newFile(),
-    openFile: () => void openFile(),
+    openFile: (source) => void openFile(source),
     openRecent: (path) => void openRecent(path),
     save: (saveAs) => void save(saveAs),
     newFromTemplate: () => setShowTemplateGallery(true),
@@ -10589,7 +10589,7 @@ export function App() {
         setTableDialog(kind)
     },
     onToggleTableGridlines: toggleTableGridlines,
-    onOpen: () => void openFile(),
+    onOpen: () => void openFile('host'),
     onSave: () => void save(false),
     onSaveAs: () => void save(true),
     onSection: (next: SectionSettings) => {

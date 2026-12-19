@@ -2198,7 +2198,8 @@ export interface SlidesApi {
   /** snap the host window in/out of instant fullscreen for the slideshow
    *  (macOS simpleFullScreen — skips the animated Space transition) */
   setShowFullScreen: (on: boolean) => Promise<void>
-  openPptx: (fitWidthPx: number) => Promise<OpenResult | null>
+  /** File ▸ Open; `source` picks Foundry's list or the computer where the host has both */
+  openPptx: (fitWidthPx: number, source?: 'host' | 'local') => Promise<OpenResult | null>
   openPptxPath: (path: string, fitWidthPx: number) => Promise<OpenResult | null>
   /** Office-private faces referenced by layouts so far; the renderer registers them as FontFaces
    *  (files invisible to Chromium — DFonts/cloud fonts), so drawing uses the measuring font. */

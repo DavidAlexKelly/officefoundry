@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { DocTheme, MenuAction, UiTheme } from '../../shared/desktop-api'
+import { getHost } from '@genoffice/host'
 import { tBrowser } from '../i18n/strings-browser'
 import { getDocTheme, getUiTheme, sendMenuAction, setDocTheme, setUiTheme } from './desktop-api'
 
@@ -89,7 +90,13 @@ export function FileMenu(): ReactNode {
     {
       label: tBrowser('menuFile'),
       items: [
-        action(tBrowser('menuOpen'), 'open', `${MOD}O`),
+        // in Foundry, Open lists Foundry's documents and the computer has an item of its own
+        ...(getHost().kind === 'foundry'
+          ? [
+              action(tBrowser('menuOpenFoundry'), 'open', `${MOD}O`),
+              action(tBrowser('menuOpenLocal'), 'open-local'),
+            ]
+          : [action(tBrowser('menuOpen'), 'open', `${MOD}O`)]),
         'sep',
         action(tBrowser('menuSave'), 'save', `${MOD}S`),
         action(tBrowser('menuSaveAs'), 'save-as', IS_MAC ? '⇧⌘S' : 'Ctrl+Shift+S'),

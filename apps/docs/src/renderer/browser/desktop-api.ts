@@ -38,6 +38,7 @@ import { t } from '../i18n/locale'
 import { promptName } from '@genoffice/ui/message-box'
 import { MEASUREMENT_UNIT_PREF, measurementUnitState } from '@genoffice/ui/measurement'
 import { closePdfView, openPdfView, pdfViewOpen } from './pdf-view'
+import { splitsOpen } from './open-split'
 import {
   convertPdfInWorker,
   convertPdfToDocxInWorker,
@@ -388,9 +389,10 @@ function rememberRecent(id: string): void {
 async function pickDoc(
   accept: readonly string[],
   description: string,
+  source?: 'host' | 'local',
 ): Promise<HostDocument | null> {
   try {
-    const doc = await host().pickDocument({ accept, description })
+    const doc = await host().pickDocument({ accept, description, ...(source ? { source } : {}) })
     if (doc) known.set(doc.id, doc.name)
     return doc
   } catch {
@@ -549,6 +551,7 @@ function keyCatalog(): { id: string; label: string; menu: string; path: string }
       const cmd = typeof node === 'string' ? node : node.cmd
       const def: CommandDef = COMMANDS[cmd]
       if (def.role || def.planned) continue
+      if (cmd === 'open-local' && !splitsOpen()) continue
       // Repeat's menu key is its greyed-out wording
       const labelKey = cmd === 'repeat' ? 'menuRepeat' : def.menuKey
       const label = menuLabel(typeof node === 'string' ? labelKey : node.label, cmd)
@@ -594,8 +597,8 @@ export function installBrowserDesktop(): void {
     getAuthorName: () => host().userName(),
     onAuthorNameChanged: () => () => {},
 
-    openDocx: async () => {
-      const doc = await pickDoc(OPEN_ACCEPT, 'Word documents')
+    openDocx: async (source) => {
+      const doc = await pickDoc(OPEN_ACCEPT, 'Word documents', source)
       return doc ? toOpenResult(doc) : null
     },
     openDocxPath: async () => null,

@@ -204,6 +204,43 @@ describe('createWidgetHost', () => {
     expect(await picked).toMatchObject({ id: '', name: 'Mine.docx' })
   })
 
+  it('Open from Foundry lists only Foundry; Open from This Computer goes straight to the computer', async () => {
+    const fetchMock = ontologyFetch({ 'pk-1': 'Plan.docx' })
+    vi.stubGlobal('fetch', fetchMock)
+    const { host } = await setup({ ...SETUP })
+    await host.initialDocument('docs')
+    const fromFoundry = host.pickDocument({
+      accept: ['.docx'],
+      description: 'Word documents',
+      source: 'host',
+    })
+    await vi.waitFor(() =>
+      expect(document.querySelector('.gx-docpick li[data-index]')).not.toBeNull(),
+    )
+    const buttons = [...document.querySelectorAll('.gx-docpick button')].map((b) => b.textContent)
+    expect(buttons).not.toContain('From this computer…')
+    expect(document.querySelector('.gx-docpick h2')?.textContent).toBe('Open from Foundry')
+    ;(document.querySelector('.gx-docpick-primary') as HTMLButtonElement).click()
+    expect(await fromFoundry).toMatchObject({ id: 'pk-1' })
+
+    const searches = fetchMock.mock.calls.length
+    const fromComputer = host.pickDocument({
+      accept: ['.docx'],
+      description: 'Word documents',
+      source: 'local',
+    })
+    const input = await vi.waitFor(() => {
+      const found = document.querySelector<HTMLInputElement>('input[type=file]')
+      if (!found) throw new Error('no file input yet')
+      return found
+    })
+    expect(document.querySelector('.gx-docpick')).toBeNull()
+    Object.defineProperty(input, 'files', { value: [new File([new Uint8Array([1])], 'Mine.docx')] })
+    input.dispatchEvent(new Event('change'))
+    expect(await fromComputer).toMatchObject({ id: '', name: 'Mine.docx' })
+    expect(fetchMock.mock.calls.length).toBe(searches)
+  })
+
   it('opens a document chosen in Workshop later, in place', async () => {
     vi.stubGlobal('fetch', ontologyFetch({ 'pk-1': 'One.docx', 'pk-2': 'Two.docx' }))
     const { runtime, host } = await setup({ ...SETUP, documentId: 'pk-1' })

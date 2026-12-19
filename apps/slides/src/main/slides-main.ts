@@ -1511,11 +1511,12 @@ export function registerSlidesIpc(): void {
     return r
   }
 
-  ipcMain.handle('slides:open', async (e, fitWidthPx: number) => {
+  ipcMain.handle('slides:open', async (e, fitWidthPx: number, source?: unknown) => {
     const parent = dialogParent()
     const options = {
       properties: ['openFile' as const],
       filters: [{ name: 'PowerPoint', extensions: [...OPENABLE_DECK_EXTENSIONS] }],
+      ...(source === 'host' || source === 'local' ? { source: source as 'host' | 'local' } : {}),
     }
     const r = await showOpenDialogWithMemory(dialog, parent, options)
     if (r.canceled || !r.filePaths[0]) return null

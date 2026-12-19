@@ -4513,7 +4513,7 @@ export function App({
     if (editor && document.activeElement !== editor) editor.focus()
   }
 
-  async function handleInspectWorkbook(): Promise<void> {
+  async function handleInspectWorkbook(source?: 'host' | 'local'): Promise<void> {
     if (workbookOpeningRef.current) return
     workbookOpeningRef.current = true
     setOpeningWorkbook(true)
@@ -4528,7 +4528,7 @@ export function App({
       if (!window.desktopApi) {
         throw new Error(t('appBridgeUnavailable'))
       }
-      let selected = await window.desktopApi.selectWorkbook()
+      let selected = await window.desktopApi.selectWorkbook(source)
       if (!selected) {
         // The import was cancelled, not the file selection: the user picked a
         // file and then stopped the conversion.
@@ -4661,9 +4661,10 @@ export function App({
   }
 
   menuActionRef.current = (action) => {
-    if (action !== 'open' && (openingWorkbook || workbookOpeningRef.current)) return
-    if (action === 'open') {
-      void handleInspectWorkbook()
+    const opens = action === 'open' || action === 'open-local'
+    if (!opens && (openingWorkbook || workbookOpeningRef.current)) return
+    if (opens) {
+      void handleInspectWorkbook(action === 'open-local' ? 'local' : 'host')
     } else if (action === 'print') {
       void openPrintPreviewHost(pageLayoutContext()).then(setPrintHost)
     } else if (action === 'export-pdf') {

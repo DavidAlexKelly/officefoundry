@@ -39,6 +39,7 @@ export const MENU_LAYOUT = [
       { slot: 'new-presentation' },
       'new-from-template',
       'open',
+      'open-local',
       { slot: 'open-recent' },
       { slot: 'open-new-window' },
       { slot: 'extra-file-items' },

@@ -14,6 +14,8 @@ export interface CommandDef {
 
 export const COMMANDS = {
   open: { menuKey: 'menuOpen', accelerator: 'CmdOrCtrl+O' },
+  // Foundry only: Open lists Foundry's documents, this takes a file from the computer
+  'open-local': { menuKey: 'menuOpenLocal' },
   // the path picked from Open Recent rides as the payload
   'open-recent': {},
   save: { menuKey: 'menuSave', accelerator: 'CmdOrCtrl+S' },

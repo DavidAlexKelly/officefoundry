@@ -372,6 +372,8 @@ export interface OpenDialogOptions {
   buttonLabel?: string
   filters?: FileFilter[]
   properties?: string[]
+  /** not Electron's: where a host with documents of its own (Foundry) picks a deck from */
+  source?: 'host' | 'local'
 }
 export interface SaveDialogOptions {
   title?: string
@@ -411,6 +413,7 @@ async function showOpenDialog(a: unknown, b?: unknown): Promise<OpenDialogReturn
     const doc = await getHost().pickDocument({
       accept: extensions.map((e) => `.${e}`),
       description: options.filters?.[0]?.name ?? 'PowerPoint',
+      ...(options.source ? { source: options.source } : {}),
     })
     if (!doc) return { canceled: true, filePaths: [] }
     return { canceled: false, filePaths: [await adoptHostDocument(doc)] }

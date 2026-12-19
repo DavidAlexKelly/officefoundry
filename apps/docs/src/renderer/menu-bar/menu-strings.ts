@@ -4,6 +4,8 @@ export const MENU_STRINGS = {
   menuNewDoc: 'New Document',
   menuNewWindow: 'New Window',
   menuOpen: 'Open…',
+  menuOpenFoundry: 'Open from Foundry…',
+  menuOpenLocal: 'Open from This Computer…',
   menuOpenRecent: 'Open Recent',
   menuNoRecent: 'No Recent Documents',
   menuRecentMore: 'More…',

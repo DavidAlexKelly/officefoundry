@@ -168,10 +168,12 @@ the Excel selection and its values, the current slide), and fires `documentLoade
 `saveFailed`, `dirtyChanged`, `selectionChanged` and `statsChanged`. The
 widget list and variables live in `packages/host/src/widgets.json`.
 
-Opening is linked both ways. File ▸ Open lists the object type's documents
-(an optional `modifiedProperty` sorts it newest first) next to "From this
-computer…"; a listed document keeps its primary key, so its saves are new
-versions, not copies. Every document that comes on screen fires
+Opening is linked both ways. In a Foundry deployment, File has two Open
+items: Open from Foundry… (Ctrl+O) lists the object type's documents (an
+optional `modifiedProperty` sorts it newest first), and a document chosen
+there keeps its primary key, so its saves are new versions, not copies; Open
+from This Computer… takes a local file as a new document. Elsewhere File has
+the one Open… it always had. Every document that comes on screen fires
 `documentLoaded` with its key in `documentId`, so the Workshop variable
 follows the editor; and a `documentId` Workshop changes later opens in place,
 after asking about unsaved changes.

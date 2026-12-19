@@ -281,7 +281,8 @@ export interface DesktopApi {
   /** author of comments and tracked changes (Settings → General, falling back to the OS account) */
   getAuthorName(): Promise<string>
   onAuthorNameChanged(handler: (name: string) => void): () => void
-  openDocx(): Promise<OpenDocxResult>
+  /** File ▸ Open; `source` picks Foundry's list or the computer where the host has both */
+  openDocx(source?: 'host' | 'local'): Promise<OpenDocxResult>
   openDocxPath(path: string): Promise<OpenDocxResult>
   confirmDocumentReplace(): Promise<boolean>
   /** decrypt-and-open a password-protected docx (path from a needsPassword result) */

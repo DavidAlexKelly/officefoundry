@@ -220,7 +220,8 @@ function makeHost(over: Partial<CommandHost> = {}): CommandHost {
 /** command, optional payload → the host action it reaches and its arguments */
 const ROUTES: [ActionCommandId, string | undefined, keyof CommandHost, unknown[]][] = [
   ['new', undefined, 'newFile', []],
-  ['open', undefined, 'openFile', []],
+  ['open', undefined, 'openFile', ['host']],
+  ['open-local', undefined, 'openFile', ['local']],
   ['open-path', '/tmp/a.docx', 'openRecent', ['/tmp/a.docx']],
   ['save', undefined, 'save', [false]],
   ['save-as', undefined, 'save', [true]],

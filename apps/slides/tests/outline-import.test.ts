@@ -262,10 +262,12 @@ describe('Slides From in the menu bar, and the pages picked to reuse', () => {
 
   it('File starts with New Presentation, New from Template, Open, Open Recent', () => {
     const file = MENU_LAYOUT.find((top) => top.label === 'menuFile')!.items
-    expect(file.slice(0, 4)).toEqual([
+    // Open from This Computer… (open-local) is drawn only in a Foundry deployment
+    expect(file.slice(0, 5)).toEqual([
       { slot: 'new-presentation' },
       'new-from-template',
       'open',
+      'open-local',
       { slot: 'open-recent' },
     ])
   })

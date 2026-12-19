@@ -60,6 +60,7 @@ const WORD_MENU = [
       'new',
       'file-new-from-template',
       'open',
+      'open-local',
       '---',
       'save',
       'save-as',

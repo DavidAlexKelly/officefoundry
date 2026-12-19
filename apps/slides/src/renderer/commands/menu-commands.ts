@@ -73,7 +73,8 @@ const relayable = (ctx: Pick<ActionCtx, 'selectedNode'>) => {
 
 /** what the commands need from the app beyond the shared action context */
 export interface CommandHost {
-  open: () => void
+  /** File ▸ Open: 'host' is Foundry's list where the host has one, 'local' the computer */
+  open: (source?: 'host' | 'local') => void
   openPath: (path: string) => void
   openReuseSlides: () => void
   save: () => void
@@ -245,7 +246,8 @@ const ALIGN_OPS: readonly string[] = [
 ] satisfies AlignOp[]
 
 export const MENU_HANDLERS: Record<CommandId, Handler> = {
-  open: (_ctx, host) => host.open(),
+  open: (_ctx, host) => host.open('host'),
+  'open-local': (_ctx, host) => host.open('local'),
   'open-recent': (_ctx, host, path) => {
     if (path) host.openPath(path)
   },

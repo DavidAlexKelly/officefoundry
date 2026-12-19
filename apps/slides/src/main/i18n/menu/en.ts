@@ -35,6 +35,8 @@ export const en = {
   menuReuseSlides: 'Reuse Slides…',
   menuOutline: 'Outline…',
   menuOpenRecent: 'Open Recent',
+  menuOpenFoundry: 'Open from Foundry…',
+  menuOpenLocal: 'Open from This Computer…',
   menuNoRecent: 'No Recent Documents',
   menuSection: 'Section',
   menuComment: 'Comment',
