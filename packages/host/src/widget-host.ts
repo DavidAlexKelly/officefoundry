@@ -9,11 +9,14 @@
  * with the runtime's placeholder token, which Foundry replaces with the
  * user's token (Foundry's `createFoundryWidgetTokenProvider` does the same).
  *
- * Saves are reported back to Workshop: documentSaved, documentCreated (the new
- * object's primary key goes into `documentId`) and saveFailed. A different
- * `documentId` chosen in Workshop reloads the widget, which then opens it.
+ * Workshop hears what is open and what is saved: documentLoaded whenever a
+ * document comes on screen (at start, from File ▸ Open, or on Workshop's
+ * request) with its primary key in `documentId` ('' for a file from the
+ * computer), documentSaved, documentCreated (the new object's key) and
+ * saveFailed. A different `documentId` chosen in Workshop opens in place,
+ * after asking about unsaved changes.
  */
-import { createFoundryHost, type FoundryConfig } from './foundry'
+import { createFoundryHost, type FoundryConfig, type FoundryHost } from './foundry'
 import type {
   DraftStore,
   HostDocument,
@@ -69,11 +72,20 @@ function memoryDraftStore(): DraftStore {
 export const MISSING_SETUP =
   'This widget is not set up yet: in Workshop, fill in its Setup parameters (ontology, object type, properties and actions).'
 
+/** asked before a document chosen in Workshop replaces one with unsaved changes */
+export const DISCARD_PROMPT =
+  '{name} has unsaved changes. Open the document chosen in Workshop and lose them?'
+
 export function createWidgetHost(bridge: WidgetBridge): OfficeHost {
-  let foundry: OfficeHost | null = null
+  let foundry: FoundryHost | null = null
   let foundryKey = ''
+  /** the document on screen: its primary key, '' for one no object holds, null before any */
   let openedId: string | null = null
+  let openedName = ''
+  /** initialDocument has run: from then on a new documentId is a request to switch */
+  let started = false
   let readOnly = false
+  const openListeners = new Set<(doc: HostDocument) => void>()
 
   function configFromParameters(): FoundryConfig | null {
     const v = bridge.values
@@ -86,11 +98,17 @@ export function createWidgetHost(bridge: WidgetBridge): OfficeHost {
     if (!ontology || !objectType || !file || !name || !saveVersionAction || !createDocumentAction)
       return null
     const version = text(v.versionProperty)
+    const modified = text(v.modifiedProperty)
     return {
       baseUrl: location.origin,
       ontology,
       objectType,
-      properties: { file, name, ...(version ? { version } : {}) },
+      properties: {
+        file,
+        name,
+        ...(version ? { version } : {}),
+        ...(modified ? { modified } : {}),
+      },
       saveVersionAction,
       createDocumentAction,
       getToken: () => Promise.resolve(WIDGET_TOKEN),
@@ -99,7 +117,7 @@ export function createWidgetHost(bridge: WidgetBridge): OfficeHost {
   }
 
   /** the Foundry host for the current setup parameters (rebuilt if they change) */
-  function current(): OfficeHost | null {
+  function current(): FoundryHost | null {
     const config = configFromParameters()
     if (!config) return null
     const key = JSON.stringify({ ...config, getToken: undefined, documentId: undefined })
@@ -110,14 +128,66 @@ export function createWidgetHost(bridge: WidgetBridge): OfficeHost {
     return foundry
   }
 
-  // a document chosen in Workshop after this one opened: reload to open it
-  bridge.onParameters((values) => {
-    const next = text(values.documentId) || null
-    if (openedId !== null && next !== null && next !== openedId) bridge.reload()
-  })
-
   const report = (eventId: string, updates: Record<string, string | boolean | null>) =>
     bridge.emit(eventId, updates)
+
+  /** a document is on screen: Workshop's documentId follows it */
+  function opened(doc: { id: string; name: string }): void {
+    if (doc.id === openedId && doc.name === openedName) return
+    openedId = doc.id
+    openedName = doc.name
+    report('documentLoaded', {
+      documentId: doc.id,
+      fileName: doc.name,
+      dirty: false,
+      lastError: '',
+    })
+  }
+
+  const withReadOnly = (doc: HostDocument): HostDocument =>
+    readOnly && doc.id ? { ...doc, readOnly: true } : doc
+
+  // one switch at a time; a newer choice in Workshop supersedes an older one
+  let switching = 0
+  async function switchTo(id: string): Promise<void> {
+    const host = current()
+    if (!host) return
+    const mine = ++switching
+    if (bridge.reportedValue('dirty') === true) {
+      const name = openedName || 'This document'
+      if (!window.confirm(DISCARD_PROMPT.replace('{name}', name))) {
+        // Workshop's variable goes back to the document still on screen
+        report('documentLoaded', { documentId: openedId ?? '', fileName: openedName })
+        return
+      }
+    }
+    try {
+      const doc = withReadOnly(await host.loadDocument(id))
+      if (mine !== switching) return
+      if (openListeners.size === 0) {
+        // an editor that cannot open in place starts again on the new document
+        bridge.reload()
+        return
+      }
+      // reported once the editor has it on screen (opened); until then a
+      // repeat of the same id is not a new request
+      openedId = doc.id
+      openedName = ''
+      for (const listener of openListeners) listener(doc)
+    } catch (error) {
+      if (mine !== switching) return
+      report('documentLoaded', {
+        lastError: error instanceof Error ? error.message : String(error),
+      })
+    }
+  }
+
+  // a document chosen in Workshop after start-up: open it in place
+  bridge.onParameters((values) => {
+    if (!started) return
+    const next = text(values.documentId)
+    if (next && next !== openedId) void switchTo(next)
+  })
 
   const prefs = memoryPrefStore()
   const drafts = memoryDraftStore()
@@ -129,24 +199,34 @@ export function createWidgetHost(bridge: WidgetBridge): OfficeHost {
       readOnly = bridge.values.readOnly === true
       const host = current()
       const id = text(bridge.values.documentId)
-      if (!host) {
-        if (id) report('documentLoaded', { lastError: MISSING_SETUP })
+      if (!host || !id) {
+        started = true
+        if (!host && id) report('documentLoaded', { lastError: MISSING_SETUP })
         return null
       }
-      if (!id) return null
       try {
         const doc = await host.initialDocument(app)
-        openedId = doc?.id ?? null
-        if (doc) report('documentLoaded', { fileName: doc.name, dirty: false, lastError: '' })
-        return doc && readOnly ? { ...doc, readOnly: true } : doc
+        if (doc) opened(doc)
+        return doc ? withReadOnly(doc) : null
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error)
         report('documentLoaded', { lastError: message })
         throw error
+      } finally {
+        started = true
+        // Workshop may have chosen another document while this one loaded
+        const latest = text(bridge.values.documentId)
+        if (latest && openedId !== null && latest !== openedId) void switchTo(latest)
       }
     },
-    pickDocument(options) {
-      return (current() ?? foundryless()).pickDocument(options)
+    async pickDocument(options) {
+      const doc = await (current() ?? foundryless()).pickDocument(options)
+      return doc ? withReadOnly(doc) : null
+    },
+    opened,
+    onOpenRequest(listener) {
+      openListeners.add(listener)
+      return () => openListeners.delete(listener)
     },
     async saveDocument(request: SaveRequest): Promise<SaveResult> {
       const host = current()
@@ -163,6 +243,7 @@ export function createWidgetHost(bridge: WidgetBridge): OfficeHost {
       const result = await host.saveDocument(request)
       if (result.ok) {
         openedId = result.id
+        openedName = result.name
         report(created ? 'documentCreated' : 'documentSaved', {
           documentId: result.id,
           fileName: result.name,

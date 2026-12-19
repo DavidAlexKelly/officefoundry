@@ -458,6 +458,26 @@ let pendingOpenPath: string | null = null
 export function queueSlidesOpen(path: string): void {
   pendingOpenPath = path
 }
+
+/** the width the renderer lays slides out against (renderer/app-constants FIT_WIDTH) */
+const DEFAULT_FIT_WIDTH = 1280
+
+/**
+ * Open a deck in the page's editor now, as File ▸ Open would, without asking
+ * the renderer first (the host asked for it: a Workshop variable chose
+ * another document). The renderer takes it through `slides:opened`.
+ */
+export async function openSlidesNow(path: string): Promise<void> {
+  const wc = webContents.fromId(1)
+  if (!wc || wc.isDestroyed()) return
+  const prepared = await preparePresentationForOpen(path)
+  if (!prepared || (await rejectLegacyPpt(prepared))) return
+  const fitWidthPx = sessions.get(wc.id)?.fitWidthPx ?? DEFAULT_FIT_WIDTH
+  const result = await withBusy({ label: tm('busyOpening'), blocking: true }, () =>
+    openAndBuild(wc, prepared, fitWidthPx),
+  )
+  wc.send('slides:opened', result)
+}
 /** tab mode: each view queues its own path; the renderer consumes it after mounting */
 const pendingByWc = new Map<number, string>()
 // ── In-app element clipboard (app-wide, so elements copied in one deck paste into any other open deck; the cascade decides the paste offset) ─

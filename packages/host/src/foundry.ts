@@ -1,5 +1,6 @@
 import { createIndexedDbDraftStore, createLocalPrefStore } from './stores'
 import { downloadSettledForTests } from './e2e'
+import { showDocumentPicker, type PickerItem, type PickerPage } from './document-picker'
 import type {
   ExportRequest,
   HostDocument,
@@ -19,6 +20,8 @@ import type {
  * same origin by default) through the Ontology REST API v2:
  *
  *   GET  /api/v2/ontologies/{ontology}/objects/{type}/{pk}
+ *   POST /api/v2/ontologies/{ontology}/objects/{type}/search   (File ▸ Open's list)
+ *   GET  /api/v2/ontologies/{ontology}/objects/{type}           (the same, where search is refused)
  *   GET  /api/v2/ontologies/{ontology}/objects/{type}/{pk}/attachments/{prop}/content
  *   POST /api/v2/ontologies/attachments/upload?filename=…
  *   POST /api/v2/ontologies/{ontology}/actions/{action}/apply
@@ -44,6 +47,8 @@ export interface FoundryConfig {
     name: string
     /** optional string property with the current version label */
     version?: string
+    /** optional timestamp property: File ▸ Open lists the most recently changed first */
+    modified?: string
   }
   /** action that records a new version: parameters (document, file, name) */
   saveVersionAction: string
@@ -53,6 +58,28 @@ export interface FoundryConfig {
   getToken(): Promise<string | null>
   /** the object this page opened, when the URL does not say (Workshop widget parameter) */
   documentId?: () => Promise<string | null>
+}
+
+/** a Foundry host can also list its documents and load one by primary key */
+export interface FoundryHost extends OfficeHost {
+  /** one page of documents whose names match `query` ('' for all) */
+  listDocuments(query: string, pageToken: string | null): Promise<PickerPage>
+  /** the document with this primary key, as initialDocument loads it */
+  loadDocument(pk: string): Promise<HostDocument>
+}
+
+interface ObjectPage {
+  data?: Array<Record<string, unknown>>
+  nextPageToken?: string
+}
+
+const PAGE_SIZE = 100
+
+function modifiedLabel(value: unknown): string | undefined {
+  if (typeof value !== 'string' && typeof value !== 'number') return undefined
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return undefined
+  return `Changed ${date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`
 }
 
 interface ApplyActionResponse {
@@ -79,7 +106,7 @@ function documentIdFromUrl(): string | null {
   return params.get('document') ?? params.get('objectId')
 }
 
-export function createFoundryHost(config: FoundryConfig): OfficeHost {
+export function createFoundryHost(config: FoundryConfig): FoundryHost {
   const enc = encodeURIComponent
   const ontologyPath = `/api/v2/ontologies/${enc(config.ontology)}`
 
@@ -108,6 +135,66 @@ export function createFoundryHost(config: FoundryConfig): OfficeHost {
       name,
       bytes: new Uint8Array(await content.arrayBuffer()),
       ...(version == null ? {} : { version: String(version) }),
+    }
+  }
+
+  function toItem(object: Record<string, unknown>): PickerItem | null {
+    const pk = object.__primaryKey
+    if (pk == null || pk === '') return null
+    const name = object[config.properties.name]
+    const modified = config.properties.modified
+      ? modifiedLabel(object[config.properties.modified])
+      : undefined
+    return {
+      id: String(pk),
+      name: typeof name === 'string' && name ? name : String(pk),
+      ...(modified ? { detail: modified } : {}),
+    }
+  }
+
+  function toPage(page: ObjectPage): PickerPage {
+    const items = (page.data ?? []).map(toItem).filter((item): item is PickerItem => !!item)
+    return { items, next: page.nextPageToken || null }
+  }
+
+  async function listDocuments(query: string, pageToken: string | null): Promise<PickerPage> {
+    const typePath = `${ontologyPath}/objects/${enc(config.objectType)}`
+    const { name, modified } = config.properties
+    const select = [name, ...(modified ? [modified] : [])]
+    try {
+      const response = await call(`${typePath}/search`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          pageSize: PAGE_SIZE,
+          select,
+          excludeRid: true,
+          ...(pageToken ? { pageToken } : {}),
+          ...(query
+            ? {
+                where: {
+                  type: 'containsAllTermsInOrderPrefixLastTerm',
+                  field: name,
+                  value: query,
+                },
+              }
+            : {}),
+          ...(modified ? { orderBy: { fields: [{ field: modified, direction: 'desc' }] } } : {}),
+        }),
+      })
+      return toPage((await response.json()) as ObjectPage)
+    } catch (error) {
+      // a stack that refuses the search (or the property in it) can still
+      // list: read the plain list and match the name here
+      if (!(error instanceof FoundryError) || error.status >= 500) throw error
+      const params = new URLSearchParams({ pageSize: String(PAGE_SIZE) })
+      for (const property of select) params.append('select', property)
+      if (pageToken) params.set('pageToken', pageToken)
+      const page = toPage((await (await call(`${typePath}?${params}`)).json()) as ObjectPage)
+      const needle = query.toLowerCase()
+      return needle
+        ? { ...page, items: page.items.filter((item) => item.name.toLowerCase().includes(needle)) }
+        : page
     }
   }
 
@@ -155,11 +242,19 @@ export function createFoundryHost(config: FoundryConfig): OfficeHost {
       const pk = documentIdFromUrl() ?? (await config.documentId?.()) ?? null
       return pk ? loadDocument(pk) : null
     },
-    async pickDocument(_options: PickOptions): Promise<HostDocument | null> {
-      // Documents are chosen in Workshop (the widget's object parameter), not
-      // from inside the editor; a local file can still be imported.
+    async pickDocument(options: PickOptions): Promise<HostDocument | null> {
+      // the documents of the object type first; a file from this computer is
+      // still an option. A Foundry document keeps its primary key, so Save
+      // records a new version of it; a local file is a new document until saved.
+      const choice = await showDocumentPicker({
+        title: 'Open',
+        accept: options.accept,
+        list: listDocuments,
+      })
+      if (!choice) return null
+      if (choice.kind === 'object') return loadDocument(choice.id)
       const { createLocalHost } = await import('./local')
-      const picked = await createLocalHost().pickDocument(_options)
+      const picked = await createLocalHost().pickDocument(options)
       return picked ? { ...picked, id: '' } : null
     },
     async saveDocument(request: SaveRequest): Promise<SaveResult> {
@@ -201,5 +296,7 @@ export function createFoundryHost(config: FoundryConfig): OfficeHost {
     },
     prefs: createLocalPrefStore('office-foundry'),
     drafts: createIndexedDbDraftStore(),
+    listDocuments,
+    loadDocument,
   }
 }

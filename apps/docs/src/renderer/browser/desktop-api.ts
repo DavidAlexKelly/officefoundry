@@ -37,7 +37,7 @@ import { MENU_STRINGS, type MenuStringKey } from '../menu-bar/menu-strings'
 import { t } from '../i18n/locale'
 import { promptName } from '@genoffice/ui/message-box'
 import { MEASUREMENT_UNIT_PREF, measurementUnitState } from '@genoffice/ui/measurement'
-import { openPdfView } from './pdf-view'
+import { closePdfView, openPdfView, pdfViewOpen } from './pdf-view'
 import {
   convertPdfInWorker,
   convertPdfToDocxInWorker,
@@ -217,6 +217,7 @@ async function toOpenResult(
   if (kind === 'pdf') {
     // a PDF opens in the PDF editor and stays a PDF (Edit in Word converts it)
     openPdfView(doc, pdfViewDeps)
+    host().opened?.({ id: doc.id, name: doc.name })
     return null
   }
   if (kind) {
@@ -248,23 +249,33 @@ async function toOpenResult(
   const draft = await host()
     .drafts.get(doc.id)
     .catch(() => null)
-  if (draft) {
-    return {
-      path: doc.id,
-      name: doc.name,
-      dataUrl: bytesUrl(draft.bytes),
-      hash: hashOf(doc.bytes),
-      recovered: true,
-      ...extra,
-    }
-  }
-  return {
-    path: doc.id,
-    name: doc.name,
-    dataUrl: bytesUrl(doc.bytes),
-    hash: hashOf(doc.bytes),
-    ...extra,
-  }
+  const result: OpenFileResult = draft
+    ? {
+        path: doc.id,
+        name: doc.name,
+        dataUrl: bytesUrl(draft.bytes),
+        hash: hashOf(doc.bytes),
+        recovered: true,
+        ...extra,
+      }
+    : {
+        path: doc.id,
+        name: doc.name,
+        dataUrl: bytesUrl(doc.bytes),
+        hash: hashOf(doc.bytes),
+        ...extra,
+      }
+  // a template or a copy opens as a new document: no host document holds it
+  host().opened?.({ id: result.path, name: result.name })
+  return result
+}
+
+/** the host asks for a document (Workshop chose another): it opens as File ▸ Open would */
+async function openRequested(doc: HostDocument): Promise<void> {
+  known.set(doc.id, doc.name)
+  if (pdfViewOpen() && docImportKindForPath(doc.name) !== 'pdf') closePdfView()
+  const result = await toOpenResult(doc)
+  if (result) openDocx.emit(result)
 }
 
 const PPTX_MIME = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
@@ -560,6 +571,7 @@ export function installBrowserDesktop(): void {
   if (installed) return
   installed = true
   installCloseGuard()
+  host().onOpenRequest?.((doc) => void openRequested(doc))
 
   const desktop: DesktopApi = {
     getLanguage: async () => 'en',

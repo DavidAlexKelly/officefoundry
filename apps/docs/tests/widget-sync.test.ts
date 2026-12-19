@@ -31,6 +31,7 @@ function mockBridge() {
       return () => (saveHandler = null)
     },
     reload: vi.fn(),
+    reportedValue: () => undefined,
   } as unknown as WidgetBridge
   return { bridge, reports, requestSave: () => saveHandler?.() }
 }

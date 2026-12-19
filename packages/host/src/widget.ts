@@ -71,6 +71,8 @@ export interface WidgetBridge {
    * them (dirtyChanged, selectionChanged, statsChanged), debounced
    */
   report(state: WidgetReport): void
+  /** the latest value reported for a parameter (a pending one included) */
+  reportedValue(id: string): WidgetParamValue | undefined
   /** run `handler` whenever Workshop changes the saveRequest parameter */
   onSaveRequest(handler: () => void): () => void
   /** ask Foundry to reload the widget (a different document was chosen) */
@@ -207,6 +209,7 @@ export function connectWidget(app: string): WidgetBridge | null {
       if (Object.keys(pending).length === 0 || flushTimer !== undefined) return
       flushTimer = window.setTimeout(flush, 250)
     },
+    reportedValue: (id) => (id in pending ? pending[id] : reported[id]),
     onSaveRequest(handler) {
       let last = values.saveRequest
       return bridge!.onParameters((next) => {

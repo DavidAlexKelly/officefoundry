@@ -168,6 +168,14 @@ the Excel selection and its values, the current slide), and fires `documentLoade
 `saveFailed`, `dirtyChanged`, `selectionChanged` and `statsChanged`. The
 widget list and variables live in `packages/host/src/widgets.json`.
 
+Opening is linked both ways. File ▸ Open lists the object type's documents
+(an optional `modifiedProperty` sorts it newest first) next to "From this
+computer…"; a listed document keeps its primary key, so its saves are new
+versions, not copies. Every document that comes on screen fires
+`documentLoaded` with its key in `documentId`, so the Workshop variable
+follows the editor; and a `documentId` Workshop changes later opens in place,
+after asking about unsaved changes.
+
 Word opens PDFs itself. A PDF opens in Word's PDF editor and stays a PDF: it
 is edited and saved as one, and Edit in Word converts it to a Word document.
 The editor runs inside Word's page, not in a frame (Workshop serves one page
