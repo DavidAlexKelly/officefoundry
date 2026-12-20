@@ -732,6 +732,10 @@ function detectPass(
   }
   for (const cand of cands) {
     if (latticeBoxes.some((b) => intersectArea(cand.box, b) > 0)) continue
+    // an accepted table already holds this candidate's units: overlapping
+    // runs (a verse table absorbs its orphans, P22 E) would emit the same
+    // table twice — the rulebook's credits printed two times over
+    if (cand.rows.some((row) => row.units.some((u) => consumed.has(u)))) continue
     if (
       o.strongGrid &&
       (cand.rows.length < STRONG_GRID_MIN_ROWS || cand.columns.length < STRONG_GRID_MIN_COLS)

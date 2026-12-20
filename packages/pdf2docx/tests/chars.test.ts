@@ -206,6 +206,18 @@ describe('dropSwallowedSpaces', () => {
     expect(chars.map((c) => c.text).join('')).toBe('a b')
   })
 
+  it("keeps a word space an italic glyph's overhang reaches into", () => {
+    // italic "F" overhangs a tightly tracked space by ~40% of its width,
+    // and the next italic capital leans back over the space's far end
+    const chars = [
+      mkChar('F', 129.7, { width: 6.6 }),
+      mkChar(' ', 135.2, { width: 2.8 }),
+      mkChar('M', 137.7, { width: 9.8 }),
+    ]
+    dropSwallowedSpaces(chars)
+    expect(chars.map((c) => c.text).join('')).toBe('F M')
+  })
+
   it('keeps an overlapping space when the next glyph still sits a space away', () => {
     const chars = [
       mkChar('a', 100, { width: 5 }),

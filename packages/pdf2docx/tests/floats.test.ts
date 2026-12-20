@@ -1,9 +1,13 @@
 /** Floating vs inline image classification unit tests: no wasm. */
 import { describe, expect, it } from 'vitest'
-import { classifyFloatImages, suppressTextShadowImages } from '../src/analyze/floats'
+import {
+  classifyFloatImages,
+  inlineColumnWideFloats,
+  suppressTextShadowImages,
+} from '../src/analyze/floats'
 import { clusterCombiningMarks, groupIntoLines } from '../src/analyze/lines'
 import { splitIntoUnits } from '../src/analyze/units'
-import type { ImageBlock, PdfChar } from '../src/ir'
+import type { ImageBlock, PageSection, PdfChar, TextBlock } from '../src/ir'
 import { mkText } from './helpers/chars'
 
 const unitsOf = (chars: PdfChar[]) => splitIntoUnits(groupIntoLines(clusterCombiningMarks(chars)))
@@ -210,5 +214,43 @@ describe('suppressTextShadowImages: multi-line stacks (P34)', () => {
     const hero = image(0, 260, 960, 460)
     const kept = suppressTextShadowImages([hero], unitsOf(chars))
     expect(kept).toHaveLength(1)
+  })
+})
+
+describe('inlineColumnWideFloats', () => {
+  const text = (y0: number, y1: number, x0 = 51, x1 = 295): TextBlock =>
+    ({ kind: 'text', box: { x0, y0, x1, y1 }, lines: [] }) as unknown as TextBlock
+  const img = (x0: number, y0: number, x1: number, y1: number): ImageBlock =>
+    ({
+      kind: 'image',
+      box: { x0, y0, x1, y1 },
+      data: new Uint8Array(),
+      mime: 'image/png',
+      float: { wrap: 'square-left', xOffsetPt: 0 },
+    }) as unknown as ImageBlock
+  const twoCols = (left: PageSection['columns'][number]['blocks']): PageSection[] => [
+    {
+      box: { x0: 51, y0: 67, x1: 561, y1: 802 },
+      columns: [
+        { box: { x0: 51, y0: 67, x1: 296, y1: 802 }, blocks: left },
+        { box: { x0: 316, y0: 67, x1: 561, y1: 802 }, blocks: [text(500, 790, 316, 561)] },
+      ],
+      gutterWidthsPt: [20],
+      dir: 'ltr',
+    },
+  ]
+
+  it('puts a column-wide picture between two paragraphs back into the flow', () => {
+    // the rulebook map: "beside" text sat in the neighbour column
+    const map = img(51, 303, 296, 483)
+    const n = inlineColumnWideFloats(twoCols([text(492, 577), map, text(177, 292)]))
+    expect(n).toBe(1)
+    expect(map.float).toBeUndefined()
+  })
+
+  it('keeps a narrow picture with text beside it floating', () => {
+    const icon = img(51, 400, 120, 460)
+    inlineColumnWideFloats(twoCols([text(492, 577), icon, text(390, 470, 130, 295)]))
+    expect(icon.float?.wrap).toBe('square-left')
   })
 })

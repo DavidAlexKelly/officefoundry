@@ -55,6 +55,63 @@ export const systemFontMeasurer: SpanMeasurer = (text, family, sizePt, bold, ita
   return Number.isNaN(total) ? null : total / 20
 }
 
+// ── embedded faces (rulebook, Corporate EPro) ──
+// A family the converter embeds is set in the PDF's own glyphs, but no
+// installed font knows it: the system measurer returns null and the block was
+// never preflighted. InDesign justification squeezes word spaces below their
+// natural width, so a source line can run wider than the column at natural
+// spacing — Word, which only stretches spaces, wraps it a word early and the
+// surplus spills columns and pages. The collected advances ARE the embedded
+// font's hmtx, so they measure exactly what Word will lay out.
+
+/** the advances of one embedded face (the PDF's /Widths, 1/1000 em) */
+export interface EmbeddedFaceAdvances {
+  family: string
+  bold: boolean
+  italic: boolean
+  glyphs: ReadonlyArray<{ code: number; advance: number }>
+}
+
+const faceKeyOf = (family: string, bold: boolean, italic: boolean): string =>
+  `${family}\u0000${bold ? 1 : 0}${italic ? 1 : 0}`
+
+/**
+ * Measure spans set in an embedded family through its own advances; other
+ * families (or text the face does not cover) go to `fallback`. A style the
+ * document has no face for is drawn from the family's regular face, as Word
+ * synthesizes it — the advances do not change.
+ */
+export function embeddedFaceMeasurer(
+  faces: readonly EmbeddedFaceAdvances[],
+  fallback: SpanMeasurer = systemFontMeasurer,
+): SpanMeasurer {
+  const byKey = new Map<string, Map<number, number>>()
+  for (const face of faces) {
+    const key = faceKeyOf(face.family, face.bold, face.italic)
+    let table = byKey.get(key)
+    if (!table) byKey.set(key, (table = new Map()))
+    for (const g of face.glyphs) table.set(g.code, g.advance)
+  }
+  if (byKey.size === 0) return fallback
+  return (text, family, sizePt, bold, italic) => {
+    const table =
+      byKey.get(faceKeyOf(family, bold, italic)) ??
+      byKey.get(faceKeyOf(family, false, italic)) ??
+      byKey.get(faceKeyOf(family, bold, false)) ??
+      byKey.get(faceKeyOf(family, false, false))
+    if (!table) return fallback(text, family, sizePt, bold, italic)
+    let units = 0
+    for (const ch of text) {
+      const code = ch.codePointAt(0)!
+      if (code === 0xad) continue // soft hyphen: no width unless a line breaks there
+      const adv = table.get(code) ?? (code === 0xa0 ? table.get(0x20) : undefined)
+      if (adv === undefined) return fallback(text, family, sizePt, bold, italic)
+      units += adv
+    }
+    return (units / 1000) * sizePt
+  }
+}
+
 // ── CJK synthetic advances (P31 A) ──
 // Every CJK output face renders ideographs, kana and hangul at exactly 1 em
 // and fullwidth punctuation likewise, so their width needs no font file at

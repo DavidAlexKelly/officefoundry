@@ -118,6 +118,49 @@ describe('normalizeShapes', () => {
     expect(shapes.fills[1]!.alpha).toBeUndefined()
   })
 
+  it('reads a horizontal stroke thicker than a rule as a filled band', () => {
+    // InDesign paragraph shading: one 15pt stroke per line
+    const band = path(
+      [
+        sub([
+          [300, 700],
+          [560, 700],
+        ]),
+      ],
+      {
+        stroked: true,
+        strokeColor: 'E1ECEA',
+        strokeWidth: 15,
+      },
+    )
+    const rule = path(
+      [
+        sub([
+          [300, 650],
+          [560, 650],
+        ]),
+      ],
+      { stroked: true, strokeWidth: 2 },
+    )
+    const shapes = normalizeShapes([band, rule])
+    expect(shapes.fills).toHaveLength(1)
+    expect(shapes.fills[0]!.box).toEqual({ x0: 300, y0: 692.5, x1: 560, y1: 707.5 })
+    expect(shapes.fills[0]!.color).toBe('E1ECEA')
+    expect(shapes.strokes).toHaveLength(1)
+    expect(shapes.strokes[0]!.widthPt).toBe(2)
+  })
+
+  it('merges overlapping same-colour fills of one x-extent into one panel', () => {
+    // InDesign paragraph shading: one rect per paragraph, each overlapping the next
+    const shade = (y0: number, y1: number): RawPath =>
+      path([rect(317, y0, 561, y1)], { filled: true, fillColor: 'E1ECEA' })
+    const shapes = normalizeShapes([shade(179, 208), shade(145, 185), shade(100, 155)])
+    expect(shapes.fills.map((f) => f.box)).toEqual([{ x0: 317, y0: 100, x1: 561, y1: 208 }])
+    // touching rows (a shaded table) stay apart
+    const rows = normalizeShapes([shade(100, 120), shade(120, 140)])
+    expect(rows.fills).toHaveLength(2)
+  })
+
   it('turns a thin filled rectangle into a horizontal stroke (table line / underline)', () => {
     const shapes = normalizeShapes([
       path([rect(72, 699, 472, 701)], { filled: true, fillColor: '333333' }),
@@ -426,6 +469,18 @@ describe('extractTextBackdrops (P10 B)', () => {
     expect(plate.fills).toHaveLength(0)
   })
 
+  it('joins a same-colour heading strip into the panel it overlaps (sidebar)', () => {
+    // sidebar: a body panel plus a heading strip overlapping its top, one tint
+    const sidebar = normalizeShapes([
+      path([rect(20, 250, 540, 520)], { filled: true, fillColor: 'E1ECEA' }),
+      path([rect(20, 514, 540, 545)], { filled: true, fillColor: 'E1ECEA' }),
+    ])
+    const out = extractTextBackdrops(sidebar.fills, tileChars(20, 300, '231F20'), [], W, H)
+    expect(out).toHaveLength(1)
+    expect(out[0]!.box.y1).toBe(545)
+    expect(sidebar.fills).toHaveLength(0)
+  })
+
   it('lifts a page-scale divider panel with dark text (contrast rule)', () => {
     const divider = normalizeShapes([
       path([rect(20, 250, 540, 520)], { filled: true, fillColor: 'D9D9D9' }),
@@ -465,6 +520,17 @@ describe('extractTextBackdrops (P10 B)', () => {
       const swoosh = { box: { x0: 0, y0: 190, x1: 960, y1: 240 }, color: '1F4E79' }
       const strayLabel = pillChars.slice(0, 2)
       expect(extractTextBackdrops([], strayLabel, [], W, H, [swoosh], true)).toHaveLength(0)
+    })
+
+    it('lifts a full-width heading bar whose short title sits centred on it', () => {
+      // "1.0 OVERVIEW" on a pale green rounded bar spanning both columns
+      const bar = { box: { x0: 51, y0: 784, x1: 561, y1: 807 }, color: 'C9D3C5' }
+      const title = Array.from({ length: 7 }, (_, i) => ({
+        box: { x0: 255 + i * 16, y0: 789, x1: 269 + i * 16, y1: 803 },
+        code: 0x41,
+        color: '231F20',
+      }))
+      expect(extractTextBackdrops([], title, [], W, H, [bar], false)).toHaveLength(1)
     })
 
     it('leaves capsules inside a table grid to cell shading', () => {

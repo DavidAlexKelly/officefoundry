@@ -36,7 +36,7 @@ import { isFlowOnlyWarning, pageConfidence } from './confidence'
 import { applyDecorBorders } from './decor'
 import type { LayoutSection, SectionElement } from './columns'
 import { detectSections, mergeTwinSections } from './columns'
-import { classifyFloatImages, suppressTextShadowImages } from './floats'
+import { classifyFloatImages, inlineColumnWideFloats, suppressTextShadowImages } from './floats'
 import { detectFootnotes } from './footnotes'
 import { extractEmptyFrames } from './frames'
 import { detectFormTables } from './form'
@@ -59,6 +59,7 @@ import { detectStreamTables } from './stream'
 import { applyTextShapeStyles } from './styling'
 import { detectTables, solvePageGrids } from './table'
 import {
+  detectBarTocEntries,
   detectTocBlocks,
   detectTocRows,
   hasDotLeaderRun,
@@ -128,7 +129,7 @@ export { detectFurniture, type FurniturePage, type FurnitureResult } from './fur
 export { applyDecorBorders, type DecorResult } from './decor'
 export { detectListBlocks, parseListMarker, type ListSeq } from './lists'
 export { detectTocBlocks, detectTocRows } from './toc'
-export { detectVectorRegions } from './vector'
+export { detectFlowchartRegions, detectVectorRegions, mergeRegions } from './vector'
 export { pageConfidence, PAGE_CONFIDENCE_MIN, type ConfidenceSignals } from './confidence'
 export {
   classifyPage,
@@ -211,6 +212,69 @@ export function frameImage(box: Rect, color: string, widthPt: number): ImageBloc
     pixelWidth: w,
     pixelHeight: h,
     float: { wrap: 'behind', xOffsetPt: box.x0 },
+  }
+}
+
+/**
+ * A vertical dashed/dotted rule as a behindDoc picture (Word's column
+ * separator is always solid). On-length 0 with round caps — how InDesign
+ * draws a dotted rule — paints one dot per period, a stroke-width across.
+ */
+export function dashedRuleImage(
+  box: Rect,
+  color: string,
+  widthPt: number,
+  dash: readonly number[],
+): ImageBlock {
+  const scale = 4
+  const weight = Number.isFinite(widthPt) && widthPt > 0 ? widthPt : 1
+  const cx = (box.x0 + box.x1) / 2
+  const rule: Rect = { x0: cx - weight / 2, x1: cx + weight / 2, y0: box.y0, y1: box.y1 }
+  const spanY = Math.max(0, rule.y1 - rule.y0)
+  const shrink = Math.max(1, (spanY * scale) / FRAME_IMAGE_MAX_PX)
+  const px = scale / shrink
+  const w = Math.max(1, Math.round(weight * px))
+  const h = Math.max(1, Math.round(spanY * px))
+  const pattern = dash.length % 2 === 0 ? dash : [...dash, ...dash]
+  const period = pattern.reduce((a, b) => a + b, 0)
+  const r = parseInt(color.slice(0, 2), 16)
+  const g = parseInt(color.slice(2, 4), 16)
+  const b = parseInt(color.slice(4, 6), 16)
+  const rgba = new Uint8Array(w * h * 4)
+  const paint = (y: number): void => {
+    for (let x = 0; x < w; x++) {
+      const o = (y * w + x) * 4
+      rgba[o] = r
+      rgba[o + 1] = g
+      rgba[o + 2] = b
+      rgba[o + 3] = 255
+    }
+  }
+  // walk the pattern from the top: "on" runs paint, a zero-length on run is
+  // a round-cap dot one stroke-width tall
+  for (let y = 0; y < h; y++) {
+    const pt = y / px
+    let at = period > 0 ? pt % period : 0
+    for (let i = 0; i < pattern.length; i += 2) {
+      const on = pattern[i]!
+      const off = pattern[i + 1] ?? 0
+      const drawn = Math.max(on, on === 0 ? weight : 0)
+      if (at < drawn) {
+        paint(y)
+        break
+      }
+      at -= on + off
+      if (at < 0) break
+    }
+  }
+  return {
+    kind: 'image',
+    box: rule,
+    data: encodeRgbaPng(rgba, w, h),
+    mime: 'image/png',
+    pixelWidth: w,
+    pixelHeight: h,
+    float: { wrap: 'behind', xOffsetPt: rule.x0 },
   }
 }
 
@@ -695,7 +759,20 @@ export function analyzePage(extracted: ExtractedPage, opts: AnalyzeOptions = {})
   )
   // leaderless TOC rows (P6) — before the stream pass, whose aligned-columns
   // heuristics would otherwise read a contents page as a table
-  const { blocks: tocRowBlocks, remainingUnits: unitsAfterToc } = detectTocRows(unitsAfterForms)
+  // contents headings on bars (one entry per bar) — before the leaderless
+  // rows pass and the column sweep, which both misread the bar's gap
+  const barEntries = detectBarTocEntries(
+    unitsAfterForms,
+    [
+      ...shapes.fills.map((f) => f.box),
+      ...(shapes.curvedFills ?? []).map((f) => f.box),
+      ...(base.bgPanels ?? []).map((p) => p.box),
+    ],
+    rawLines.filter((l) => hasDotLeaderRun(l.chars)).length,
+  )
+  const tocRows = detectTocRows(barEntries.remainingUnits)
+  const tocRowBlocks = [...barEntries.blocks, ...tocRows.blocks]
+  const unitsAfterToc = tocRows.remainingUnits
   // rule-separated side-by-side zones (P22 A) — before the stream pass so a
   // court caption's two stacks never dissolve into interleaved rows
   const {
@@ -781,7 +858,6 @@ export function analyzePage(extracted: ExtractedPage, opts: AnalyzeOptions = {})
   // detectors so their exclusion zones keep the original panel boxes
   const { tables: panelTables, notes: panelNotes } = mergeSideBySidePanels(latticeTables)
   const tables = [...panelTables, ...formTables, ...zoneTables, ...streamTables]
-
   // cell-text overlay images (P29): some generators paint a cell's text a
   // second time as a small raster pinned over the cell — the flow table then
   // shows the text AND a page-anchored ghost of it slightly offset. An image
@@ -978,6 +1054,7 @@ export function analyzePage(extracted: ExtractedPage, opts: AnalyzeOptions = {})
     // section's gutter for most of the section height is the divider between
     // the columns — carry it as w:cols w:sep and keep it away from the decor
     // pass (which would count it as an ignored vertical stray)
+    const dashedRules = new Set<string>()
     for (const [i, ls] of layout.entries()) {
       const section = sections[i]
       if (!section || ls.gutters.length === 0) continue
@@ -988,8 +1065,23 @@ export function analyzePage(extracted: ExtractedPage, opts: AnalyzeOptions = {})
         if (!ls.gutters.some((g) => x >= g.lo && x <= g.hi)) continue
         const overlap = Math.min(stroke.box.y1, ls.box.y1) - Math.max(stroke.box.y0, ls.box.y0)
         if (overlap < COL_SEP_MIN_SECTION_COVER * sectionH) continue
-        section.colSep = true
         sepStrokes.add(stroke)
+        // w:sep only draws a solid line: a dotted/dashed rule pins behind
+        // the text as its own drawing instead, pattern intact
+        if (stroke.dash) {
+          // producers repeat a rule object (InDesign master + page item)
+          const key = [stroke.box.x0, stroke.box.y0, stroke.box.x1, stroke.box.y1]
+            .map((v) => Math.round(v))
+            .join(',')
+          if (dashedRules.has(key)) continue
+          dashedRules.add(key)
+          base.bgPanels = [
+            ...(base.bgPanels ?? []),
+            dashedRuleImage(stroke.box, stroke.color, stroke.widthPt, stroke.dash),
+          ]
+        } else {
+          section.colSep = true
+        }
       }
     }
   }
@@ -1008,6 +1100,7 @@ export function analyzePage(extracted: ExtractedPage, opts: AnalyzeOptions = {})
     base.ignoredVerticalDecor = decor.ignoredVertical + decor.droppedBars
   }
 
+  inlineColumnWideFloats(sections)
   const warnings = [...styled.warnings, ...panelNotes, ...applySpacingChain(sections)]
   if (warnings.length > 0) base.warnings = warnings
   base.sections = sections

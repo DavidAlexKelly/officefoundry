@@ -324,6 +324,58 @@ describe('detectStreamTables: negative family (never tables)', () => {
     expect(rightText).toContain('Und bleibt allein')
   })
 
+  it('emits a side-by-side stack once when two runs grow into it (credits page)', () => {
+    // credits set as two stacks of short entries; a stretch where only the
+    // left stack has lines splits them into two runs, and the first verse
+    // table absorbs its way down into the second's rows
+    const group = (y: number, x: number, names: string[]): PdfChar[] =>
+      names.flatMap((t, i) => mkText(t, x, { y: y - i * 12 }).chars)
+    const chars = [
+      ...group(700, 80, [
+        'Wer reitet so spat durch Nacht,',
+        'Es ist der Vater;',
+        'Er hat den Knaben wohl in dem Arm,',
+        'Ivor Gardiner und der Wind.',
+      ]),
+      ...group(700, 330, [
+        'Mein Sohn was birgst du so bang,',
+        'Siehst Vater du?',
+        'Den Erlenkonig mit Kron und Schweif,',
+        'Mein Sohn ein Streif.',
+      ]),
+      // left-only rows end the first run; the verse pass absorbs them back
+      ...group(652, 80, [
+        'Du liebes Kind, komm geh mit mir!',
+        'Gar schone Spiele spiel ich mit dir;',
+      ]),
+      ...group(628, 80, [
+        'Manch bunte Blumen sind an dem Strand,',
+        'Meine Mutter hat manch',
+        'Mein Vater, mein Vater, und horest du nicht,',
+        'Was Erlenkonig mir leise verspricht?',
+      ]),
+      ...group(628, 330, [
+        'Sei ruhig, bleibe ruhig, mein Kind;',
+        'In durren Blattern',
+        'Willst, feiner Knabe, du mit mir gehn?',
+        'Meine Tochter sollen dich warten schon.',
+      ]),
+      ...Array.from(
+        { length: 10 },
+        (_, i) =>
+          mkText('Body prose line that runs the full measure of the page here', 80, {
+            y: 520 - i * 13,
+          }).chars,
+      ).flat(),
+    ]
+    const { tables } = detectStreamTables(unitsOf(chars), shapesOf())
+    const boxes = tables.map((t) => JSON.stringify(t.box))
+    expect(new Set(boxes).size).toBe(boxes.length)
+    const texts = tables.flatMap((t) => t.rows.flat().map((c) => JSON.stringify(c.blocks)))
+    expect(texts.join('').match(/Ivor Gardiner/g) ?? []).toHaveLength(1)
+    expect(tables).toHaveLength(1)
+  })
+
   it('two-column body text (page columns, not a table)', () => {
     const left = [
       'The quick brown fox jumps ov',
