@@ -858,6 +858,7 @@ import {
   revisionDisplayState,
 } from './editor/extensions'
 import { setPaintedPageSizes } from './editor/painted-pages'
+import { DarkPageFilter } from './components/DarkPageFilter'
 import { setPermRegionsEnabled } from './editor/perm-regions'
 import { resolveDarkPage, writeDarkPagePref } from './dark-page-pref'
 import { useDocThemeIsDark, useUiThemeIsDark } from './ui-theme'
@@ -11645,6 +11646,7 @@ export function App() {
       <div className="app-main">
         <div className="app-content">
           <div className={workspaceClass}>
+            {darkPage && !pageColor && <DarkPageFilter />}
             {doc && showFind && (
               <FindPanel
                 editor={editor}

@@ -2441,6 +2441,50 @@ export function textboxIsFilled(box: TextboxDisplay): boolean {
   return Boolean(box.fill || box.fillImageDataUrl)
 }
 
+/** largest picture fill (px, each way) still read as a flat panel rather than a photo */
+const PANEL_PICTURE_MAX_PX = 16
+
+/** intrinsic size of a PNG data URL, read from its IHDR chunk */
+function pngDataUrlSize(url: string): { width: number; height: number } | null {
+  const m = /^data:image\/png;base64,/i.exec(url)
+  if (!m) return null
+  let bytes: string
+  try {
+    // signature (8) + chunk length (4) + 'IHDR' (4) + width (4) + height (4)
+    bytes = atob(url.slice(m[0].length, m[0].length + 32))
+  } catch {
+    return null
+  }
+  if (bytes.length < 24 || bytes.slice(12, 16) !== 'IHDR') return null
+  const u32 = (at: number) =>
+    ((bytes.charCodeAt(at) << 24) |
+      (bytes.charCodeAt(at + 1) << 16) |
+      (bytes.charCodeAt(at + 2) << 8) |
+      bytes.charCodeAt(at + 3)) >>>
+    0
+  return { width: u32(16), height: u32(20) }
+}
+
+/**
+ * A filled box behind the text with no text of its own is a backdrop panel
+ * (a PDF's tinted sidebar, a shaded callout): the body text flowing over it
+ * was set to contrast with its fill. Unlike a filled box's own text, that
+ * body text is remapped on the dark page, so the panel must be remapped with
+ * it — like paragraph shading — or authored black text lands white on a light
+ * panel. A solid fill qualifies, and so does a picture fill too small to be a
+ * photo (a stretched swatch); photos keep their colours, as in Word.
+ */
+export function textboxIsPanel(box: TextboxDisplay): boolean {
+  if (!box.floating || !box.behind || !textboxIsFilled(box)) return false
+  if (box.paras.some((p) => p.cells || p.runs.some((r) => r.text.trim()))) return false
+  if (box.fill) return true
+  const size = box.fillImageDataUrl ? pngDataUrlSize(box.fillImageDataUrl) : null
+  return !!size && size.width <= PANEL_PICTURE_MAX_PX && size.height <= PANEL_PICTURE_MAX_PX
+}
+
+/** class of a backdrop panel (textboxIsPanel), remapped by the dark page's filter */
+export const TEXTBOX_PANEL_CLASS = 'doc-textbox-panel'
+
 /**
  * Word-floating placement of a box as inline CSS (position + left/top slot).
  * Word keeps floating drawing objects on the page: a column-relative X that
@@ -2843,6 +2887,7 @@ export function renderTextboxSpec(
   if (box.picture) {
     boxAttrs.class += ' doc-textbox-picture'
   }
+  if (textboxIsPanel(box)) boxAttrs.class += ` ${TEXTBOX_PANEL_CLASS}`
   if (box.vert) boxAttrs.class += ` doc-textbox-vert doc-textbox-${box.vert.toLowerCase()}`
   if (style) boxAttrs.style = style
   // page-absolute V rendered from the anchor: syncFloatShifts re-pins it

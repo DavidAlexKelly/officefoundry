@@ -88,6 +88,26 @@ function parse(css: string): Parsed | null {
   return null
 }
 
+/** id of the SVG filter that applies remapRgb to whatever it paints (DarkPageFilter) */
+export const DARK_PAGE_FILTER_ID = 'docs-dark-page-remap'
+
+/**
+ * remapRgb as two feColorMatrix values: the inversion, then the compression
+ * onto the paper tone. Filter primitives clamp their result to 0..1, which is
+ * exactly remapRgb's clamp between the two steps.
+ */
+export function darkPageFilterMatrices(): [string, string] {
+  const invert = M.map((row) => [...row, 0, 1].join(' '))
+  const s = 1 - PAPER_FLOOR
+  const compress = [0, 1, 2].map((i) =>
+    [0, 1, 2]
+      .map((j) => (i === j ? s : 0))
+      .concat(0, PAPER_FLOOR)
+      .join(' '),
+  )
+  return [[...invert, '0 0 0 1 0'].join(' '), [...compress, '0 0 0 1 0'].join(' ')]
+}
+
 /**
  * Remap one authored color for the dark page. Accepts `#rgb[a]`, `#rrggbb[aa]`,
  * bare OOXML `rrggbb`, and `rgb()/rgba()` (comma or space syntax); alpha is
