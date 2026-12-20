@@ -58,8 +58,8 @@ export async function convertPdfToDocx(
   pdf: Uint8Array,
   opts: ConvertOptions,
 ): Promise<ConvertResult> {
-  const { irPages, warnings, pageResults, furnitureHf } = extractIrDocument(pdf, opts)
-  const docx = await rebuildDocx(irPages, { furnitureHf })
+  const { irPages, warnings, pageResults, furnitureHf, fonts } = extractIrDocument(pdf, opts)
+  const docx = await rebuildDocx(irPages, { furnitureHf, fonts })
   return {
     docx,
     pages: irPages.length,
@@ -77,11 +77,11 @@ export async function convertPdfToDocxParallel(
   workers: RangeWorker[],
   opts: Pick<ConvertOptions, 'onProgress'> = {},
 ): Promise<ConvertResult> {
-  const { irPages, warnings, pageResults, furnitureHf } = await extractIrDocumentParallel(
+  const { irPages, warnings, pageResults, furnitureHf, fonts } = await extractIrDocumentParallel(
     workers,
     opts,
   )
-  const docx = await rebuildDocx(irPages, { furnitureHf })
+  const docx = await rebuildDocx(irPages, { furnitureHf, fonts })
   return {
     docx,
     pages: irPages.length,

@@ -8,6 +8,7 @@ export {
   readEmbeddedFonts,
   sfntLineMetrics,
 } from './font-table'
+export { applyEmbeddedFonts, fontKeyFor, obfuscateOdttf, type EmbedFontFace } from './embed-fonts'
 export { decodeEntities } from './parse-xml-text'
 export { sdtCheckboxGlyphs, sdtCheckboxIsChecked } from './checkbox-control'
 export {

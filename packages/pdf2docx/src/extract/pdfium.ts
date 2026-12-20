@@ -230,6 +230,12 @@ export interface PdfiumModule {
   _FPDFFont_GetIsEmbedded(font: number): number
   /** uint8 buffer, size_t* out_buflen */
   _FPDFFont_GetFontData(font: number, buffer: number, buflen: number, outBuflen: number): number
+  /** float* width; glyph is a Unicode code point */
+  _FPDFFont_GetGlyphWidth(font: number, glyph: number, fontSize: number, width: number): number
+  /** glyph is a Unicode code point; the path is owned by the font */
+  _FPDFFont_GetGlyphPath(font: number, glyph: number, fontSize: number): number
+  _FPDFGlyphPath_CountGlyphSegments(glyphPath: number): number
+  _FPDFGlyphPath_GetGlyphPathSegment(glyphPath: number, index: number): number
 
   // structure tree (P1: probe only)
   _FPDF_StructTree_GetForPage(page: number): number

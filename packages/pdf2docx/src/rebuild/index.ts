@@ -16,6 +16,7 @@ import {
   saveDocx,
 } from '../../../docx-engine/src/index'
 import type {
+  EmbedFontFace,
   CustomNumberingLevel,
   GeneratedBlock,
   HeaderFooter,
@@ -38,7 +39,7 @@ import { rowBoundaries } from '../analyze/panels'
 import { isHiddenTextBlock } from '../analyze/spacing'
 import { detectCellHAlign } from '../analyze/table'
 import { preflightFitBlock } from './fit'
-import { applyOutputFontSubstitutions } from './fontmap'
+import { applyOutputFontSubstitutions, keptFamilies } from './fontmap'
 import { rectWidth, rectHeight, rectCenterX, rectUnionAll, approxEq } from '../geometry'
 import type {
   CardRegion,
@@ -55,6 +56,8 @@ import type {
   TextBlock,
 } from '../ir'
 import { pageAnchorName } from '../ir'
+import type { FaceGlyphs } from '../fonts/glyphs'
+import { buildTrueType } from '../fonts/ttf'
 import type { UnicodeScript } from '../script'
 import { isEastAsianScript, isNoSpaceScript } from '../script'
 
@@ -3060,6 +3063,8 @@ function dominantBgColor(pages: IrPage[]): string | undefined {
 export interface RebuildOptions {
   /** page furniture to re-emit as real docx headers/footers (P17) */
   furnitureHf?: readonly FurnitureHf[]
+  /** glyph outlines of the PDF's faces, embedded so the text keeps its widths */
+  fonts?: readonly FaceGlyphs[]
 }
 
 /** IR → brand-new .docx bytes (fully local). */
@@ -3078,6 +3083,8 @@ export async function rebuildDocx(pages: IrPage[], opts: RebuildOptions = {}): P
   // uninstalled families → metric-compatible stand-ins (P21 A); the assembly
   // loop then preflights every line against its output column's real width
   applyOutputFontSubstitutions(pages, opts.furnitureHf ?? [])
+  const faces = opts.fonts ?? []
+  const embedFonts = embeddableFaces(faces, keptFamilies(faces.map((f) => f.family)))
   const { blocks, section, sectionStartType, numbering, footnotes, hf } = pagesToSaveBlocks(
     pages,
     opts.furnitureHf ?? [],
@@ -3096,5 +3103,17 @@ export async function rebuildDocx(pages: IrPage[], opts: RebuildOptions = {}): P
     ...(hf?.footerFirst !== undefined ? { footerFirst: hf.footerFirst } : {}),
     ...(hf?.titlePg === true ? { titlePg: true } : {}),
     ...(hf !== undefined ? { hfAllSections: true } : {}),
+    ...(embedFonts.length > 0 ? { embedFonts } : {}),
   })
+}
+
+/** the faces the output still names (a substituted family is set in its stand-in), as font files */
+function embeddableFaces(faces: readonly FaceGlyphs[], used: ReadonlySet<string>): EmbedFontFace[] {
+  const out: EmbedFontFace[] = []
+  for (const face of faces) {
+    if (!used.has(face.family)) continue
+    const data = buildTrueType(face)
+    if (data) out.push({ family: face.family, bold: face.bold, italic: face.italic, data })
+  }
+  return out
 }
