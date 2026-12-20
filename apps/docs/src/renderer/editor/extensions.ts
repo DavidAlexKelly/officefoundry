@@ -21,6 +21,7 @@ import { SHAPE_INLINE_WRAP } from './floating-z-order'
 import { resizeDragOf, snappedDragPointer, snappedResize } from './drawing-grid'
 import { selectBoxAt, selectedBoxPlugin } from './selected-box'
 import { boxWithSize } from './shape-size'
+import { sharedBoxResizePlugin } from './shared-box-resize'
 import {
   objectMultiSelectPlugin,
   type GroupBox,
@@ -4731,6 +4732,7 @@ export const DocProtected = Node.create({
       imageResizePlugin(),
       shapeRotatePlugin(),
       floatingObjectDragPlugin(),
+      sharedBoxResizePlugin(),
       selectedBoxPlugin(),
       objectMultiSelectPlugin(floatingObjectUnitAt),
     ]

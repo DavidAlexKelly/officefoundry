@@ -7374,6 +7374,21 @@ body.docs-crop-active .doc-protected[data-doc-protected='image'] .doc-img-wrap {
   pointer-events: none;
 }
 
+/* the same corner grip for a drawing sharing its paragraph with others
+   (editor/shared-box-resize.ts): it stands in client space over the box's
+   bottom-right corner, outside the document DOM */
+.doc-shared-box-grip {
+  position: fixed;
+  z-index: 50;
+  width: 11px;
+  height: 11px;
+  margin: -6px 0 0 -6px;
+  border: 1px solid var(--word-blue);
+  border-radius: 2px;
+  background: var(--surface);
+  cursor: nwse-resize;
+}
+
 /* chrome layer of a single shape: mirrors the box rect and carries the
    rotation transform, so the frame and handles turn with the shape (Word);
    the rotation lives here in the editor — the box renders unturned under it.
