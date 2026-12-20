@@ -12,7 +12,7 @@ export interface ArrangeState {
   /** the wrap as Wrap Text spells it; null is in line with text */
   wrap: string | null
   canWrap: boolean
-  /** a preset place is a place on the page: a picture block has one, a picture among text takes one by becoming a block */
+  /** a preset place is a place on the page: a picture block has one, a picture among text takes one by becoming a block, a floating shape or picture frame has one */
   canPosition: boolean
   /** stacking ranks are kept by floating pictures and by shapes */
   canOrder: boolean
@@ -98,6 +98,8 @@ export function arrangeStateOf(editor: Editor, sub: Editor | null): ArrangeState
       kind: box.picture ? 'pictureFrame' : 'shape',
       wrap: shapeWrapOf(box),
       canWrap: true,
+      // a floating one takes a place on the page (menu-commands: placed by Align)
+      canPosition: target === editor && !!box.floating,
       canOrder: true,
       canRotate,
       // a member's flip is saved along its group's axes, which a turned group does not share with the page

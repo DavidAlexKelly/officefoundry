@@ -18572,6 +18572,13 @@ tr > .page-gap-cut {
   min-width: 0;
 }
 
+/* Size and Position: what the place of a shape is measured from */
+.shape-place-hint {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
 .equation-options-dialog .tco-grid {
   grid-template-columns: auto minmax(140px, 1fr);
   margin-bottom: 8px;

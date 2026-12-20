@@ -17,6 +17,8 @@ const SIDE_TWIPS_MIN = 14
 const SIDE_TWIPS_MAX = 31680
 const PCT_MIN = 1
 const PCT_MAX = 1000
+/** a place on the page may sit partly off it, as Word allows */
+const PLACE_TWIPS_MAX = 31680
 
 const FROM_LABELS: Record<RelSizeFrom, StringKey> = {
   margin: 'ribbonTcBalloonMargin',
@@ -61,24 +63,38 @@ function relOf(state: SideState): RelSize | null {
   return { from: state.from, pct }
 }
 
-/** Word's Size tab for a shape or a text box: each side absolute, or a share of the page */
+/** where a floating shape stands: its top-left corner, px from the page's top-left corner */
+export interface ShapePlace {
+  x: number
+  y: number
+}
+
+/**
+ * Word's Size tab for a shape or a text box: each side absolute, or a share of
+ * the page; and, for a floating one, where it stands on its page.
+ */
 export function ShapeSizeDialog({
   current,
+  place,
   section,
   title,
   onApply,
   onClose,
 }: {
   current: ShapeSizeGeometry
+  /** where the shape stands now; null when it does not float on the page */
+  place?: ShapePlace | null
   /** the section the shape stands in: what a share is a share of */
   section: SectionSettings | null | undefined
   title: string
-  onApply: (next: ShapeSizeGeometry) => void
+  /** the new size, and the new place when it was changed */
+  onApply: (next: ShapeSizeGeometry, place: ShapePlace | null) => void
   onClose: () => void
 }) {
   const { t } = useI18n()
   const [w, setW] = useState(() => sideState(current.w, 'H', section))
   const [h, setH] = useState(() => (current.h ? sideState(current.h, 'V', section) : null))
+  const [at, setAt] = useState<ShapePlace | null>(() => place ?? null)
   const valid = (state: SideState | null) => !state || !state.relative || relOf(state) !== null
   const result = (state: SideState): ShapeSide => ({
     px: state.px,
@@ -162,11 +178,43 @@ export function ShapeSizeDialog({
       onClose={onClose}
       onSubmit={() => {
         onClose()
-        onApply({ w: result(w), h: h ? result(h) : null })
+        const moved =
+          at && place && (Math.abs(at.x - place.x) >= 0.5 || Math.abs(at.y - place.y) >= 0.5)
+        onApply({ w: result(w), h: h ? result(h) : null }, moved ? at : null)
       }}
     >
       {h && side('V', h, setH, t('ribbonPicHeight'))}
       {side('H', w, setW, t('ribbonPicWidth'))}
+      {at && (
+        <fieldset data-side="position">
+          <legend>{t('ribbonPosition')}</legend>
+          <div className="tco-grid">
+            <span>{t('ribbonWatermarkHorizontal')}</span>
+            <LengthInput
+              value={pxToTwips(at.x)}
+              min={-PLACE_TWIPS_MAX}
+              max={PLACE_TWIPS_MAX}
+              ariaLabel={`${t('ribbonPosition')}: ${t('ribbonWatermarkHorizontal')}`}
+              live
+              onCommit={(twips) =>
+                twips !== null && setAt((was) => was && { ...was, x: twipsToPx(twips) })
+              }
+            />
+            <span>{t('ribbonDocVertical')}</span>
+            <LengthInput
+              value={pxToTwips(at.y)}
+              min={-PLACE_TWIPS_MAX}
+              max={PLACE_TWIPS_MAX}
+              ariaLabel={`${t('ribbonPosition')}: ${t('ribbonDocVertical')}`}
+              live
+              onCommit={(twips) =>
+                twips !== null && setAt((was) => was && { ...was, y: twipsToPx(twips) })
+              }
+            />
+          </div>
+          <p className="shape-place-hint">{t('ribbonSizePosFromPage')}</p>
+        </fieldset>
+      )}
     </FormDialog>
   )
 }

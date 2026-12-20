@@ -859,6 +859,8 @@ import {
 } from './editor/extensions'
 import { setPaintedPageSizes } from './editor/painted-pages'
 import { DarkPageFilter } from './components/DarkPageFilter'
+import { objectNudgePlugin } from './editor/object-nudge'
+import { selectedObjectPlace, shiftSelectedObjects } from './editor/object-align'
 import { setPermRegionsEnabled } from './editor/perm-regions'
 import { resolveDarkPage, writeDarkPagePref } from './dark-page-pref'
 import { useDocThemeIsDark, useUiThemeIsDark } from './ui-theme'
@@ -9799,6 +9801,16 @@ export function App() {
 
   useEffect(() => (editor ? installSelectionBar(editor) : undefined), [editor])
 
+  // arrow keys nudge the selected shapes and pictures (editor/object-nudge.ts)
+  useEffect(() => {
+    if (!editor) return
+    const plugin = objectNudgePlugin(editor)
+    editor.registerPlugin(plugin)
+    return () => {
+      if (!editor.isDestroyed) editor.unregisterPlugin(plugin.spec.key!)
+    }
+  }, [editor])
+
   // e2e/automation hook: lets tests drive open/edit/save without native dialogs
   useEffect(() => {
     ;(window as unknown as Record<string, unknown>).__aidocs = {
@@ -12747,11 +12759,15 @@ export function App() {
         selectedShapeSize(editor) && (
           <ShapeSizeDialog
             current={selectedShapeSize(editor)!}
+            place={selectedObjectPlace(editor.view)}
             section={sections[activeSection]?.settings ?? section}
             title={t('appSizeAndPosition').replace(/(?:\u2026|\.{3})$/, '')}
-            onApply={namedApply('appSizeAndPosition', (next) =>
-              applyShapeSize(editor, next, sections[activeSection]?.settings ?? section),
-            )}
+            onApply={namedApply('appSizeAndPosition', (next, place) => {
+              const was = place ? selectedObjectPlace(editor.view) : null
+              applyShapeSize(editor, next, sections[activeSection]?.settings ?? section)
+              // a resize keeps the top-left corner: the place is measured from before it
+              if (place && was) shiftSelectedObjects(editor, place.x - was.x, place.y - was.y)
+            })}
             onClose={() => setShowSizePosition(false)}
           />
         )}

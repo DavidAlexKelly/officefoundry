@@ -593,3 +593,54 @@ export function alignSelectedObjects(editor: Editor, mode: AlignMode, frame: Ali
   view.focus()
   return moved
 }
+
+/**
+ * Where the selected object stands on its page: its top-left corner, document
+ * px from the paper's top-left corner. Null unless exactly one floating object
+ * (or one drawing among those of its paragraph) is selected and laid out.
+ */
+export function selectedObjectPlace(view: EditorView): { x: number; y: number } | null {
+  const units = selectedObjectUnits(view.state)
+  if (units.length !== 1) return null
+  const box = unitBox(view, units[0])
+  if (!box) return null
+  const zoom = pageZoom()
+  const paper = pageFrame(view, box, false, zoom)
+  if (!paper) return null
+  return { x: (box.left - paper.left) / zoom, y: (box.top - paper.top) / zoom }
+}
+
+/**
+ * Moves the selected floating objects by (dx, dy) document px, as a drag of
+ * that length would: the arrow-key nudge and Size and Position's place.
+ */
+export function shiftSelectedObjects(editor: Editor, dx: number, dy: number): boolean {
+  const { view } = editor
+  if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return false
+  const units = selectedObjectUnits(view.state)
+  const zoom = pageZoom()
+  const shifted = (box: Box): Box => ({
+    ...box,
+    left: box.left + dx * zoom,
+    top: box.top + dy * zoom,
+  })
+  const own = units.length === 1 && units[0].box !== null ? ownBoxOf(view.state) : null
+  if (own) {
+    const box = unitBox(view, units[0])
+    const paper = box && pageFrame(view, box, false, zoom)
+    if (!box || !paper) return false
+    return moveOwnBox(editor, dx, dy, paperCorner(own.box, box, shifted(box), paper))
+  }
+  const targets = new Map<number, Box>()
+  const drawings: DrawingMove[] = []
+  for (const unit of units) {
+    const box = unitBox(view, unit)
+    if (!box) continue
+    if (unit.box === null) targets.set(unit.pos, shifted(box))
+    else drawings.push({ unit, from: box, to: shifted(box) })
+  }
+  if (targets.size === 0 && drawings.length === 0) return false
+  // the drawings of shared paragraphs first: one undo takes the whole selection back
+  const shared = moveDrawingsTo(view, drawings)
+  return moveObjectsTo(view, targets, shared) || !!shared
+}
