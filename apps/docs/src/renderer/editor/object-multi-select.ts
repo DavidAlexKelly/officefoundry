@@ -581,14 +581,14 @@ let drawingLookups = 0
 export const frameLookupCount = (): number => drawingLookups
 
 /**
- * The frames on the drawings of shared paragraphs that are selected with
- * other objects. The node view redraws its boxes on its own, so the class is
- * put back after every update: one lookup per such drawing, none while there
- * is none.
+ * The frames on the selected drawings of shared paragraphs, alone or with
+ * other objects: the node selection covers all of a paragraph's drawings, so
+ * the picked ones frame themselves and the rest stay unframed. The node view
+ * redraws its boxes on its own, so the class is put back after every update:
+ * one lookup per such drawing, none while there is none.
  */
 function frameSelectedDrawings(view: EditorView, framed: HTMLElement[]): HTMLElement[] {
-  const units = key.getState(view.state) ? selectedObjectUnits(view.state) : []
-  const drawings = units.length > 1 ? units.filter((unit) => unit.box !== null) : []
+  const drawings = selectedObjectUnits(view.state).filter((unit) => unit.box !== null)
   if (drawings.length === 0 && framed.length === 0) return framed
   const next = drawings.flatMap((unit) => {
     drawingLookups++

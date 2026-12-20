@@ -196,7 +196,12 @@ describe('drawings of one paragraph selected together', () => {
     ])
     press(drawn[2])
     expect(selectedObjectUnits(editor.state)).toEqual([{ pos: shared, box: 0 }])
-    expect(editor.view.dom.querySelectorAll('.doc-box-selected')).toHaveLength(0)
+    // the drawing left selected alone keeps its frame; the others of its paragraph show none
+    expect(drawn.map((el) => el.classList.contains('doc-box-selected')).slice(0, 3)).toEqual([
+      true,
+      false,
+      false,
+    ])
   })
 
   it('the Selection Pane marks each selected drawing', async () => {

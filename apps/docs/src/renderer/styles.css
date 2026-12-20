@@ -9466,9 +9466,10 @@ body.docs-run-pic-dragging .doc-run-pic-frame {
   border: none;
 }
 
-/* the zero-height wrapper shows no frame: a selected photo box outlines itself */
+/* the zero-height wrapper shows no frame: a selected photo box outlines itself;
+   a paragraph's drawings picked one by one frame only the picked ones */
 .ProseMirror-focused
-  .doc-protected.doc-protected-floating.ProseMirror-selectednode
+  .doc-protected.doc-protected-floating.ProseMirror-selectednode:not(:has(.doc-box-selected))
   > .doc-textbox-picture {
   outline: 1px solid var(--word-blue);
   outline-offset: -1px;
