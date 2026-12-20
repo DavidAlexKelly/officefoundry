@@ -123,6 +123,9 @@ export function ArrangeGroup({
                   )),
                 )}
               </div>
+              <button onClick={() => pick('picture-size-position')}>
+                <b>{t('ribbonMoreLayoutOptions')}</b>
+              </button>
             </div>
           )}
         </div>

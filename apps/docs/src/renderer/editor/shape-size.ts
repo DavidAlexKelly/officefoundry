@@ -24,11 +24,14 @@ export interface ShapeSizeGeometry {
   h: ShapeSide | null
 }
 
-/** a box whose size the dialog can set: a shape or text box of its own, not a line, a picture or a group member */
+/**
+ * a box whose size the dialog can set: a shape, text box or picture frame of
+ * its own, not a line or a group member (a picture frame's size is saved into
+ * its wp:extent and pic:spPr, patchTextboxSizes)
+ */
 function sizable(box: TextboxDisplay | undefined): box is TextboxDisplay {
   return (
     !!box &&
-    !box.picture &&
     !box.grouped &&
     !box.lineVert &&
     !box.lineDiag &&

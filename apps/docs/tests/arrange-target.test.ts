@@ -184,6 +184,25 @@ describe('what Arrange can do per kind of object', () => {
     editor.destroy()
   })
 
+  it('places a floating shape or picture frame on the page', async () => {
+    const { editor } = await open(`<w:p>${text('Body')}</w:p>`)
+    const pos = selectNewShape(editor)
+    for (const picture of [false, true]) {
+      const node = editor.state.doc.nodeAt(pos)!
+      const [box] = node.attrs.textboxes as TextboxDisplay[]
+      const tr = editor.state.tr.setNodeMarkup(pos, undefined, {
+        ...node.attrs,
+        textboxes: [{ ...box, floating: true, picture, readOnly: picture }],
+      })
+      editor.view.dispatch(tr.setSelection(NodeSelection.create(tr.doc, pos)))
+      expect(can(editor)).toMatchObject({
+        kind: picture ? 'pictureFrame' : 'shape',
+        canPosition: true,
+      })
+    }
+    editor.destroy()
+  })
+
   it('wraps and restacks a picture frame; one with no drawing of its own keeps its turn', async () => {
     const { editor } = await open(`<w:p>${text('Body')}</w:p>`)
     const pos = selectNewShape(editor)

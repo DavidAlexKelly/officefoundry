@@ -782,6 +782,8 @@ export const en = {
   ribbonSpaceBefore: 'Space Before',
   ribbonSpaceAfter: 'Space After',
   ribbonPosition: 'Position',
+  ribbonMoreLayoutOptions: 'More Layout Options…',
+  ribbonSizePosFromPage: 'From the top-left corner of the page',
   ribbonWrapText: 'Wrap Text',
   ribbonGroupArrange: 'Arrange',
   ribbonToc: 'Table of Contents',

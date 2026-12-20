@@ -99,11 +99,15 @@ import {
   POSITIONS_H,
   POSITIONS_V,
   arrangeEditor,
+  arrangeStateOf,
   flipSelectedObject,
   positionSelectedPicture,
   rotateSelectedObject,
 } from '../editor/arrange-target'
 import { hfHasPageField, hfPageNumberOnly, hfWithoutPageMarks } from '../editor/hf-dom'
+
+/** Position's rows as Align's vertical modes: a shape takes a preset place through Align */
+const POSITION_V_ALIGN = { top: 'top', center: 'middle', bottom: 'bottom' } as const
 import type { InkTool } from '../editor/ink'
 import { DEFAULT_SPECS, indexOptionsOf } from '../editor/index-tables'
 import { updateTocField } from '../editor/toc-update'
@@ -2474,7 +2478,16 @@ export const MENU_COMMAND_HANDLERS: Record<ActionCommandId, Handler> = {
     const [h, v] = (position ?? '').split(',')
     const posH = POSITIONS_H.find((k) => k === h)
     const posV = POSITIONS_V.find((k) => k === v)
-    if (posH && posV) positionSelectedPicture(editor, getActiveSubEditor(), posH, posV)
+    if (!posH || !posV) return
+    const sub = getActiveSubEditor()
+    const state = arrangeStateOf(editor, sub)
+    if (state.canPosition && (state.kind === 'shape' || state.kind === 'pictureFrame')) {
+      // a shape or picture frame keeps its own anchor: it is lined up against the text area
+      alignSelectedObjects(editor, posH, 'margin')
+      alignSelectedObjects(editor, POSITION_V_ALIGN[posV], 'margin')
+      return
+    }
+    positionSelectedPicture(editor, sub, posH, posV)
   }),
   find: (host) => {
     if (host.hasDoc) host.openFind('find')
