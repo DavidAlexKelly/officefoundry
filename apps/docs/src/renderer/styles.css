@@ -6120,6 +6120,14 @@ th[data-rev-fmt] {
     color: var(--docs-paper-ink);
   }
 
+  /* ...except a backdrop panel: a text-free filled box behind the body text
+     (protected-render.ts textboxIsPanel). The body text over it is remapped,
+     so the panel is too — the same mapping, as a filter over its painted fill
+     (components/DarkPageFilter.tsx). On a painted page nothing is remapped. */
+  .page-dark .doc-textbox-panel:where(:not(.doc-painted-page *)) {
+    filter: url('#docs-dark-page-remap');
+  }
+
   /* dark shading is remapped light on the dark page, so its auto ink goes paper-dark */
   .page-dark
     [data-ink='light']:where(:not(.doc-textbox-filled *, .doc-painted-page, .doc-painted-page *)) {

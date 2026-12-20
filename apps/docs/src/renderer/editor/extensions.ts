@@ -251,6 +251,8 @@ import {
   textboxBoxStyle,
   textboxFloatPlacement,
   textboxIsFilled,
+  textboxIsPanel,
+  TEXTBOX_PANEL_CLASS,
   wireChartEditing,
 } from './protected-render'
 import { isStraightLineKind } from './shape-svg'
@@ -6603,6 +6605,7 @@ function mountTextboxEditors(
     // the static DOM spec, so reapply the shape geometry after mounting.
     el.setAttribute('style', boxStyle(box, el))
     el.classList.toggle('doc-textbox-filled', textboxIsFilled(box))
+    el.classList.toggle(TEXTBOX_PANEL_CLASS, textboxIsPanel(box))
     trackUndoNames(sub)
     editors[i] = sub
   })
@@ -6667,6 +6670,7 @@ function mountTextboxEditors(
       if (el) {
         el.setAttribute('style', boxStyle(box, el))
         el.classList.toggle('doc-textbox-filled', textboxIsFilled(box))
+        el.classList.toggle(TEXTBOX_PANEL_CLASS, textboxIsPanel(box))
         for (const vert of TEXTBOX_VERTS)
           el.classList.toggle(`doc-textbox-${vert.toLowerCase()}`, box.vert === vert)
         el.classList.toggle('doc-textbox-vert', !!box.vert)
