@@ -1351,9 +1351,11 @@ function injectShapeText(
  * explicit transform is left alone rather than resized through someone else's a:ext.
  */
 function setShapeExt(drawingXml: string, size: { cx?: number; cy?: number }): string {
-  const spPr = /<wps:spPr(?:\s[^>]*)?>[\s\S]*?<\/wps:spPr>|<wps:spPr(?:\s[^>]*)?\/>/.exec(
-    drawingXml,
-  )
+  // a shape's own frame, or a picture's (a pic:pic anchored among shapes)
+  const spPr =
+    /<(wps|pic):spPr(?:\s[^>]*)?>[\s\S]*?<\/\1:spPr>|<(?:wps|pic):spPr(?:\s[^>]*)?\/>/.exec(
+      drawingXml,
+    )
   if (!spPr) return drawingXml
   const tag = /<a:ext\b[^>]*?(?:\/>|><\/a:ext>)/.exec(spPr[0])
   if (!tag) return drawingXml

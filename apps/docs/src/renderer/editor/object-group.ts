@@ -27,6 +27,7 @@ import {
   holdObjectSelection,
   isFileGroup,
   isFloatingObject,
+  isSharedDrawing,
   keepObjectSelection,
   newGroupId,
   releaseHeldObjects,
@@ -533,14 +534,18 @@ export function beginObjectDrag(view: EditorView, pos: number): ObjectDragFollow
 const DRAG_THRESHOLD_PX = 3
 
 /**
- * A press on a drawing of a shared paragraph that is selected with other
- * objects drags them all. The paragraph's own drag moves every drawing it
- * anchors, so this one takes the press instead: each selected object moves
- * by the pointer's travel, the paragraph's other drawings stay.
+ * A press on a drawing of a shared paragraph drags it, and every object
+ * selected with it. The paragraph's own drag moves every drawing it anchors,
+ * so this one takes the press instead: each selected object moves by the
+ * pointer's travel, the paragraph's other drawings stay. That holds for a
+ * drawing pressed alone too (a converted PDF page anchors all its panels in
+ * one paragraph): it moves by itself.
  */
 function dragSharedDrawing(view: EditorView, event: MouseEvent): boolean {
   const units = selectedObjectUnits(view.state)
-  if (units.length < 2 || units[0].box === null) return false
+  const primary = units[0]
+  if (!primary || primary.box === null) return false
+  if (!isSharedDrawing(view.state.doc.nodeAt(primary.pos), primary.box)) return false
   const riding = ridingObjects(view, units)
   const zoom = pageZoom()
   const startX = event.clientX
