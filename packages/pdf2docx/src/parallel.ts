@@ -34,8 +34,10 @@ import {
   type PdfiumModule,
 } from './extract'
 import type { PdfChar } from './ir'
+import { GlyphCollector, mergeFaces, type FaceGlyphs } from './fonts/glyphs'
 import {
   checkedPageCount,
+  collectsGlyphs,
   extractOptionsOf,
   finishDocument,
   finishPage,
@@ -80,6 +82,8 @@ export interface RangeExtracted {
   /** per page of the range: its band lines and their chars' indices on the page */
   pages: Array<{ bands: PageBandLines; top: number[][]; bottom: number[][] }>
   chars: number
+  /** outlines of the glyphs the range's text uses (docx font embedding) */
+  glyphs: FaceGlyphs[]
 }
 
 export interface RangeAnalyzeInput {
@@ -102,6 +106,7 @@ export class PdfRangeSession {
   private extracted: ExtractedPage[] = []
   private drop: number[][] = []
   private listSeq: ListSeq
+  private glyphs: GlyphCollector | null = null
 
   /** the file until start() hands it to PDFium, which keeps its own copy */
   private pdf: Uint8Array | null
@@ -121,6 +126,7 @@ export class PdfRangeSession {
   start(): RangeOpened {
     if (!this.pdf) throw new Error('range session already started')
     this.open = openPdfDocument(this.m, this.pdf, this.options.password)
+    if (collectsGlyphs(this.options)) this.glyphs = new GlyphCollector(this.m)
     // PDFium reads its own copy from here on: a worker holds the file once
     this.pdf = null
     const total = checkedPageCount(this.m, this.open.doc, this.options.maxPages)
@@ -133,11 +139,15 @@ export class PdfRangeSession {
     return this.open.doc
   }
 
+  private extractOptions() {
+    return { ...extractOptionsOf(this.options), ...(this.glyphs ? { glyphs: this.glyphs } : {}) }
+  }
+
   extract(onPage?: () => void): RangeExtracted {
     const pages: RangeExtracted['pages'] = []
     let chars = 0
     for (let i = this.from; i < this.to; i++) {
-      const page = extractPage(this.m, this.doc, i, extractOptionsOf(this.options))
+      const page = extractPage(this.m, this.doc, i, this.extractOptions())
       this.extracted.push(page)
       chars += page.chars.length
       const bands = this.options.absoluteLayout
@@ -154,7 +164,7 @@ export class PdfRangeSession {
       })
       onPage?.()
     }
-    return { pages, chars }
+    return { pages, chars, glyphs: this.glyphs?.take() ?? [] }
   }
 
   private dropFurniture(page: ExtractedPage, at: number): void {
@@ -196,7 +206,7 @@ export class PdfRangeSession {
     // fresh run ids: past every id the assumed analysis drew
     this.listSeq.lastOrdered = copyRun(incoming)
     for (let i = this.from; i < this.to; i++) {
-      const page = extractPage(this.m, this.doc, i, extractOptionsOf(this.options))
+      const page = extractPage(this.m, this.doc, i, this.extractOptions())
       this.dropFurniture(page, i - this.from)
       const done = this.finish(i, page)
       out.push(done)
@@ -213,6 +223,8 @@ export class PdfRangeSession {
   close(): void {
     this.open?.close()
     this.open = null
+    this.glyphs?.dispose()
+    this.glyphs = null
     this.extracted = []
   }
 }
@@ -327,6 +339,7 @@ export async function extractIrDocumentParallel(
       warnings,
       pageResults: pages.map((p) => p.result),
       furnitureHf: decision.hf,
+      fonts: mergeFaces(extracted.flatMap((r) => r.glyphs)),
     }
   } finally {
     for (const w of workers) w.close()

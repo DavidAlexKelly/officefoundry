@@ -21,6 +21,7 @@ import type { ExtractedPage, PdfiumModule } from './extract'
 import type { IrPage, PageBlock, PageRender, TextBlock } from './ir'
 import { coverageRatio, type Rect } from './geometry'
 import { tryOcrScannedPage, type OcrEngine } from './ocr'
+import { GlyphCollector, type FaceGlyphs } from './fonts/glyphs'
 
 export interface ConvertOptions {
   /** initialized @embedpdf/pdfium module (see package header comment) */
@@ -84,6 +85,8 @@ export interface IrDocument {
   warnings: string[]
   pageResults: PageResult[]
   furnitureHf: FurnitureHf[]
+  /** glyph outlines of the faces the text is set in (docx font embedding) */
+  fonts: FaceGlyphs[]
 }
 
 const DEGRADED_LABEL: Record<string, string> = {
@@ -323,6 +326,11 @@ export const extractOptionsOf = (opts: Omit<ConvertOptions, 'pdfium'>) => ({
   cellData: opts.cellData,
 })
 
+/** flowing docx output carries the PDF's faces; slides and cell data do not */
+export const collectsGlyphs = (
+  opts: Pick<ConvertOptions, 'absoluteLayout' | 'cellData'>,
+): boolean => opts.absoluteLayout !== true && opts.cellData !== true
+
 /** an extracted page as furniture detection reads it */
 export const furniturePageOf = (p: ExtractedPage) => ({
   index: p.index,
@@ -556,6 +564,7 @@ export function extractIrDocument(pdf: Uint8Array, opts: ConvertOptions): IrDocu
   const warnings: string[] = []
   const pageResults: PageResult[] = []
   let furnitureHf: FurnitureHf[] = []
+  let fonts: FaceGlyphs[] = []
 
   withPdfDocument(
     m,
@@ -563,9 +572,16 @@ export function extractIrDocument(pdf: Uint8Array, opts: ConvertOptions): IrDocu
     (doc) => {
       const total = checkedPageCount(m, doc, opts.maxPages)
       const extractedPages: ExtractedPage[] = []
-      for (let i = 0; i < total; i++) {
-        extractedPages.push(extractPage(m, doc, i, extractOptionsOf(opts)))
-        opts.onProgress?.(i + 1, 2 * total)
+      const glyphs = collectsGlyphs(opts) ? new GlyphCollector(m) : null
+      try {
+        const options = { ...extractOptionsOf(opts), ...(glyphs ? { glyphs } : {}) }
+        for (let i = 0; i < total; i++) {
+          extractedPages.push(extractPage(m, doc, i, options))
+          opts.onProgress?.(i + 1, 2 * total)
+        }
+        fonts = glyphs?.take() ?? []
+      } finally {
+        glyphs?.dispose()
       }
 
       // the analysis below runs its text path on the wasm core when the
@@ -609,5 +625,5 @@ export function extractIrDocument(pdf: Uint8Array, opts: ConvertOptions): IrDocu
     opts.password,
   )
 
-  return { irPages, warnings, pageResults, furnitureHf }
+  return { irPages, warnings, pageResults, furnitureHf, fonts }
 }

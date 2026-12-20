@@ -1,4 +1,5 @@
 import JSZip from 'jszip'
+import { applyEmbeddedFonts, type EmbedFontFace } from './embed-fonts'
 import {
   applyLinkFieldEdits,
   pictureLinkToken,
@@ -755,6 +756,8 @@ export interface SaveOptions {
    * dataBinding: 'strip' to unbind them and keep their text.
    */
   removeParts?: RemovePartsOptions
+  /** TrueType faces to embed in the font table (word/fonts/*.odttf) */
+  embedFonts?: readonly EmbedFontFace[]
 }
 
 const HYPERLINK_REL_TYPE =
@@ -1026,6 +1029,7 @@ export async function saveDocx(
     options.sectionStartType === undefined &&
     options.pgNumType === undefined &&
     options.pageColor === undefined &&
+    options.embedFonts === undefined &&
     options.header === undefined &&
     options.footer === undefined &&
     options.headerFirst === undefined &&
@@ -3130,6 +3134,9 @@ export async function saveDocx(
   // metadata scrubs come after every generated/copied part is in place, so a
   // customXml store the save itself created (bibliography sources) is covered too
   if (options.removeParts) await applyRemoveParts(out, options.removeParts)
+  if (options.embedFonts?.length) {
+    await applyEmbeddedFonts(out, options.embedFonts, insertSettingsChild)
+  }
   // the property write comes last: what the caller asked for wins over the scrub
   if (options.properties) await applyPropertyChanges(out, options.properties)
   // Word does not write folder entries and they carry no content: JSZip

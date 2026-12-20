@@ -183,3 +183,14 @@ export function applyOutputFontSubstitutions(
   }
   for (const hf of furnitureHf) hf.fontFamily = resolve(hf.fontFamily)
 }
+
+/** the families a substitution leaves as they are (the output still names them) */
+export function keptFamilies(
+  families: Iterable<string>,
+  installed: InstalledCheck = isFamilyInstalled,
+): Set<string> {
+  const out = new Set<string>()
+  for (const family of families)
+    if (resolveOutputFamily(family, installed) === family) out.add(family)
+  return out
+}

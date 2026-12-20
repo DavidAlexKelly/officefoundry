@@ -4,6 +4,8 @@
  * layer. No filesystem access; the initialized wasm module comes from the caller.
  */
 import { detectVectorRegions } from '../analyze/vector'
+import { isBoldChar } from '../analyze/spans'
+import type { GlyphCollector } from '../fonts/glyphs'
 import type { Rect } from '../geometry'
 import {
   bboxOfPoints,
@@ -43,7 +45,13 @@ import {
   perCharCalls,
   withAlloc,
 } from './pdfium'
-import { familyFromPsName, italicFromPsName, SUBSET_PREFIX, weightFromPsName } from './fontname'
+import {
+  familyFromPsName,
+  italicFromPsName,
+  SUBSET_PREFIX,
+  weightFromPsName,
+  weightVariantOfPsName,
+} from './fontname'
 import type { PsNameWeight } from './fontname'
 import { encodeRgbaPng } from './png'
 
@@ -131,6 +139,8 @@ export interface ExtractOptions {
    * content-lost guard.
    */
   cellData?: boolean
+  /** collects the outlines of the glyphs visible text uses (docx font embedding) */
+  glyphs?: GlyphCollector
 }
 
 /** ToUnicode quality gate: this share of bad code points marks the page degraded */
@@ -204,6 +214,8 @@ interface FontInfo {
   /** explicit weight declared by the PS name's style tokens (the family name
    * no longer carries them); overrides the descriptor's StemV-derived weight */
   nameWeight: PsNameWeight
+  /** a weight beyond regular/bold the PS name declares ('Medium', 'Light') */
+  variant: string | null
 }
 
 /** PDF FontDescriptor flags bit 7 (value 64) = italic */
@@ -259,7 +271,7 @@ function readCharFontInfo(m: PdfiumModule, textPage: number, index: number): Fon
       const family = familyFromPsName(
         loaded && !PDFIUM_STANDIN_FAMILY.test(loaded) ? loaded : psName,
       )
-      return { family, italic, nameWeight }
+      return { family, italic, nameWeight, variant: weightVariantOfPsName(psName) }
     })
   })
 }
@@ -374,7 +386,7 @@ function regionHasDarkInk(m: PdfiumModule, page: number, region: Rect): boolean 
   }
 }
 
-function readChars(m: PdfiumModule, textPage: number): PdfChar[] {
+function readChars(m: PdfiumModule, textPage: number, glyphs?: GlyphCollector): PdfChar[] {
   const t = perCharCalls(m)
   const count = m._FPDFText_CountChars(textPage)
   const chars: PdfChar[] = []
@@ -389,13 +401,14 @@ function readChars(m: PdfiumModule, textPage: number): PdfChar[] {
   const f6 = m._malloc(6 * 4)
   // font info is per text object; chars of one object share it
   const fontCache = new Map<number, FontInfo | null>()
+  const objFont = new Map<number, number>()
   const objSerial = new Map<number, number>()
   // render mode is per text object too (invisible text = PDF Tr 3/7, the way
   // Word exports hidden formatting marks like section-break labels)
   const renderModeCache = new Map<number, number>()
   const objAttrs = new Map<number, { color: string; fontSize: number; weight: number }>()
   const matrixCache = new Map<number, { hscale: number; vscale: number; angle: number }>()
-  let lastFont: FontInfo = { family: '', italic: false, nameWeight: null }
+  let lastFont: FontInfo = { family: '', italic: false, nameWeight: null, variant: null }
   try {
     for (let i = 0; i < count; i++) {
       const code = t._FPDFText_GetUnicode(textPage, i)
@@ -493,6 +506,13 @@ function readChars(m: PdfiumModule, textPage: number): PdfChar[] {
       const { hscale, vscale } = geometry
 
       const info = font ?? lastFont
+      let handle = 0
+      let family = info.family
+      if (glyphs && obj && !invisible && !isGenerated) {
+        handle = objFont.get(obj) ?? m._FPDFTextObj_GetFont(obj)
+        objFont.set(obj, handle)
+        if (info.variant) family = glyphs.familyFor(handle, family, info.variant)
+      }
       chars.push({
         code,
         // malformed/crafted PDFs surface sentinels above Unicode's ceiling
@@ -517,7 +537,7 @@ function readChars(m: PdfiumModule, textPage: number): PdfChar[] {
               : weight > 0
                 ? weight
                 : 400,
-        fontFamily: info.family,
+        fontFamily: family,
         italic: info.italic,
         color,
         isGenerated,
@@ -527,6 +547,10 @@ function readChars(m: PdfiumModule, textPage: number): PdfChar[] {
         pdfCharIndex: i,
         textObjId: serial,
       })
+      if (glyphs && handle) {
+        const c = chars[chars.length - 1]!
+        glyphs.add(handle, c.fontFamily, isBoldChar(c), c.italic, code)
+      }
     }
   } finally {
     for (const p of [d4, d2, u4, f4, f6]) m._free(p)
@@ -2894,7 +2918,7 @@ export function extractPage(
     let chars: PdfChar[] = []
     try {
       if (textPage) {
-        chars = readChars(m, textPage)
+        chars = readChars(m, textPage, options.glyphs)
         // link rects are raw page space like the char boxes: tag before any shift/rotation
         tagLinkChars(chars, readLinkAnnots(m, doc, page))
         // crop-origin shift BEFORE the ink check: it renders in crop space

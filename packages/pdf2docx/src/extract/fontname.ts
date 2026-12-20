@@ -98,6 +98,41 @@ export function weightFromPsName(psName: string): PsNameWeight {
   return null
 }
 
+const WEIGHT_VARIANTS: Record<string, string> = {
+  thin: 'Thin',
+  extralight: 'ExtraLight',
+  ultralight: 'ExtraLight',
+  light: 'Light',
+  lt: 'Light',
+  medium: 'Medium',
+  md: 'Medium',
+  semibold: 'SemiBold',
+  demibold: 'SemiBold',
+  demi: 'SemiBold',
+  extrabold: 'ExtraBold',
+  ultrabold: 'ExtraBold',
+  black: 'Black',
+  blk: 'Black',
+  heavy: 'Black',
+}
+
+/**
+ * The weight a PS name's style suffix names beyond regular and bold
+ * ('Roboto-MediumItalic' → 'Medium'), or null. Such a face is a family of its
+ * own once embedded: set in the regular or bold slot of its base family, its
+ * glyphs would stand in for the base face's and change the text's widths.
+ */
+export function weightVariantOfPsName(psName: string): string | null {
+  // camel-case splitting cuts 'SemiBold' into 'Semi' + 'Bold': try each pair first
+  const tokens = suffixTokensOf(psName).map((t) => t.toLowerCase())
+  for (let i = 0; i < tokens.length; i++) {
+    const variant =
+      WEIGHT_VARIANTS[tokens[i]! + (tokens[i + 1] ?? '')] ?? WEIGHT_VARIANTS[tokens[i]!]
+    if (variant) return variant
+  }
+  return null
+}
+
 /** the PS name's style suffix declares an italic/oblique face */
 export function italicFromPsName(psName: string): boolean {
   return suffixTokensOf(psName).some((t) => ITALIC_STYLE.test(t))
