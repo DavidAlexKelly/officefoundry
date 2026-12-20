@@ -156,7 +156,13 @@ export interface TextBlock {
    * present = the paragraph is one TOC dot-leader line (P6). Lines hold the
    * TITLE only; the dots become a right leader tab and `pageNumber` follows it.
    */
-  tocEntry?: { level: number; pageNumber: string }
+  tocEntry?: {
+    level: number
+    pageNumber: string
+    /** 'none': the source set the number apart without leader dots (a
+     * contents heading on a bar, "1.0 OVERVIEW      3"); default dots */
+    leader?: 'none'
+  }
   /**
    * P3 before_space chain: extra whitespace above this block (pt) beyond the
    * page's normal line leading — absolute vertical positions turned flowable.
@@ -273,6 +279,8 @@ export interface Stroke {
    * decor / column-separator passes.
    */
   fromForm?: boolean
+  /** dash pattern of the source stroke (page units); absent = solid */
+  dash?: number[]
 }
 
 /** A filled rectangle — cell-shading / highlight candidate. */
@@ -332,6 +340,8 @@ export interface RawPath {
   strokeWidth: number
   /** fill alpha 0–255 (P10 C): translucent washes are glows/tints, not shading */
   fillAlpha?: number
+  /** stroke dash pattern (page units, on/off alternating); absent = solid */
+  dash?: number[]
   /** lives inside a form XObject (P14 C) — see Stroke.fromForm */
   fromForm?: boolean
   /** top-level page-object index (form children share the form's, P16 A) */

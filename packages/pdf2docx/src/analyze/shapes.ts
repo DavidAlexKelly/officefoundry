@@ -6,7 +6,7 @@
  * P4. Pure geometry, fully unit-testable.
  */
 import type { Rect } from '../geometry'
-import { approxEq, bboxOfPoints, coversBox, intersectArea, rectArea } from '../geometry'
+import { approxEq, bboxOfPoints, coversBox, intersectArea, rectArea, rectUnion } from '../geometry'
 import type { Fill, PageShapes, RawPath, RawSubpath, Stroke } from '../ir'
 
 /** points this close are the same coordinate when detecting rectangles/axis lines */
@@ -294,6 +294,8 @@ export function normalizeShapes(
   const strokes: Stroke[] = []
   const fills: Fill[] = []
   const curvedFills: Fill[] = []
+  /** thick horizontal strokes, read as filled bands */
+  const bands: Fill[] = []
   let ignoredPaths = 0
 
   for (const [seq, path] of paths.entries()) {
@@ -426,8 +428,56 @@ export function normalizeShapes(
     if (path.fromForm) {
       for (let i = strokesBefore; i < strokes.length; i++) strokes[i]!.fromForm = true
     }
+    // a dotted/dashed stroke keeps its pattern (dotted column rules, P: rulebook)
+    if (path.dash && path.stroked) {
+      for (let i = strokesBefore; i < strokes.length; i++) strokes[i]!.dash = path.dash
+    } else if (path.stroked) {
+      // a solid horizontal stroke thicker than a rule paints a band, exactly
+      // like a filled rect of that height (thinRectStroke draws the same line
+      // the other way): InDesign's paragraph shading is one 15pt stroke per
+      // line, and as strokes the stacked bands never became their panel
+      for (let i = strokes.length - 1; i >= strokesBefore; i--) {
+        const st = strokes[i]!
+        if (st.orientation !== 'h' || st.widthPt <= THIN_MAX_PT) continue
+        if (st.box.x1 - st.box.x0 < THIN_MIN_ASPECT * st.widthPt) continue
+        strokes.splice(i, 1)
+        bands.push({ box: st.box, color: st.color, ...zOf(path), seq })
+      }
+    }
   }
+  // overlapping same-colour fills of one x-extent are one panel drawn in
+  // pieces (InDesign paragraph shading, one rect per paragraph overlapping
+  // the next). Fills that merely touch stay apart: shaded table rows, and
+  // highlighter bands (one per line, the last ending with its text)
+  fills.splice(0, fills.length, ...mergeOverlappingFills([...fills, ...bands]))
   return { strokes, fills, ignoredPaths, ...(curvedFills.length > 0 ? { curvedFills } : {}) }
+}
+
+/** x-extent tolerance (pt) and minimum vertical overlap (pt) for one panel */
+const FILL_JOIN_TOL_PT = 1
+
+/** same-colour fills sharing their x-extent and overlapping merge into their union */
+function mergeOverlappingFills(fills: readonly Fill[]): Fill[] {
+  // paint order is kept: a merged panel takes its first piece's slot
+  const out: Array<{ fill: Fill; parts: Fill[] }> = []
+  for (const fill of fills) {
+    const prev = out.find(
+      (o) =>
+        o.fill.color === fill.color &&
+        o.fill.alpha === fill.alpha &&
+        Math.abs(o.fill.box.x0 - fill.box.x0) <= FILL_JOIN_TOL_PT &&
+        Math.abs(o.fill.box.x1 - fill.box.x1) <= FILL_JOIN_TOL_PT &&
+        o.parts.some(
+          (p) =>
+            Math.min(p.box.y1, fill.box.y1) - Math.max(p.box.y0, fill.box.y0) >= FILL_JOIN_TOL_PT,
+        ),
+    )
+    if (prev) {
+      prev.fill.box = rectUnion(prev.fill.box, fill.box)
+      prev.parts.push(fill)
+    } else out.push({ fill: { ...fill, box: { ...fill.box } }, parts: [fill] })
+  }
+  return out.map((o) => o.fill)
 }
 
 /** a full-page background fill must cover at least this share of each page dimension */
@@ -655,6 +705,10 @@ const CAPSULE_MIN_CONTRAST = 0.3
 const CAPSULE_MIN_ASPECT = 2
 /** …and mostly occupied by its text, not a decorative swoosh with a stray label */
 const CAPSULE_MIN_TEXT_WIDTH_SHARE = 0.3
+/** same-colour fills this close (pt) and sharing a panel's width join it */
+const PANEL_JOIN_TOL_PT = 1
+/** …or sit centred on it, within this share of its width */
+const CAPSULE_CENTRED_TOL_SHARE = 0.05
 
 // ── plates hosting lighter cards (P35) ──
 /** a hosted card must be at least this much lighter than its plate */
@@ -790,7 +844,12 @@ export function extractTextBackdrops(
     const w = fill.box.x1 - fill.box.x0
     const h = fill.box.y1 - fill.box.y0
     if (w < CAPSULE_MIN_ASPECT * h) return false
-    if (textX1 - textX0 < CAPSULE_MIN_TEXT_WIDTH_SHARE * w) return false
+    // short text needs to fill the pill, unless it is centred on it (a
+    // chapter title on a full-width heading bar, "1.0 OVERVIEW")
+    const centred =
+      Math.abs((textX0 + textX1) / 2 - (fill.box.x0 + fill.box.x1) / 2) <=
+      CAPSULE_CENTRED_TOL_SHARE * w
+    if (textX1 - textX0 < CAPSULE_MIN_TEXT_WIDTH_SHARE * w && !centred) return false
     lumas.sort((a, b) => a - b)
     const medianLuma = lumas[Math.floor(lumas.length / 2)]!
     return Math.abs(medianLuma - fillLuma) >= CAPSULE_MIN_CONTRAST
@@ -804,6 +863,22 @@ export function extractTextBackdrops(
   }
   // fills were scanned top-down; restore paint order (bottom first)
   backdrops.reverse()
+  // a sidebar drawn as two same-colour rects (heading strip + body, the
+  // strip overlapping the body's top) is one panel: the strip alone is too
+  // small to qualify and would leave the heading off the panel
+  for (const [bi, panel] of backdrops.entries()) {
+    let box = panel.box
+    for (let i = fills.length - 1; i >= 0; i--) {
+      const f = fills[i]!
+      if (f.color.toUpperCase() !== panel.color.toUpperCase() || f.alpha !== panel.alpha) continue
+      if (Math.abs(f.box.x0 - box.x0) > PANEL_JOIN_TOL_PT) continue
+      if (Math.abs(f.box.x1 - box.x1) > PANEL_JOIN_TOL_PT) continue
+      if (f.box.y0 > box.y1 + PANEL_JOIN_TOL_PT || f.box.y1 < box.y0 - PANEL_JOIN_TOL_PT) continue
+      box = rectUnion(box, f.box)
+      fills.splice(i, 1)
+    }
+    if (box !== panel.box) backdrops[bi] = { ...panel, box }
+  }
   // rounded cards/banners (curved subpaths) live outside the fill pool — the
   // bbox stands in for the rounded shape, which is all a backdrop needs.
   // Many MUTUALLY-OVERLAPPING curved fills sharing one z come from ONE

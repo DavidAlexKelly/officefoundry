@@ -38,7 +38,12 @@ import type { FurnitureHf } from '../analyze/furniture'
 import { rowBoundaries } from '../analyze/panels'
 import { isHiddenTextBlock } from '../analyze/spacing'
 import { detectCellHAlign } from '../analyze/table'
-import { preflightFitBlock } from './fit'
+import {
+  embeddedFaceMeasurer,
+  preflightFitBlock,
+  systemFontMeasurer,
+  type SpanMeasurer,
+} from './fit'
 import { applyOutputFontSubstitutions, keptFamilies } from './fontmap'
 import { rectWidth, rectHeight, rectCenterX, rectUnionAll, approxEq } from '../geometry'
 import type {
@@ -93,6 +98,13 @@ const BOTTOM_MARGIN_FLOOR_PT = 20
  * near-empty extra page.
  */
 const BUDGET_SLACK_PT = 48
+/**
+ * Slack an embedded-text page gives back (it has no substituted-font wraps
+ * to absorb). Not all of it: the editors still lay a column out a few pt
+ * taller than measured (border boxes, twip rounding), and the rulebook spilled
+ * a page with the full 24pt rebate.
+ */
+const EMBEDDED_SLACK_REBATE_PT = 12
 /** separator rule + its leading Word adds above a page's footnote area (P12 D) */
 const FOOTNOTE_SEPARATOR_PT = 12
 /**
@@ -107,6 +119,8 @@ const MIN_HEIGHT_SCALE = 0.55
  * line) would otherwise eat the whole BUDGET_SLACK and still spill.
  */
 const COMPRESS_SAFETY_PT = 36
+/** square floats up to this tall (pt) still let embedded-text pages pin their column splits */
+const PIN_SQUARE_ICON_MAX_PT = 72
 /**
  * Multi-line text at/above this font size (pt) reserves one extra line pitch
  * in the page budget: display-size titles re-wrap one line taller under a
@@ -276,6 +290,22 @@ export function nearestHighlight(hex: string): string | undefined {
   return best === 'white' ? undefined : best
 }
 
+/** a named highlight stands in for a source colour within this RGB distance */
+const NAMED_HIGHLIGHT_MAX_DIST = 64
+const WHITE_HEX = /^f[a-f]f[a-f]f[a-f]$/i
+
+/** the source colour has a named w:highlight close enough to look the same */
+function isNearNamedHighlight(hex: string): boolean {
+  if (nearestHighlight(hex) === undefined) return false
+  const r = parseInt(hex.slice(0, 2), 16)
+  const g = parseInt(hex.slice(2, 4), 16)
+  const b = parseInt(hex.slice(4, 6), 16)
+  return HIGHLIGHT_PALETTE.some(
+    ({ rgb }) =>
+      (r - rgb[0]) ** 2 + (g - rgb[1]) ** 2 + (b - rgb[2]) ** 2 <= NAMED_HIGHLIGHT_MAX_DIST ** 2,
+  )
+}
+
 /** Word's font size ceiling, 1638 pt */
 const MAX_HALF_POINTS = 3276
 
@@ -291,8 +321,11 @@ function runFromSpan(span: Span): Run {
   if (span.underline) run.underline = true
   if (span.strike) run.strike = true
   if (span.highlight) {
-    const named = nearestHighlight(span.highlight)
-    if (named) run.highlight = named
+    // a named highlight when one is near the source colour; otherwise the
+    // exact colour as run shading (a pale cream marker would round to
+    // "white" and vanish, or to "yellow" and glare)
+    if (isNearNamedHighlight(span.highlight)) run.highlight = nearestHighlight(span.highlight)!
+    else if (!WHITE_HEX.test(span.highlight)) run.shading = span.highlight.toUpperCase()
   }
   if (span.color && span.color !== '000000') run.color = span.color
   const halfPoints = Math.round(span.fontSize * 2)
@@ -331,6 +364,7 @@ const sameRunStyle = (a: Run, b: Run): boolean =>
   a.underline === b.underline &&
   a.strike === b.strike &&
   a.highlight === b.highlight &&
+  a.shading === b.shading &&
   a.color === b.color &&
   a.sizeHalfPoints === b.sizeHalfPoints &&
   a.font === b.font &&
@@ -351,6 +385,7 @@ function pushRun(runs: Run[], run: Run): void {
 
 /** trailing hyphen glyphs dropped when PDFium marked end-of-line hyphenation */
 const TRAILING_HYPHEN = /[-­‐]$/
+const SOFT_HYPHEN = '\u00ad'
 
 /** Flatten a text block's lines into one paragraph's runs (dehyphenate + script-aware joins). */
 function paragraphRuns(block: TextBlock): Run[] {
@@ -366,7 +401,11 @@ function paragraphRuns(block: TextBlock): Run[] {
         if (last && !last.noteRef) last.text += '\n'
         else runs.push({ text: '\n' })
       } else if (prevLine.endsWithHyphen && last) {
-        last.text = last.text.replace(TRAILING_HYPHEN, '')
+        // the word joins up again, with a soft hyphen where the source broke
+        // it: invisible unless the line breaks there, so a reflow onto the
+        // same widths can still split it exactly as the PDF did (dropped,
+        // the whole word moved down and every such paragraph grew a line)
+        last.text = last.text.replace(TRAILING_HYPHEN, '') + SOFT_HYPHEN
       } else if (
         last &&
         lastSpan &&
@@ -863,7 +902,7 @@ function tocToSave(
   const pPr =
     `<w:pPr><w:pStyle w:val="TOC${Math.min(toc.level, 9)}"/>` +
     (pageBreakBefore ? '<w:pageBreakBefore/>' : '') +
-    `<w:tabs><w:tab w:val="right" w:leader="dot" w:pos="${tabPos}"/></w:tabs>` +
+    `<w:tabs><w:tab w:val="right" w:leader="${toc.leader ?? 'dot'}" w:pos="${tabPos}"/></w:tabs>` +
     `<w:spacing w:before="${Math.round(spacingPt * PT_TO_TWIPS)}" w:after="0"` +
     ` w:line="${format.lineRawTwips}" w:lineRule="exact"/>` +
     (indentPt >= 1 ? `<w:ind w:left="${Math.round(indentPt * PT_TO_TWIPS)}"/>` : '') +
@@ -1057,7 +1096,7 @@ function tableToSave(
         const cellAvailPt = cellWidthPt - (CELL_MAR_TWIPS.left + CELL_MAR_TWIPS.right) / PT_TO_TWIPS
         for (const cellBlock of cell.blocks) {
           // zone cells rebuild exact line geometry — no wrap slack (P22 A)
-          preflightFitBlock(cellBlock, cellAvailPt, undefined, {
+          preflightFitBlock(cellBlock, cellAvailPt, fitMeasurer, {
             strict: block.sepRule !== undefined,
           })
         }
@@ -2448,8 +2487,20 @@ export function pagesToSaveBlocks(
     // document margin: its headroom is already the band, so it keeps only
     // the budget slack beyond the bottom slack the other pages enjoy —
     // charging both crushed every paragraph gap on a packed band page
+    // embedded faces wrap exactly as measured (the width preflight used their
+    // own advances): part of the extra-line headroom goes back to the gaps,
+    // which then squeeze less and drift less off their pinned panels
+    const textEmbedded = pageTextEmbedded(budgetSections)
+    // embedded-text pages pay each paragraph's leading surplus out of its own
+    // gap BEFORE any squeeze: the gap is measured ink to ink while the
+    // paragraph box is lines x pitch, so charging both counts the leading
+    // twice — every such page then squeezed every gap by 20-45% and the text
+    // rode up off its page-pinned heading bars. Paid first, the gaps keep
+    // their true size and the squeeze only takes what still does not fit.
+    const leadingSurplusOf = (b: PageBlock): number => (textEmbedded ? lineSurplusPt(b) : 0)
     const budgetSlackPt =
-      bandMarginPt !== undefined ? BUDGET_SLACK_PT - BOTTOM_SLACK_PT : BUDGET_SLACK_PT
+      (bandMarginPt !== undefined ? BUDGET_SLACK_PT - BOTTOM_SLACK_PT : BUDGET_SLACK_PT) -
+      (textEmbedded ? EMBEDDED_SLACK_REBATE_PT : 0)
     const usablePt = Math.max(
       0,
       page.heightPt -
@@ -2522,7 +2573,7 @@ export function pagesToSaveBlocks(
           }
           const h = flowBlockHeightPt(b, geo)
           col += h
-          colWant += Math.max(0, (b.spacingBeforePt ?? 0) - cardPadPt)
+          colWant += Math.max(0, (b.spacingBeforePt ?? 0) - cardPadPt - leadingSurplusOf(b))
           cardPadPt = 0
           if (b.kind === 'text' && b.lines.length >= 2 && wrapsAtRisk(b, rectWidth(c.box))) {
             wrapRiskPt += h / b.lines.length
@@ -2678,7 +2729,7 @@ export function pagesToSaveBlocks(
             continue
           }
           const h = flowBlockHeightPt(b, geo, heightScale)
-          colPt += h + (b.spacingBeforePt ?? 0) * spacingScale
+          colPt += h + Math.max(0, (b.spacingBeforePt ?? 0) - leadingSurplusOf(b)) * spacingScale
           if (b.kind === 'text' && b.lines.length >= 1 && wrapsAtRisk(b, rectWidth(c.box))) {
             colPt += h / b.lines.length
           }
@@ -2687,10 +2738,22 @@ export function pagesToSaveBlocks(
         // (P16 C/E): a table-anchored column a hair over the raw gate is
         // still far from LO's real usable height, and losing the pin lets
         // the balancer pour the neighbor column's text under the table
+        // embedded faces wrap exactly as measured (the width preflight used
+        // their own advances): no wrap headroom to hold back, the column
+        // pins whenever it fits the usable band itself
+        if (textEmbedded) return colPt <= usablePt
         return colPt <= usablePt + BUDGET_SLACK_PT / 2 - COMPRESS_SAFETY_PT
       }),
     )
-    const pinColumnSplits = columnsFit && pageFloats.every((f) => floatWrapOf(f, page) === 'behind')
+    // an icon-sized square float beside embedded text is already paid for:
+    // the text beside it was measured at its narrowed source width
+    const pinColumnSplits =
+      columnsFit &&
+      pageFloats.every(
+        (f) =>
+          floatWrapOf(f, page) === 'behind' ||
+          (textEmbedded && rectHeight(f.box) <= PIN_SQUARE_ICON_MAX_PT),
+      )
 
     // card groups already emitted on this page (P20); the pending pad is
     // page-level because members may span a section boundary
@@ -2819,9 +2882,13 @@ export function pagesToSaveBlocks(
           // single-column sections only: creep-overflow is a stacked-flow
           // disease (forms, reports); a multi-column newsletter page pays its
           // height per column and the deduction just shifted its panels up
-          const measuredPt = Math.max(0, (block.spacingBeforePt ?? 0) - cardPadEmitPt)
+          const measuredPt = Math.max(
+            0,
+            (block.spacingBeforePt ?? 0) - cardPadEmitPt - leadingSurplusOf(block),
+          )
           cardPadEmitPt = 0
-          const surplusPt = paySurplus && section.columns.length === 1 ? lineSurplusPt(block) : 0
+          const surplusPt =
+            paySurplus && section.columns.length === 1 && !textEmbedded ? lineSurplusPt(block) : 0
           const wantPt =
             Math.min(measuredPt * spacingScale, Math.max(0, measuredPt - surplusPt)) +
             leadFundPt +
@@ -2853,7 +2920,7 @@ export function pagesToSaveBlocks(
               // verse stacks (P22 E): every break is author-pinned, so a line
               // that re-wraps drops its tail (often a lone em-dash) onto its
               // own row — no wrap slack for them
-              preflightFitBlock(block, colWidthPt - indentPt, undefined, {
+              preflightFitBlock(block, colWidthPt - indentPt, fitMeasurer, {
                 strict: block.lines.some((l) => l.hardBreakBefore),
               })
             }
@@ -3060,6 +3127,27 @@ function dominantBgColor(pages: IrPage[]): string | undefined {
   return bestCluster * 2 >= flowPages.length ? best : undefined
 }
 
+/** the width preflight's measurer for the rebuild in progress (see rebuildDocx) */
+let fitMeasurer: SpanMeasurer = systemFontMeasurer
+/** families the rebuild in progress embeds (their widths are exact) */
+let embeddedFamilies: ReadonlySet<string> = new Set()
+
+/** every visible span of the page is set in an embedded family */
+function pageTextEmbedded(sections: readonly PageSection[]): boolean {
+  if (embeddedFamilies.size === 0) return false
+  return sections.every((s) =>
+    s.columns.every((c) =>
+      c.blocks.every(
+        (b) =>
+          b.kind !== 'text' ||
+          b.lines.every((l) =>
+            l.spans.every((sp) => sp.text.trim() === '' || embeddedFamilies.has(sp.fontFamily)),
+          ),
+      ),
+    ),
+  )
+}
+
 export interface RebuildOptions {
   /** page furniture to re-emit as real docx headers/footers (P17) */
   furnitureHf?: readonly FurnitureHf[]
@@ -3084,11 +3172,21 @@ export async function rebuildDocx(pages: IrPage[], opts: RebuildOptions = {}): P
   // loop then preflights every line against its output column's real width
   applyOutputFontSubstitutions(pages, opts.furnitureHf ?? [])
   const faces = opts.fonts ?? []
-  const embedFonts = embeddableFaces(faces, keptFamilies(faces.map((f) => f.family)))
-  const { blocks, section, sectionStartType, numbering, footnotes, hf } = pagesToSaveBlocks(
-    pages,
-    opts.furnitureHf ?? [],
-  )
+  const kept = keptFamilies(faces.map((f) => f.family))
+  const embedFonts = embeddableFaces(faces, kept)
+  // the width preflight measures embedded families in their own advances
+  // (assembly is synchronous: the measurer cannot leak into another rebuild)
+  const embedded = new Set(embedFonts.map((f) => f.family))
+  fitMeasurer = embeddedFaceMeasurer(faces.filter((f) => embedded.has(f.family)))
+  embeddedFamilies = embedded
+  let assembled: ReturnType<typeof pagesToSaveBlocks>
+  try {
+    assembled = pagesToSaveBlocks(pages, opts.furnitureHf ?? [])
+  } finally {
+    fitMeasurer = systemFontMeasurer
+    embeddedFamilies = new Set()
+  }
+  const { blocks, section, sectionStartType, numbering, footnotes, hf } = assembled
   const parsed = await parseDocx(await buildBlankDocx())
   const pageColor = dominantBgColor(pages)
   return saveDocx(parsed, blocks, {

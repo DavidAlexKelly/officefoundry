@@ -120,6 +120,10 @@ export interface PdfiumModule {
   _FPDFPageObj_GetStrokeColor(obj: number, r: number, g: number, b: number, a: number): number
   /** float* width */
   _FPDFPageObj_GetStrokeWidth(obj: number, width: number): number
+  /** dash pattern (fpdf_edit.h; optional in older builds — feature-detect) */
+  _FPDFPageObj_GetDashCount?(obj: number): number
+  /** float* dash_array, size_t dash_count */
+  _FPDFPageObj_GetDashArray?(obj: number, dashArray: number, count: number): number
   // form XObjects (fpdf_edit.h; optional in older builds — feature-detect)
   _FPDFFormObj_CountObjects?(form: number): number
   _FPDFFormObj_GetObject?(form: number, index: number): number

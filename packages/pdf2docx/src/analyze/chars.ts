@@ -43,8 +43,13 @@ export function prepareChars(chars: ExtractedPage['chars']): void {
   calibrateFontSizes(chars)
 }
 
-/** a space overlapping the glyph before it by this share of its width… */
-const SWALLOWED_SPACE_OVERLAP = 0.25
+/**
+ * a space overlapping the glyph before it by this share of its width… A
+ * space drawn back over a ligature sits almost wholly inside it; an italic
+ * glyph's overhang ("IDF MODIFIERS", tight tracking) reaches only a third or
+ * so into a real word space, and must not fuse the words.
+ */
+const SWALLOWED_SPACE_OVERLAP = 0.5
 /** …and followed by a visible gap under this share of its width is no word break */
 const SWALLOWED_SPACE_MAX_GAP = 0.75
 

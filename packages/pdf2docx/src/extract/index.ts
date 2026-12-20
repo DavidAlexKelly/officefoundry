@@ -3,7 +3,7 @@
  * (chars, images, page geometry, quality flags) for the pure-geometry analysis
  * layer. No filesystem access; the initialized wasm module comes from the caller.
  */
-import { detectVectorRegions } from '../analyze/vector'
+import { detectFlowchartRegions, detectVectorRegions, mergeRegions } from '../analyze/vector'
 import { isBoldChar } from '../analyze/spans'
 import type { GlyphCollector } from '../fonts/glyphs'
 import type { Rect } from '../geometry'
@@ -383,6 +383,21 @@ function regionHasDarkInk(m: PdfiumModule, page: number, region: Rect): boolean 
     return false
   } finally {
     m._FPDFBitmap_Destroy(bitmap)
+  }
+}
+
+/** a stroke's dash pattern in page units (null = solid or unreadable) */
+function readDash(m: PdfiumModule, obj: number, scale: number): number[] | null {
+  const count = m._FPDFPageObj_GetDashCount?.(obj) ?? 0
+  if (count <= 0 || count > 16 || !m._FPDFPageObj_GetDashArray) return null
+  const buf = m._malloc(count * 4)
+  try {
+    if (!m._FPDFPageObj_GetDashArray(obj, buf, count)) return null
+    const dash: number[] = []
+    for (let i = 0; i < count; i++) dash.push(m.HEAPF32[(buf >> 2) + i]! * scale)
+    return dash.every((d) => Number.isFinite(d) && d >= 0) && dash.some((d) => d > 0) ? dash : null
+  } finally {
+    m._free(buf)
   }
 }
 
@@ -1409,7 +1424,9 @@ function readPaths(m: PdfiumModule, page: number, skipBelowIndex = 0): RawPath[]
     let strokeWidth = 1
     if (m._FPDFPageObj_GetStrokeWidth(obj, f6)) strokeWidth = m.HEAPF32[f6 >> 2]!
     // scale the stroke width along with the object transform
-    strokeWidth *= Math.sqrt(Math.abs(ma * md - mb * mc)) || 1
+    const lineScale = Math.sqrt(Math.abs(ma * md - mb * mc)) || 1
+    strokeWidth *= lineScale
+    const dash = stroked ? readDash(m, obj, lineScale) : null
 
     const subpaths: RawSubpath[] = []
     let current: RawSubpath | null = null
@@ -1442,6 +1459,7 @@ function readPaths(m: PdfiumModule, page: number, skipBelowIndex = 0): RawPath[]
       strokeWidth,
       fillAlpha,
       z,
+      ...(dash !== null ? { dash } : {}),
       ...(depth > 0 ? { fromForm: true } : {}),
       ...(clip !== null ? { clipBox: clip } : {}),
     })
@@ -2372,7 +2390,10 @@ function assessQuality(
   pageRect: Rect,
   rotation: number,
 ): { degraded: boolean; reason?: string; scanned: boolean; badUnicodeRatio: number } {
-  const textChars = chars.filter((c) => !c.isGenerated && !isWhitespaceCode(c.code))
+  // PDFium's 0x02 line-end hyphen marker is a control code by value but real
+  // text by meaning (some producers' hyphens come through without the
+  // generated flag), so it never counts as a broken encoding
+  const textChars = chars.filter((c) => !c.isGenerated && !c.isHyphen && !isWhitespaceCode(c.code))
   const badUnicodeRatio =
     textChars.length >= BAD_UNICODE_MIN_CHARS
       ? textChars.filter((c) => isBadUnicode(c.code)).length / textChars.length
@@ -3192,7 +3213,12 @@ export function extractPage(
     // horizontal page. When the ~180° angle DOMINATES, it is that artifact
     // (a real upside-down page cannot read correctly), so remove the bias.
     if (options.cellData) {
-      const textChars = chars.filter((c) => !c.isGenerated && !isWhitespaceCode(c.code))
+      // PDFium's 0x02 line-end hyphen marker is a control code by value but real
+      // text by meaning (some producers' hyphens come through without the
+      // generated flag), so it never counts as a broken encoding
+      const textChars = chars.filter(
+        (c) => !c.isGenerated && !c.isHyphen && !isWhitespaceCode(c.code),
+      )
       const upsideDown = textChars.filter(
         (c) => Math.abs(Math.abs(normalizeAngle(c.angle)) - Math.PI) < ANGLED_CHAR_RAD,
       ).length
@@ -3219,7 +3245,12 @@ export function extractPage(
       // page reports ONE dominant ±90° angle (a CAD page mixes angles) — turn
       // the geometry upright so the data survives as cells instead of dropping
       // every char
-      const textChars = chars.filter((c) => !c.isGenerated && !isWhitespaceCode(c.code))
+      // PDFium's 0x02 line-end hyphen marker is a control code by value but real
+      // text by meaning (some producers' hyphens come through without the
+      // generated flag), so it never counts as a broken encoding
+      const textChars = chars.filter(
+        (c) => !c.isGenerated && !c.isHyphen && !isWhitespaceCode(c.code),
+      )
       const at = (target: number): number =>
         textChars.filter((c) => Math.abs(normalizeAngle(c.angle - target)) <= ANGLED_CHAR_RAD)
           .length
@@ -3264,7 +3295,10 @@ export function extractPage(
     // control-code chars on an otherwise-healthy page (one mojibake heading
     // on a valid CJK page) leave the stream AFTER the quality verdict — they
     // render as tofu in Word and shift every following span
-    if (!needsRender) chars = chars.filter((c) => c.isGenerated || !isControlCode(c.code))
+    // PDFium's 0x02 hyphen marker stays: the line flag reads it, and without
+    // it a hyphenated word rebuilds as two ("struc tured")
+    if (!needsRender)
+      chars = chars.filter((c) => c.isGenerated || c.isHyphen || !isControlCode(c.code))
 
     // cell-data mode never emits bitmaps, so producing bgRender would only
     // mute the content-lost guard below (a fully rotated page with a
@@ -3288,7 +3322,10 @@ export function extractPage(
         return cx >= region.x0 && cx <= region.x1 && cy >= region.y0 && cy <= region.y1
       }
       const regionImages: ExtractedImage[] = []
-      for (const region of detectVectorRegions(paths, chars, pageRect)) {
+      for (const region of mergeRegions([
+        ...detectVectorRegions(paths, chars, pageRect),
+        ...detectFlowchartRegions(paths, chars, pageRect),
+      ])) {
         const art = renderPageRegionPng(m, page, region, options.renderScale ?? 2)
         if (!art) continue // rendering failed → leave the region's content in place
         vectorRegions.push(region)

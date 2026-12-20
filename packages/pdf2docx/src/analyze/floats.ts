@@ -13,7 +13,7 @@ import {
   verticalOverlapRatio,
 } from '../geometry'
 import type { Rect } from '../geometry'
-import type { ImageBlock } from '../ir'
+import type { ImageBlock, PageSection } from '../ir'
 import type { LineUnit } from './units'
 
 /** units beside the image (vertically overlapping, horizontally clear) needed to float */
@@ -277,4 +277,45 @@ export function classifyFloatImages(
     inline.splice(inline.indexOf(img), 1)
   }
   return { floats, inline }
+}
+
+/** a float this wide a share of its column leaves no room for text beside it */
+const COLUMN_WIDE_FLOAT_MIN_SHARE = 0.85
+/** flow blocks may touch a column-wide float by this much (pt) */
+const COLUMN_WIDE_FLOAT_TOUCH_PT = 1
+
+/**
+ * Square floats that fill their column of a multi-column section go back
+ * into the flow. Their "beside" text sat in the NEIGHBOUR column; within
+ * their own column they sit between two paragraphs, which is an inline
+ * picture. Page-pinned, the spacing chain reserved their room as a gap that
+ * the page squeeze shrinks (the text after slid under the picture), and a
+ * square wrap paid for the room a second time in LibreOffice. Inline, the
+ * chain measures the gaps above and below and the picture moves with its
+ * text. Returns how many floats were inlined.
+ */
+export function inlineColumnWideFloats(sections: readonly PageSection[]): number {
+  let count = 0
+  for (const section of sections) {
+    if (section.columns.length < 2) continue
+    for (const column of section.columns) {
+      const colW = column.box.x1 - column.box.x0
+      for (const b of column.blocks) {
+        if (b.kind !== 'image' || b.float === undefined || b.synthetic) continue
+        if (b.float.wrap === 'behind') continue
+        if (b.box.x1 - b.box.x0 < colW * COLUMN_WIDE_FLOAT_MIN_SHARE) continue
+        const crossed = column.blocks.some(
+          (o) =>
+            o !== b &&
+            !(o.kind === 'image' && o.float !== undefined) &&
+            Math.min(o.box.y1, b.box.y1) - Math.max(o.box.y0, b.box.y0) >
+              COLUMN_WIDE_FLOAT_TOUCH_PT,
+        )
+        if (crossed) continue
+        delete b.float
+        count++
+      }
+    }
+  }
+  return count
 }

@@ -223,3 +223,174 @@ export function detectVectorRegions(
   }
   return merged
 }
+
+// ── flowcharts (rulebook "action sub-phase breakdown") ──
+// A flowchart is labelled boxes joined by arrows. Its boxes are plain rect
+// fills, which the art detector above leaves to shape normalization, and its
+// arrowheads sit a box apart, so they never cluster; its labels are body-size
+// text, which trips the running-text veto. Rebuilt as flow text the labels
+// scatter across the column and the boxes land as anchored slabs over them.
+// Detected here as nodes plus connectors, it rasterizes as one picture, the
+// way the page shows it.
+
+/** a node box is at least this wide and tall (pt)… */
+const NODE_MIN_W_PT = 30
+const NODE_MIN_H_PT = 10
+/** …at most this tall (pt) and this share of the page width (heading bars are wider) */
+const NODE_MAX_H_PT = 90
+const NODE_MAX_PAGE_W = 0.5
+/** a connector stroke is at most this thick across (pt) */
+const CONNECTOR_MAX_THICK_PT = 2
+/** an arrowhead is at most this big (pt) */
+const ARROWHEAD_MAX_PT = 24
+/** nodes and connectors within this distance (pt) belong to one chart */
+const FLOW_CLUSTER_TOL_PT = 12
+/** a chart has at least this many nodes… */
+const FLOW_MIN_NODES = 4
+/** …and at least this many arrowheads or curved connectors */
+const FLOW_MIN_ARROWS = 3
+/** short labels this close (pt) to the chart join it */
+const FLOW_LABEL_TOL_PT = 10
+/** a label line holds at most this many chars (side notes, row titles) */
+const FLOW_LABEL_MAX_CHARS = 40
+/** this many stacked wide lines outside every node are a paragraph → veto */
+const FLOW_PARAGRAPH_MIN_LINES = 3
+const FLOW_PARAGRAPH_MIN_WIDTH_PT = 120
+/** a chart never covers more than this share of the page */
+const FLOW_MAX_PAGE_SHARE = 0.75
+
+interface TextRow {
+  box: Rect
+  count: number
+  fontSize: number
+}
+
+/** visible chars grouped into baseline rows (gaps over 2 em split a row) */
+function textRows(chars: readonly PdfChar[]): TextRow[] {
+  const sorted = [...chars].sort((a, b) => b.originY - a.originY || a.box.x0 - b.box.x0)
+  const rows: TextRow[] = []
+  let open: (TextRow & { y: number; lastX: number }) | null = null
+  for (const c of sorted) {
+    const fs = Math.max(c.fontSize, 1)
+    if (open && Math.abs(open.y - c.originY) <= 0.3 * fs && c.box.x0 - open.lastX <= 2 * fs) {
+      open.box = rectUnion(open.box, c.box)
+      open.count++
+      open.lastX = Math.max(open.lastX, c.box.x1)
+      continue
+    }
+    if (open) rows.push(open)
+    open = { box: c.box, count: 1, fontSize: fs, y: c.originY, lastX: c.box.x1 }
+  }
+  if (open) rows.push(open)
+  return rows.map(({ box, count, fontSize }) => ({ box, count, fontSize }))
+}
+
+/**
+ * Flowchart regions: clusters of node boxes and connectors (arrowheads,
+ * curved arrows, thin lines) with enough of both, grown by the short labels
+ * around them. Returns page-space rects to rasterize.
+ */
+export function detectFlowchartRegions(
+  paths: readonly RawPath[],
+  chars: readonly PdfChar[],
+  pageRect: Rect,
+): Rect[] {
+  const pageW = pageRect.x1 - pageRect.x0
+  const nodes: Rect[] = []
+  const parts: { box: Rect; node: boolean; arrow: boolean }[] = []
+  for (const path of paths) {
+    if (!path.filled && !path.stroked) continue
+    for (const sub of path.subpaths) {
+      const box = bboxOfSubpath(sub)
+      if (!box) continue
+      const w = box.x1 - box.x0
+      const h = box.y1 - box.y0
+      const rect = rectOfSubpath(sub)
+      if (rect && path.filled) {
+        if (
+          w >= NODE_MIN_W_PT &&
+          h >= NODE_MIN_H_PT &&
+          h <= NODE_MAX_H_PT &&
+          w <= NODE_MAX_PAGE_W * pageW
+        ) {
+          nodes.push(box)
+          parts.push({ box, node: true, arrow: false })
+        } else if (Math.max(w, h) <= ARROWHEAD_MAX_PT) {
+          parts.push({ box, node: false, arrow: false })
+        }
+        continue
+      }
+      const small = Math.max(w, h) <= ARROWHEAD_MAX_PT
+      if (path.filled && !rect && small) {
+        parts.push({ box, node: false, arrow: true }) // arrowhead
+      } else if (sub.hasCurves && path.stroked && !path.filled) {
+        parts.push({ box, node: false, arrow: true }) // curved connector
+      } else if (path.stroked && Math.min(w, h) <= CONNECTOR_MAX_THICK_PT) {
+        parts.push({ box, node: false, arrow: false }) // straight connector
+      }
+    }
+  }
+  if (nodes.length < FLOW_MIN_NODES) return []
+
+  const visible = chars.filter((c) => !c.isGenerated && c.code > 0x20)
+  const rows = textRows(visible)
+  const regions: Rect[] = []
+  const byBox = new Map(parts.map((p) => [p.box, p]))
+  for (const cluster of clusterRects(
+    parts.map((p) => p.box),
+    FLOW_CLUSTER_TOL_PT,
+  )) {
+    const members = cluster.map((b) => byBox.get(b)!)
+    const clusterNodes = members.filter((p) => p.node).map((p) => p.box)
+    if (clusterNodes.length < FLOW_MIN_NODES) continue
+    if (members.filter((p) => p.arrow).length < FLOW_MIN_ARROWS) continue
+    let region = cluster.reduce(rectUnion)
+
+    // labels: short rows touching the chart (row titles, side notes)
+    const inNode = (r: Rect): boolean => clusterNodes.some((n) => centerInside(r, n))
+    for (let pass = 0; pass < 2; pass++) {
+      for (const row of rows) {
+        if (row.count > FLOW_LABEL_MAX_CHARS) continue
+        if (touches(row.box, region, FLOW_LABEL_TOL_PT)) region = rectUnion(region, row.box)
+      }
+    }
+    if (rectArea(region) > FLOW_MAX_PAGE_SHARE * rectArea(pageRect)) continue
+
+    // running-text veto: stacked wide rows outside every node are a paragraph
+    const loose = rows
+      .filter(
+        (r) =>
+          centerInside(r.box, region) &&
+          !inNode(r.box) &&
+          r.box.x1 - r.box.x0 >= FLOW_PARAGRAPH_MIN_WIDTH_PT,
+      )
+      .sort((a, b) => b.box.y1 - a.box.y1)
+    let run = loose.length > 0 ? 1 : 0
+    let paragraph = false
+    for (let i = 1; i < loose.length; i++) {
+      const pitch = loose[i - 1]!.box.y0 - loose[i]!.box.y1
+      run = pitch <= 0.8 * loose[i]!.fontSize ? run + 1 : 1
+      if (run >= FLOW_PARAGRAPH_MIN_LINES) paragraph = true
+    }
+    if (paragraph) continue
+
+    regions.push({
+      x0: Math.max(pageRect.x0, region.x0 - ART_PAD_PT),
+      y0: Math.max(pageRect.y0, region.y0 - ART_PAD_PT),
+      x1: Math.min(pageRect.x1, region.x1 + ART_PAD_PT),
+      y1: Math.min(pageRect.y1, region.y1 + ART_PAD_PT),
+    })
+  }
+  return regions
+}
+
+/** union regions that overlap or touch (art and chart detections can meet) */
+export function mergeRegions(regions: readonly Rect[]): Rect[] {
+  if (regions.length < 2) return [...regions]
+  let current = [...regions]
+  for (;;) {
+    const next = clusterRects(current, 0).map((c) => c.reduce(rectUnion))
+    if (next.length === current.length) return next
+    current = next
+  }
+}

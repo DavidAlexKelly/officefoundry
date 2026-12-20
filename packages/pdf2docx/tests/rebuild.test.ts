@@ -148,6 +148,21 @@ describe('rebuildDocx', () => {
     expect(paraTexts(parsed)).toEqual(['T E C H N I C A L\nR E V I E W'])
   })
 
+  it('keeps a pale highlight as exact run shading, a strong one as a named highlight', async () => {
+    const docx = await rebuildDocx([
+      page([
+        textBlock([
+          line([span('Stop! ', { highlight: 'FFFCE0' }), span('loud', { highlight: 'FFFF00' })]),
+        ]),
+      ]),
+    ])
+    const runs = (await parseDocx(docx)).blocks.flatMap((b) => b.runs ?? [])
+    const stop = runs.find((r) => r.text.startsWith('Stop'))!
+    expect(stop.shading).toBe('FFFCE0')
+    expect(stop.highlight).toBeUndefined()
+    expect(runs.find((r) => r.text === 'loud')!.highlight).toBe('yellow')
+  })
+
   it('rebuilds a decorative rule as a paragraph border with a right inset (P7)', async () => {
     const b = textBlock([line([span('T E C H N I C A L')], 782)], {
       border: { side: 'top', color: '0A3C61', widthPt: 1.5, spacePt: 12, indentRightPt: 341 },
@@ -223,7 +238,8 @@ describe('rebuildDocx', () => {
     const block = textBlock([line([span('convert-')], 700, true), line([span('ible')], 688)])
     const docx = await rebuildDocx([page([block])])
     const parsed = await parseDocx(docx)
-    expect(paraTexts(parsed)).toEqual(['convertible'])
+    // a soft hyphen keeps the source's break opportunity, invisible otherwise
+    expect(paraTexts(parsed)).toEqual(['convert\u00adible'])
   })
 
   it('writes alignment and first-line indent to paragraph format', async () => {
