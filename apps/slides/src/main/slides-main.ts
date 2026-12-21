@@ -23,6 +23,7 @@ import { basename, dirname, extname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { buildExportImagePaths } from './export-images'
 import { buildPdfExportHtml, exportPageWidthIn, PDF_EXPORT_HEIGHT_IN } from './pdf-export'
+import { buildDeckHtml, deckFromHtml } from './deck-html'
 import { moveFile, renamedDeckPath, sameFile } from './file-move'
 import { registerVideoExportIpc } from './video-export'
 import {
@@ -164,6 +165,7 @@ import {
   readSlideTransitionSoundXml,
   patchSlideXml,
   savePptxToFile,
+  savePptxCopy,
   commitSaved,
   elementAltText,
   elementNvProps,
@@ -302,6 +304,7 @@ import type {
   SavePictureOp,
   SavePictureResult,
   ExportPdfOp,
+  ExportHtmlOp,
   ExportPdfResult,
   OpenResult,
   PasteElementsOp,
@@ -979,11 +982,70 @@ function adoptEmbeddedFonts(opened: OpenedPptx): void {
   }
 }
 
+/** a web page opened as a deck (see openHtmlDeck) */
+const HTML_PAGE = /\.html?$/i
+
+/**
+ * A web page opens as a new deck, unsaved, named after the page. A page this
+ * app exported carries its deck: that deck opens exactly as it was. Any other
+ * page becomes slides from its outline (headings start slides, lists and
+ * paragraphs are body text, pictures the page carries are placed); nothing on
+ * the web is fetched.
+ */
+async function openHtmlDeck(
+  wc: WebContents,
+  path: string,
+  fitWidthPx: number,
+): Promise<OpenResult> {
+  const html = new TextDecoder().decode(await readFile(path))
+  const carried = deckFromHtml(html)
+  let opened: OpenedPptx | null = null
+  if (carried) opened = await openPptx(carried).catch(() => null)
+  if (opened) {
+    adoptEmbeddedFonts(opened)
+  } else {
+    opened = await openPptx(await createBlankPptx())
+    const name = basename(path).replace(HTML_PAGE, '')
+    let outline = parseOutline(html, 'html')
+    if (outline.length === 0) {
+      const title = /<title[^>]*>([^<]*)<\/title>/i.exec(html)?.[1]?.trim()
+      outline = [{ title: title || name, bullets: [] }]
+    }
+    const target = opened
+    const run = (ops: TxnRequest['ops']) => runTxn(target, { ops }).applied
+    if (insertOutlineSlides(opened, 1, outline, run) !== 'ok') {
+      throw new Error(tm('htmlImportFailed', { name: basename(path) }))
+    }
+    // the blank deck's own empty slide goes: the page's slides are the deck
+    run([{ op: 'deleteSlide', target: { slide: 0 } }])
+  }
+  await shapedMetricsReady()
+  // no file holds the deck yet: the first Save hands it to the host as a new document
+  const deckPath = newDocumentPath(basename(path).replace(HTML_PAGE, '.pptx'))
+  sessions.set(wc.id, {
+    path: deckPath,
+    opened,
+    fitWidthPx,
+    undoStack: [],
+    redoStack: [],
+    metaDirty: true,
+  })
+  scheduleHistoryNotify(sessions.get(wc.id)!)
+  slidesOpenedHook?.(wc, deckPath)
+  return {
+    path: deckPath,
+    slides: buildAllRenderSlides(opened, fitWidthPx),
+    size: { cx: opened.deck.size.cx, cy: opened.deck.size.cy },
+    defaultFont: deckDefaultFont(opened),
+  }
+}
+
 async function openAndBuild(
   wc: WebContents,
   path: string,
   fitWidthPx: number,
 ): Promise<OpenResult> {
+  if (HTML_PAGE.test(path)) return openHtmlDeck(wc, path, fitWidthPx)
   // Same file already open in another window: attach to that session instead of
   // opening an independent copy (which would silently lose the loser's edits on
   // save). Both windows then see the same live deck; edits propagate via
@@ -6588,6 +6650,28 @@ export function registerSlidesIpc(): void {
         buildPdfExportHtml(op.pages, widthIn, PDF_EXPORT_HEIGHT_IN, op.links, op.fontCss),
       )
       return { ok: true }
+    } catch (err) {
+      return { ok: false, error: String(err) }
+    }
+  })
+
+  // Export as HTML: one self-contained page that plays the deck and carries it
+  ipcMain.handle('slides:export-html', async (e, op: ExportHtmlOp): Promise<ExportPdfResult> => {
+    const session = sessions.get(e.sender.id)
+    if (!session) return { ok: false, error: 'No presentation is open.' }
+    const options = {
+      title: tm('dlgExportHtml'),
+      defaultPath: op.defaultName,
+      filters: [{ name: 'HTML', extensions: ['html'] }],
+    }
+    const r = await showSaveDialogWithMemory(dialog, dialogParent(), options, getDraftsDir())
+    if (r.canceled || !r.filePath) return { ok: false }
+    try {
+      // a copy: the open deck stays as it was (dirty, unsaved) after the export
+      const deck = await savePptxCopy(session.opened).catch(() => undefined)
+      const html = buildDeckHtml({ ...op, ...(deck ? { deck } : {}) })
+      await writeFile(r.filePath, Buffer.from(html, 'utf8'))
+      return { ok: true, path: r.filePath }
     } catch (err) {
       return { ok: false, error: String(err) }
     }

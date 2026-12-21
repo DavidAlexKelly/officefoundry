@@ -5,7 +5,8 @@
  * instead of drifting apart.
  */
 
-export const OPENABLE_DECK_EXTENSIONS = ['pptx', 'ppt', 'odp', 'otp'] as const
+// a web page opens as a new deck (main/slides-main.ts openHtmlDeck)
+export const OPENABLE_DECK_EXTENSIONS = ['pptx', 'ppt', 'odp', 'otp', 'html', 'htm'] as const
 
 const OPENABLE_DECK_PATTERN = new RegExp(`\\.(${OPENABLE_DECK_EXTENSIONS.join('|')})$`, 'i')
 

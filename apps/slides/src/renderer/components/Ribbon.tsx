@@ -1228,6 +1228,7 @@ export function Ribbon({
   onRedo,
   onSaveAs,
   onExportPdf,
+  onExportHtml,
   onPrint,
   onExportImages,
   onExportImagesJpg,
@@ -2368,7 +2369,9 @@ export function Ribbon({
               {t('ribbonTabFile')}
             </button>
             {fileOpen && (
-              <div className="file-menu">
+              // a press inside the menu is not an outside press: without this the
+              // menu closes on mousedown and its buttons never see their click
+              <div className="file-menu" onMouseDown={(e) => e.stopPropagation()}>
                 <button
                   onClick={() => {
                     setFileOpen(false)
@@ -2414,6 +2417,15 @@ export function Ribbon({
                   }}
                 >
                   {t('ribbonFileExportPdf')}
+                </button>
+                <button
+                  disabled={!hasDoc}
+                  onClick={() => {
+                    setFileOpen(false)
+                    onExportHtml()
+                  }}
+                >
+                  {t('ribbonFileExportHtml')}
                 </button>
                 <button
                   disabled={!hasDoc}

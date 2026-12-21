@@ -265,6 +265,55 @@ async function collectPdfLinks(ctx: ActionCtx): Promise<ExportPdfLink[][]> {
 }
 
 /**
+ * Export as HTML: the visible slides as the same vector pages the PDF export
+ * makes, with their links and speaker notes, in one self-contained page that
+ * plays the deck and carries it (main/deck-html.ts).
+ */
+export async function exportHtml(ctx: ActionCtx): Promise<boolean> {
+  const visible = ctx.slides.filter((s) => !s.hidden)
+  if (visible.length === 0) {
+    ctx.setStatus(t('appExportNoSlides'))
+    return false
+  }
+  ctx.setStatus(t('appExportHtmlProgress'))
+  const busy = startBusy({ label: t('appExportHtmlProgress') })
+  try {
+    const { pages, fontCss } = await renderSlidesToPdfPages(visible, ctx.images)
+    const links = await collectPdfLinks(ctx)
+    const notes = await Promise.all(
+      ctx.slides.flatMap((s, i) =>
+        s.hidden ? [] : [window.slidesApi.getNotes(i).catch(() => '')],
+      ),
+    )
+    const base = exportBaseName(ctx)
+    busy.done()
+    const r = await window.slidesApi.exportHtml({
+      defaultName: `${base}.html`,
+      title: base,
+      pages,
+      widthPx: visible[0].widthPx,
+      heightPx: visible[0].heightPx,
+      links,
+      notes,
+      fontCss,
+    })
+    ctx.setStatus(
+      r.ok
+        ? t('appExportHtmlDone', { path: r.path ?? '' })
+        : r.error
+          ? t('appExportHtmlFailed', { error: r.error })
+          : '',
+    )
+    return r.ok
+  } catch (err) {
+    ctx.setStatus(t('appExportHtmlFailed', { error: String(err) }))
+    return false
+  } finally {
+    busy.done()
+  }
+}
+
+/**
  * Export as PDF: each page (skipping hidden ones) rendered to vector SVG (text
  * stays text; a page the SVG backend cannot build falls back to its 2x PNG);
  * main process printToPDF in a hidden window.

@@ -90,7 +90,7 @@ describe('an outline file read into slides', () => {
   })
 
   it('reads the kinds of file it has a reader for, and no legacy Word files', () => {
-    expect([...OUTLINE_EXTENSIONS]).toEqual(['txt', 'rtf', 'md', 'markdown'])
+    expect([...OUTLINE_EXTENSIONS]).toEqual(['txt', 'rtf', 'md', 'markdown', 'html', 'htm'])
   })
 
   it('reads an RTF outline by its heading styles, as a Word outline is read', () => {

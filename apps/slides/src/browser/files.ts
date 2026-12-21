@@ -33,6 +33,7 @@ const MIME_BY_EXT: Record<string, string> = {
   ppsx: 'application/vnd.openxmlformats-officedocument.presentationml.slideshow',
   potx: 'application/vnd.openxmlformats-officedocument.presentationml.template',
   pdf: 'application/pdf',
+  html: 'text/html',
   png: 'image/png',
   jpg: 'image/jpeg',
   jpeg: 'image/jpeg',

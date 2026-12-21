@@ -1243,6 +1243,7 @@ export function App() {
     [],
   )
   const exportPdf = useCallback(() => void fileActions.exportPdf(ctxRef.current), [])
+  const exportHtml = useCallback(() => void fileActions.exportHtml(ctxRef.current), [])
   const [videoDlgOpen, setVideoDlgOpen] = useState(false)
 
   const [printDlgOpen, setPrintDlgOpen] = useState(false)
@@ -3904,6 +3905,7 @@ export function App() {
     save: () => void save(),
     saveAs: () => void saveAs(),
     exportPdf: () => void exportPdf(),
+    exportHtml: () => void exportHtml(),
     exportImages: (format) => void exportImages(format),
     openVideoExport: () => setVideoDlgOpen(true),
     openPrint: () => setPrintDlgOpen(true),
@@ -4215,6 +4217,7 @@ export function App() {
         onRedo={() => void redo()}
         onSaveAs={() => void saveAs()}
         onExportPdf={() => void exportPdf()}
+        onExportHtml={() => void exportHtml()}
         onPrint={() => setPrintDlgOpen(true)}
         onExportImages={() => void exportImages('png')}
         onExportImagesJpg={() => void exportImages('jpg')}

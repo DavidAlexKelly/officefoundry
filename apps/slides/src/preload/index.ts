@@ -116,6 +116,7 @@ import type {
   ExportImagesOp,
   SavePictureOp,
   ExportPdfOp,
+  ExportHtmlOp,
   VideoFileWrite,
   PrintSlidesOp,
   PrinterInfo,
@@ -481,6 +482,7 @@ const api: SlidesApi = {
     ipcRenderer.invoke('slides:video-file-close', id, discard),
   savePicture: (op: SavePictureOp) => ipcRenderer.invoke('slides:save-picture', op),
   exportPdf: (op: ExportPdfOp) => ipcRenderer.invoke('slides:export-pdf', op),
+  exportHtml: (op: ExportHtmlOp) => ipcRenderer.invoke('slides:export-html', op),
   printSlides: (op: PrintSlidesOp) => ipcRenderer.invoke('slides:print', op),
   listPrinters: async () => {
     const result: unknown = await ipcRenderer.invoke('slides:printers')
