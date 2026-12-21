@@ -18,6 +18,8 @@ export interface OpenFileResult {
   unsaved?: boolean
   /** a web page opened as a document: the (blank) document is filled with this HTML as a paste would */
   html?: string
+  /** a web page's background colour (#rrggbb), carried as the page colour */
+  htmlPageColor?: string
 }
 
 /** Password-protected (ECMA-376 encrypted) docx: the renderer prompts for the

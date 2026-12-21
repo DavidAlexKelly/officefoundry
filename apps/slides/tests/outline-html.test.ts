@@ -87,3 +87,24 @@ describe('slides from a web page with pictures', () => {
     expect(body.transform.offset.x + body.transform.offset.cx).toBeLessThanOrEqual(box.x)
   })
 })
+
+describe('pictures drawn from a page (renderPageVisuals)', () => {
+  it('gives each one a slide titled by its caption, the caption left out of the text', () => {
+    const slides = html(`<h1>Gradient styles</h1>
+      <figure><img data-page-visual data-page-visual-title="1. Linear"
+        data-page-visual-detail="Colours blending in one direction." src="${PNG}">
+        <figcaption data-page-visual-caption><strong>1. Linear</strong> Colours blending in one direction.</figcaption></figure>
+      <figure><img data-page-visual src="${PNG}"></figure>`)
+    expect(slides).toEqual([
+      { title: 'Gradient styles', bullets: [] },
+      {
+        title: '1. Linear',
+        bullets: [{ level: 0, text: 'Colours blending in one direction.' }],
+        pictures: [PNG],
+        feature: true,
+      },
+      // unnamed: carries on under the title before it
+      { title: '1. Linear', bullets: [], pictures: [PNG], feature: true },
+    ])
+  })
+})

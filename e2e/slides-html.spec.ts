@@ -4,7 +4,9 @@
  *   (arrow keys move between slides) and carries the deck itself;
  * - opening that page in PowerPoint gives back the deck, as a new document;
  * - any other web page opens as slides from its outline: each top heading a
- *   slide, its lists and paragraphs the body, pictures the page carries placed.
+ *   slide, its lists and paragraphs the body, pictures the page carries placed;
+ *   what the page's style sheet draws (gradients, painted panels) comes as
+ *   pictures, each a slide titled by its caption.
  */
 import { test, expect } from '@playwright/test'
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
@@ -35,6 +37,60 @@ test('a web page opens in PowerPoint as slides from its outline', async () => {
     await expect(page.getByText('Slide 1 of 3')).toBeVisible()
   } finally {
     await closeAndSaveVideo(launched, 'slides-open-html')
+  }
+})
+
+/** a page that is mostly styling: what the style sheet draws comes as pictures */
+export const STYLED_PAGE = `<!DOCTYPE html><html><head><title>Styles</title><style>
+  :root { --base: #7a0fc0; --deep: #14051f }
+  body { margin: 0; background: #0d0b10; color: #ece8f0; font: 14px system-ui, sans-serif }
+  main { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; padding: 24px }
+  figure { margin: 0 }
+  .tile { position: relative; height: 200px; border-radius: 14px; overflow: hidden; background: var(--deep) }
+  .linear { background: linear-gradient(135deg, #3f2fd0, var(--base), #c03fd0) }
+  .blobs i { position: absolute; width: 60%; aspect-ratio: 1; border-radius: 50%; filter: blur(30px); background: var(--base) }
+  figcaption strong { display: block }
+</style></head><body>
+  <h1>Gradient styles</h1>
+  <main>
+    <figure><div class="tile linear"></div>
+      <figcaption><strong>1. Linear</strong><span>Colours blending in one direction.</span></figcaption></figure>
+    <figure><div class="tile blobs"><i></i></div>
+      <figcaption><strong>2. Blobs</strong><span>Blurred shapes on a dark panel.</span></figcaption></figure>
+  </main>
+  <script>document.title = 'script ran'</script>
+</body></html>`
+
+test('a styled page: each block its style sheet draws becomes a slide of its own', async () => {
+  test.setTimeout(120_000)
+  const dir = mkdtempSync(join(tmpdir(), 'genoffice-slides-html-'))
+  const file = join(dir, 'styles.html')
+  writeFileSync(file, STYLED_PAGE)
+  const launched = await launchShell({ openFile: file, app: 'slides' })
+  try {
+    const { page } = launched
+    await expect(page).toHaveTitle(/styles\.pptx/, { timeout: 60_000 })
+    // the page's title slide, then one slide per drawn block
+    await expect(page.getByText('Slide 1 of 3')).toBeVisible()
+    // the slides as the deck has them: title and caption text, and a picture
+    const slides = await page.evaluate(async () =>
+      ((await window.slidesApi.getRenderSlides()) ?? []).map((slide) => ({
+        text: slide.nodes
+          .flatMap((n) => ('text' in n && n.text ? n.text.lines : []))
+          .map((l) => l.runs.map((r) => r.text).join(''))
+          .join(' | '),
+        pictures: slide.nodes.filter((n) => n.type === 'picture').length,
+      })),
+    )
+    expect(slides).toEqual([
+      { text: 'Gradient styles', pictures: 0 },
+      { text: '1. Linear | Colours blending in one direction.', pictures: 1 },
+      { text: '2. Blobs | Blurred shapes on a dark panel.', pictures: 1 },
+    ])
+    // the page's script never ran
+    await expect(page).toHaveTitle(/styles\.pptx/)
+  } finally {
+    await closeAndSaveVideo(launched, 'slides-open-styled-html')
   }
 })
 

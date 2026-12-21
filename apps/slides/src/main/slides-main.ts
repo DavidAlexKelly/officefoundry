@@ -4,6 +4,7 @@
  * here to apply. Structure mirrors apps/docs: exports embeddable configure/register/start for
  * future shell reuse.
  */
+import { renderPageVisuals } from '@genoffice/ui/html-visuals'
 import {
   clipboard,
   app,
@@ -983,6 +984,19 @@ function adoptEmbeddedFonts(opened: OpenedPptx): void {
 }
 
 /** a web page opened as a deck (see openHtmlDeck) */
+/**
+ * A web page with what its style sheet draws (gradients, painted panels)
+ * turned into pictures, each of which becomes a slide; the page unchanged
+ * when it has no style sheet or cannot be laid out.
+ */
+async function pageWithVisuals(html: string): Promise<string> {
+  try {
+    return (await renderPageVisuals(html, { widthPx: 1280 })).html
+  } catch {
+    return html
+  }
+}
+
 const HTML_PAGE = /\.html?$/i
 
 /**
@@ -1006,7 +1020,7 @@ async function openHtmlDeck(
   } else {
     opened = await openPptx(await createBlankPptx())
     const name = basename(path).replace(HTML_PAGE, '')
-    let outline = parseOutline(html, 'html')
+    let outline = parseOutline(await pageWithVisuals(html), 'html')
     if (outline.length === 0) {
       const title = /<title[^>]*>([^<]*)<\/title>/i.exec(html)?.[1]?.trim()
       outline = [{ title: title || name, bullets: [] }]
@@ -2727,7 +2741,8 @@ export function registerSlidesIpc(): void {
         if ((await stat(path)).size > MAX_OUTLINE_BYTES) return { error: 'unreadable' }
         const raw = await readFile(path)
         const text = raw.toString(ext === 'rtf' ? 'latin1' : 'utf8')
-        outline = parseOutline(text, outlineKindFor(ext))
+        const kind = outlineKindFor(ext)
+        outline = parseOutline(kind === 'html' ? await pageWithVisuals(text) : text, kind)
       } catch {
         return { error: 'unreadable' }
       }

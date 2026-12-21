@@ -14,6 +14,7 @@
     "./color-picker.css": "./src/color-picker.css",
     "./dropdown.css": "./src/dropdown.css",
     "./message-box": "./src/message-box.ts",
+    "./html-visuals": "./src/html-visuals.ts",
     "./find-panel.css": "./src/find-panel.css",
     "./ribbon-collapse.css": "./src/ribbon-collapse.css",
     "./markdown.css": "./src/markdown.css",

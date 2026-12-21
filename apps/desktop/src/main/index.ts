@@ -31,6 +31,7 @@ import {
   OPEN_EXTENSIONS,
   addRecent,
   appForPath,
+  opensIn,
   documentArgs,
   filtersFor,
   readDocument,
@@ -257,8 +258,9 @@ function registerBridge(): void {
     const path = result.filePaths[0]
     if (result.canceled || !path) return null
     const owner = appForPath(path)
-    if (owner && owner !== from.state.site) {
-      // a file of another editor's kind opens there, not in this window
+    if (owner && owner !== from.state.site && !opensIn(from.state.site, path)) {
+      // a file of another editor's kind opens there, not in this window; one
+      // this editor reads too (a web page in PowerPoint) stays here
       openPath(path)
       return null
     }
@@ -353,7 +355,9 @@ async function saveWithDialog(
   return { ok: true, id: result.filePath, name: basename(result.filePath) }
 }
 
-const ALL_OPENABLE = [...OPEN_EXTENSIONS.docs, ...OPEN_EXTENSIONS.sheets, ...OPEN_EXTENSIONS.slides]
+const ALL_OPENABLE = [
+  ...new Set([...OPEN_EXTENSIONS.docs, ...OPEN_EXTENSIONS.sheets, ...OPEN_EXTENSIONS.slides]),
+]
 
 async function openWithDialog(win?: BrowserWindow): Promise<void> {
   const options: Electron.OpenDialogOptions = {

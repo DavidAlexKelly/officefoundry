@@ -6,6 +6,7 @@ import {
   isHtmlPath,
   sanitizeHtmlForImport,
 } from '../html-import'
+import { renderPageVisuals } from '@genoffice/ui/html-visuals'
 import { exposeSendForTests, printPdfForTests } from '@genoffice/host/e2e'
 import { assertZipInflatesWithinLimits } from '@genoffice/zip-gate'
 import {
@@ -285,12 +286,25 @@ async function toOpenResult(
  * A web page opens as a new document: a blank one, filled with the page the
  * way a paste fills it (see html-import.ts) once the editor has it.
  */
-function htmlOpenResult(doc: HostDocument, extra: Partial<OpenFileResult>): OpenDocxResult {
+/** the window width a web page is laid out at before it is drawn into the document */
+const PAGE_LAYOUT_WIDTH_PX = 1024
+
+async function htmlOpenResult(
+  doc: HostDocument,
+  extra: Partial<OpenFileResult>,
+): Promise<OpenDocxResult> {
   if (doc.bytes.length > HTML_IMPORT_MAX_CHARS * 4) {
     window.alert(`${doc.name}: this web page is too large to open.`)
     return null
   }
-  const html = sanitizeHtmlForImport(decodeHtml(doc.bytes))
+  const source = decodeHtml(doc.bytes)
+  // what the page's style sheet draws (gradients, painted panels) comes as
+  // pictures, its text keeps the styling the sheet gives it
+  const page = await renderPageVisuals(source, {
+    inlineTextStyles: true,
+    widthPx: PAGE_LAYOUT_WIDTH_PX,
+  }).catch(() => ({ html: source, visuals: 0, pageColor: null }))
+  const html = sanitizeHtmlForImport(page.html)
   // a 0-byte document opens as the blank document
   const blank = new Uint8Array(0)
   return {
@@ -300,6 +314,7 @@ function htmlOpenResult(doc: HostDocument, extra: Partial<OpenFileResult>): Open
     hash: hashOf(doc.bytes),
     unsaved: true,
     html,
+    ...(page.pageColor ? { htmlPageColor: page.pageColor } : {}),
     ...extra,
   }
 }

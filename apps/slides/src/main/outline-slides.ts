@@ -41,12 +41,19 @@ export function insertOutlineSlides(
       if (!run([{ op: 'setText', target: { slide: index, el: title }, paragraphs }])) return false
     }
     if (!body || item.bullets.length === 0) return true
-    const paragraphs = item.bullets.map((b) => ({ runs: [{ text: b.text }], level: b.level }))
+    const paragraphs = item.feature
+      ? // the picture's caption: one plain line under the title
+        item.bullets.map((b) => ({
+          runs: [{ text: b.text, fontSize: CAPTION_PT }],
+          level: 0,
+          bullet: 'none' as const,
+        }))
+      : item.bullets.map((b) => ({ runs: [{ text: b.text }], level: b.level }))
     if (!run([{ op: 'setText', target: { slide: index, el: body }, paragraphs }])) return false
     // pictures take the right part of the slide: the text keeps to the left
     if (pictures.length > 0) {
       const { cx, cy } = opened.deck.size
-      run([{ op: 'setTransform', target: { slide: index, el: body }, box: bodyBox(cx, cy, true) }])
+      run([{ op: 'setTransform', target: { slide: index, el: body }, box: bodyBox(cx, cy, item) }])
     }
     return true
   })
@@ -80,12 +87,16 @@ function textBoxes(
       op: 'addElement',
       target,
       kind: 'textbox',
-      offset: bodyBox(cx, cy, (item.pictures?.length ?? 0) > 0),
-      paragraphs: item.bullets.map((b) => ({
-        runs: [{ text: b.text, fontSize: Math.max(BODY_PT - 2 * b.level, 14) }],
-        level: b.level,
-        bullet: { type: 'char', char: '\u2022' },
-      })),
+      offset: bodyBox(cx, cy, item),
+      paragraphs: item.bullets.map((b) =>
+        item.feature
+          ? { runs: [{ text: b.text, fontSize: CAPTION_PT }], level: 0 }
+          : {
+              runs: [{ text: b.text, fontSize: Math.max(BODY_PT - 2 * b.level, 14) }],
+              level: b.level,
+              bullet: { type: 'char', char: '\u2022' },
+            },
+      ),
     })
   return ops
 }
@@ -112,12 +123,20 @@ function pictureOps(opened: OpenedPptx, index: number, item: OutlineSlide): TxnR
   const pictures = item.pictures ?? []
   if (pictures.length === 0) return []
   const { cx, cy } = opened.deck.size
-  const area = {
-    x: Math.round(cx * (item.bullets.length > 0 ? 0.58 : 0.1)),
-    y: Math.round(cy * 0.28),
-    cx: Math.round(cx * (item.bullets.length > 0 ? 0.36 : 0.8)),
-    cy: Math.round(cy * 0.62),
-  }
+  const area = item.feature
+    ? // the slide is the picture: below its caption, as large as fits
+      {
+        x: Math.round(cx * 0.08),
+        y: Math.round(cy * (item.bullets.length > 0 ? 0.36 : 0.26)),
+        cx: Math.round(cx * 0.84),
+        cy: Math.round(cy * (item.bullets.length > 0 ? 0.58 : 0.68)),
+      }
+    : {
+        x: Math.round(cx * (item.bullets.length > 0 ? 0.58 : 0.1)),
+        y: Math.round(cy * 0.28),
+        cx: Math.round(cx * (item.bullets.length > 0 ? 0.36 : 0.8)),
+        cy: Math.round(cy * 0.62),
+      }
   const gap = Math.round(cx * 0.02)
   const share = (area.cx - gap * (pictures.length - 1)) / pictures.length
   const ops: TxnRequest['ops'] = []
@@ -144,8 +163,17 @@ function pictureOps(opened: OpenedPptx, index: number, item: OutlineSlide): TxnR
 }
 
 /** the body text's box: the full width, or the left part when pictures sit beside it */
-function bodyBox(cx: number, cy: number, besidePictures: boolean) {
+/**
+ * The body text's box: the full width; beside the pictures when there are
+ * some; a caption line under the title when the slide features one picture.
+ */
+/** the caption under a featured picture's title */
+const CAPTION_PT = 18
+
+function bodyBox(cx: number, cy: number, item: OutlineSlide) {
   const x = Math.round(cx * 0.06)
+  if (item.feature) return { x, y: Math.round(cy * 0.24), cx: cx - 2 * x, cy: Math.round(cy * 0.1) }
+  const besidePictures = (item.pictures?.length ?? 0) > 0
   return {
     x,
     y: Math.round(cy * 0.26),
