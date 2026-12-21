@@ -1,4 +1,11 @@
 import JSZip from 'jszip'
+import {
+  decodeHtml,
+  docxNameForHtml,
+  HTML_IMPORT_MAX_CHARS,
+  isHtmlPath,
+  sanitizeHtmlForImport,
+} from '../html-import'
 import { exposeSendForTests, printPdfForTests } from '@genoffice/host/e2e'
 import { assertZipInflatesWithinLimits } from '@genoffice/zip-gate'
 import {
@@ -72,6 +79,8 @@ const OPEN_ACCEPT = [
   '.hwp',
   '.hwpx',
   '.pdf',
+  '.html',
+  '.htm',
 ]
 
 type Listener<T> = (value: T) => void
@@ -214,6 +223,7 @@ async function toOpenResult(
   doc: HostDocument,
   extra: Partial<OpenFileResult> = {},
 ): Promise<OpenDocxResult> {
+  if (isHtmlPath(doc.name)) return htmlOpenResult(doc, extra)
   const kind = docImportKindForPath(doc.name)
   if (kind === 'pdf') {
     // a PDF opens in the PDF editor and stays a PDF (Edit in Word converts it)
@@ -269,6 +279,29 @@ async function toOpenResult(
   // a template or a copy opens as a new document: no host document holds it
   host().opened?.({ id: result.path, name: result.name })
   return result
+}
+
+/**
+ * A web page opens as a new document: a blank one, filled with the page the
+ * way a paste fills it (see html-import.ts) once the editor has it.
+ */
+function htmlOpenResult(doc: HostDocument, extra: Partial<OpenFileResult>): OpenDocxResult {
+  if (doc.bytes.length > HTML_IMPORT_MAX_CHARS * 4) {
+    window.alert(`${doc.name}: this web page is too large to open.`)
+    return null
+  }
+  const html = sanitizeHtmlForImport(decodeHtml(doc.bytes))
+  // a 0-byte document opens as the blank document
+  const blank = new Uint8Array(0)
+  return {
+    path: '',
+    name: docxNameForHtml(doc.name),
+    dataUrl: bytesUrl(blank),
+    hash: hashOf(doc.bytes),
+    unsaved: true,
+    html,
+    ...extra,
+  }
 }
 
 /** the host asks for a document (Workshop chose another): it opens as File ▸ Open would */

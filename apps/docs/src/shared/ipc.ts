@@ -16,6 +16,8 @@ export interface OpenFileResult {
   template?: boolean
   /** a document made in the app that no file holds yet: closing it asks to save */
   unsaved?: boolean
+  /** a web page opened as a document: the (blank) document is filled with this HTML as a paste would */
+  html?: string
 }
 
 /** Password-protected (ECMA-376 encrypted) docx: the renderer prompts for the
