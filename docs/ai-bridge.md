@@ -27,14 +27,14 @@ The code: `packages/host/src/ai.ts` (protocol, turn loop, Foundry transport in
 Make one AIP Logic function for all three editors (or one per editor: the
 `app` input says which is calling). Its inputs, all strings:
 
-| Input      | What it holds                                                                                                                                                                         |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `app`      | `word`, `excel` or `powerpoint`                                                                                                                                                       |
-| `request`  | the user's request, in their words                                                                                                                                                    |
-| `context`  | the open document's state: Word's block list (every block with its index) and the selection; Excel's sheets with ids, a sample of each and the selection; PowerPoint's slides as JSON |
-| `guide`    | the editor's op reference: every op it accepts, with its fields, and the addressing rules                                                                                             |
-| `history`  | earlier turns of the conversation, a JSON array of `{role, text}` (`[]` for none)                                                                                                     |
-| `feedback` | empty, or why the previous reply could not be used (for refused ops, it quotes them)                                                                                                  |
+| Input      | What it holds                                                                                                                                                                                                                         |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app`      | `word`, `excel` or `powerpoint`                                                                                                                                                                                                       |
+| `request`  | the user's request, in their words                                                                                                                                                                                                    |
+| `context`  | the open document's state: Word's block list (every block with its index), its shapes and text boxes, the colours it uses and the selection; Excel's sheets with ids, a sample of each and the selection; PowerPoint's slides as JSON |
+| `guide`    | the editor's op reference: every op it accepts, with its fields, and the addressing rules                                                                                                                                             |
+| `history`  | earlier turns of the conversation, a JSON array of `{role, text}` (`[]` for none)                                                                                                                                                     |
+| `feedback` | empty, or why the previous reply could not be used (for refused ops, it quotes them)                                                                                                                                                  |
 
 Its output: a string holding one JSON object (a struct with the same fields
 works too, `ops` then being a JSON string), one of
@@ -58,12 +58,14 @@ and how to address things are in GUIDE; use nothing that is not there.
 
 Reply with exactly one JSON object:
 - {"type":"edit","summary":"<one sentence for the user>","ops":[...]} to change the document;
-- {"type":"clarify","question":"..."} when the request could mean clearly different things
-  and guessing wrong would be costly; ask one short question;
+- {"type":"clarify","question":"..."} only when the request could mean clearly different
+  things and guessing wrong would be costly; ask one short question. Never ask for what
+  CONTEXT already shows (a colour, a shape, a block): look it up and act;
 - {"type":"answer","text":"..."} when the user asks about the document rather than for a change.
 
 Rules:
 - Address things only by the ids and indexes in CONTEXT. Never invent ids.
+- When the request is clear, act on it in this reply and say in the summary what changed.
 - Change only what was asked; give only the fields the user asked to change.
 - "this", "it", "here", "these" mean the selection in CONTEXT when there is one.
 - Prefer few ops that cover many items (a range, a target matching several blocks)
@@ -90,7 +92,9 @@ left out (`runAiTurn(…, { sendGuide: false })`).
   new or rewritten text: `insertHtml {after, html}` and
   `replaceBlocks {startIndex, endIndex, html}` (restricted HTML: headings,
   paragraphs, lists, tables, code, quotes, `<formula>` LaTeX). Changed blocks
-  carry the yellow AI mark until the user clears it.
+  carry the yellow AI mark until the user clears it. Shapes, text boxes and
+  colours have ops of their own (`apps/docs/src/renderer/doc-ops/object-ops.ts`,
+  below).
 - **Excel**: the workbook DSL of `packages/xlsx-gateway/src/domain/workbook-dsl.ts`
   (56 ops: `set_range`, `set_formula`, `format_range`, `sort_range`,
   `add_chart`, `add_pivot`, …), every op naming its sheet by id. The guide is
@@ -101,6 +105,43 @@ left out (`runAiTurn(…, { sendGuide: false })`).
   element (`e_…`) ids of the context, plus `insertSlidesFromHtml {after, html}`
   which turns a page of `<section data-slide>` (see [ai-html.md](ai-html.md))
   into native, editable slides — the efficient way to make new designed slides.
+
+### Shapes, text boxes and colours in Word
+
+Text boxes, panels and other drawings are protected blocks, out of the block
+ops' reach. The context lists them under **Shapes and text boxes**, each with an
+id `s<block>.<n>` (the nth drawing anchored in that block), its kind, fill,
+outline, wrap, size, position and text, and lists **Colours in use**: every
+colour of the body with its family (green, purple, …) and where it is used
+(text runs, shadings, table cells, shape fills, outlines and text). Their ops:
+
+| Op              | What it does                                                                                                                                      |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `recolor`       | swaps a colour, a list of colours or a whole family for another everywhere at once; `in` narrows it to some places, `tolerance` takes near shades |
+| `setShapeStyle` | fill, outline colour and width, rotation, flips, text direction                                                                                   |
+| `setShapeWrap`  | in line, square left or right, top and bottom, in front of the text or behind it                                                                  |
+| `setShapeSize`  | width and height in points                                                                                                                        |
+| `setShapeText`  | colour, bold, italic, underline, size, font and alignment of a box's text, and find/replace in it                                                 |
+| `moveShape`     | moves shapes by so many points on the page                                                                                                        |
+| `alignShape`    | lines shapes up with the page, the margins or each other (left, center, right, top, middle, bottom, distribute)                                   |
+| `arrangeShape`  | brings shapes to the front or back, or one step forward or backward                                                                               |
+
+`shape` is an id, a list of ids, or `"all"`. "Recolour the green boxes purple
+and put them behind the text" is one reply:
+
+```json
+{
+  "type": "edit",
+  "summary": "The green boxes are purple now, behind the text",
+  "ops": [
+    { "op": "recolor", "from": "green", "to": "#7F00FF", "in": ["shapeFill", "shapeOutline"] },
+    { "op": "setShapeWrap", "shape": "all", "wrap": "behind" }
+  ]
+}
+```
+
+These ops make the same changes as the Shape Format tab, so they save into the
+file the same way.
 
 ## 2. Calling it from the editor
 

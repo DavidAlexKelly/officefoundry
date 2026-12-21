@@ -9,8 +9,11 @@
  *   insertHtml     {after: blockIndex | -1, html}
  *   replaceBlocks  {startIndex, endIndex, html}
  *
- * A list runs in order as groups: doc ops batched together, each content op on
- * its own. Later groups see what earlier ones did, so their block indexes are
+ * and the shape and colour ops of doc-ops/object-ops (recolor, setShapeStyle,
+ * moveShape, …), which reach the drawings the doc ops leave alone.
+ *
+ * A list runs in order as groups: doc ops batched together, each content or
+ * object op on its own. Later groups see what earlier ones did, so their block indexes are
  * read against the document as it is by then.
  */
 import type { Editor } from '@tiptap/core'
@@ -18,6 +21,13 @@ import { closeHistory } from '@tiptap/pm/history'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { Block, StyleInfo } from '@genoffice/docx-engine'
 import type { AiCheck, AiEditor } from '@genoffice/host/ai'
+import {
+  OBJECT_OPS,
+  OBJECT_OPS_GUIDE,
+  paletteContext,
+  runObjectOp,
+  shapesContext,
+} from './doc-ops/object-ops'
 import { executeOps } from './doc-ops/ops'
 import type { AiStyleAccess } from './doc-ops/style-ops'
 import {
@@ -31,16 +41,21 @@ import {
 } from './doc-ops/protocol'
 
 type Op = Record<string, unknown>
-type Group = { content: Op; index: number } | { ops: Op[]; start: number }
+type Group =
+  { content: Op; index: number } | { object: Op; index: number } | { ops: Op[]; start: number }
 
 const CONTENT_OPS = new Set(['insertHtml', 'replaceBlocks'])
 
-/** ops in the order they run: doc ops batched, each content op alone */
+/** ops in the order they run: doc ops batched, each content or object op alone */
 export function groupWordOps(ops: readonly Op[]): Group[] {
   const groups: Group[] = []
   ops.forEach((op, index) => {
     if (CONTENT_OPS.has(String(op.op))) {
       groups.push({ content: op, index })
+      return
+    }
+    if (OBJECT_OPS.has(String(op.op))) {
+      groups.push({ object: op, index })
       return
     }
     const last = groups[groups.length - 1]
@@ -53,6 +68,10 @@ export function groupWordOps(ops: readonly Op[]): Group[] {
 const GUIDE_PREFACE = `# Word ops
 
 Reply with {"type":"edit","summary":"…","ops":[…]}; each op is {"op":"<name>", …fields}.
+When the request is clear enough to act on, act: make the change and say in the summary
+what you changed. Ask (type "clarify") only when the request cannot be read one sensible
+way; never ask for something the context already shows, such as a colour in "Colours in
+use" or a shape in "Shapes and text boxes".
 The ops run in order as one change the user can undo; if any op is refused nothing changes.
 Block indexes come from the "Document block list" in the context. Ops run one after another,
 so an op after an insertHtml or replaceBlocks that adds or removes blocks must use the
@@ -155,8 +174,11 @@ export function createDocsAiEditor(host: DocsAiHost): AiEditor {
     const plan: string[] = []
     const errors: string[] = []
     for (const group of groupWordOps(raw as Op[])) {
-      if ('content' in group) {
-        const done = content(editor, group.content, dryRun)
+      if ('content' in group || 'object' in group) {
+        const done =
+          'content' in group
+            ? content(editor, group.content, dryRun)
+            : runObjectOp(editor, group.object, dryRun)
         if (done.error) errors.push(`op ${group.index + 1}: ${done.error}`)
         if (done.plan) plan.push(done.plan)
       } else {
@@ -184,8 +206,15 @@ export function createDocsAiEditor(host: DocsAiHost): AiEditor {
       }
       return revision
     },
-    context: async () => buildDocContext(editorOrThrow()),
-    guide: () => (guideText ||= `${GUIDE_PREFACE}${OPS_GUIDE}\n\n${HTML_RULES}`),
+    context: async () => {
+      const editor = editorOrThrow()
+      const doc = editor.state.doc
+      return [buildDocContext(editor), shapesContext(doc), paletteContext(doc)]
+        .filter(Boolean)
+        .join('\n\n')
+    },
+    guide: () =>
+      (guideText ||= `${GUIDE_PREFACE}${OPS_GUIDE}\n\n${OBJECT_OPS_GUIDE}\n\n${HTML_RULES}`),
     check: async (ops) => {
       const { changed: _, ...check } = run(ops, true)
       return check
