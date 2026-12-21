@@ -71,6 +71,31 @@ export interface ExtractedImage {
   z?: number
   /** rasterized pattern fill (P35), not a picture the author placed */
   synthetic?: true
+  /** every pixel is (near) this opaque colour, hex RRGGBB: a bar or panel drawn as a picture */
+  flatColor?: string
+}
+
+/** channel spread (0–255) a picture's pixels may show and still read as one flat colour */
+const FLAT_IMAGE_TOLERANCE = 6
+
+/** The one colour every pixel of an opaque RGBA bitmap shows, hex RRGGBB; null when it varies. */
+export function flatColorOf(rgba: Uint8Array | Uint8ClampedArray): string | null {
+  if (rgba.length < 4) return null
+  const r0 = rgba[0]!
+  const g0 = rgba[1]!
+  const b0 = rgba[2]!
+  for (let i = 0; i < rgba.length; i += 4) {
+    if (rgba[i + 3]! < 250) return null
+    if (
+      Math.abs(rgba[i]! - r0) > FLAT_IMAGE_TOLERANCE ||
+      Math.abs(rgba[i + 1]! - g0) > FLAT_IMAGE_TOLERANCE ||
+      Math.abs(rgba[i + 2]! - b0) > FLAT_IMAGE_TOLERANCE
+    ) {
+      return null
+    }
+  }
+  const hex = (n: number) => n.toString(16).padStart(2, '0')
+  return `${hex(r0)}${hex(g0)}${hex(b0)}`.toUpperCase()
 }
 
 export interface ExtractedPage {
@@ -1108,11 +1133,13 @@ function extractImagePayload(
     for (let i = 3; i < rgba.length; i += 4) rgba[i] = (rgba[i]! * gsAlpha + 127) >> 8
   }
   if (rotation !== 0) px = rotateRgbaQuarter(px, rotation)
+  const flat = flatColorOf(px.rgba)
   return {
     box,
     ...encodeRaster(px.rgba, px.width, px.height),
     pixelWidth: px.width,
     pixelHeight: px.height,
+    ...(flat !== null ? { flatColor: flat } : {}),
   }
 }
 

@@ -24,6 +24,7 @@ import type {
 } from '../ir'
 import { groupIntoBlocks, bodyContextOf } from './blocks'
 import { shadeCodeListings } from './code'
+import { shadeBarParagraphs, type BarCandidate } from './bars'
 import {
   analyzeChars,
   normalizeCjkDashes,
@@ -564,6 +565,47 @@ export interface AnalyzeOptions {
   listSeq?: ListSeq
 }
 
+/**
+ * The bars a heading may stand on: one-colour pictures in the flow, and the
+ * solid panels pinned to the page. Each comes with the way to drop it.
+ */
+function barCandidatesOf(
+  sections: readonly PageSection[],
+  page: IrPage,
+  panelFills: ReadonlyMap<ImageBlock, Fill>,
+): BarCandidate[] {
+  const out: BarCandidate[] = []
+  for (const section of sections) {
+    for (const column of section.columns) {
+      for (const block of column.blocks) {
+        if (block.kind !== 'image' || !block.flatColor || block.cardId !== undefined) continue
+        out.push({
+          box: block.box,
+          color: block.flatColor,
+          take: () => {
+            column.blocks = column.blocks.filter((b) => b !== block)
+          },
+        })
+      }
+    }
+  }
+  for (const panel of page.bgPanels ?? []) {
+    if (panel.cardId !== undefined) continue
+    const fill = panelFills.get(panel)
+    const color = fill && fill.alpha === undefined ? fill.color : panel.flatColor
+    if (!color) continue
+    out.push({
+      box: panel.box,
+      color,
+      take: () => {
+        page.bgPanels = page.bgPanels?.filter((p) => p !== panel)
+        if (page.bgPanels?.length === 0) delete page.bgPanels
+      },
+    })
+  }
+  return out
+}
+
 export function analyzePage(extracted: ExtractedPage, opts: AnalyzeOptions = {}): IrPage {
   const base: IrPage = {
     index: extracted.index,
@@ -837,6 +879,7 @@ export function analyzePage(extracted: ExtractedPage, opts: AnalyzeOptions = {})
       pixelHeight: img.pixelHeight,
       ...(img.z !== undefined ? { z: img.z } : {}),
       ...(img.synthetic ? { synthetic: true as const } : {}),
+      ...(img.flatColor ? { flatColor: img.flatColor } : {}),
     }))
   const { floats, inline } = classifyFloatImages(
     suppressTextShadowImages(imageBlocks, remainingUnits),
@@ -1102,6 +1145,8 @@ export function analyzePage(extracted: ExtractedPage, opts: AnalyzeOptions = {})
 
   inlineColumnWideFloats(sections)
   const warnings = [...styled.warnings, ...panelNotes, ...applySpacingChain(sections)]
+  // heading bars become their heading's shading, so they move with it
+  shadeBarParagraphs(sections, barCandidatesOf(sections, base, panelFills))
   if (warnings.length > 0) base.warnings = warnings
   base.sections = sections
   base.blocks = flattenSections(sections)

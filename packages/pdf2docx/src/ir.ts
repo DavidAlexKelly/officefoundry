@@ -188,6 +188,11 @@ export interface TextBlock {
   preformatted?: boolean
   /** paragraph fill behind the whole block (a code listing's plate), hex RRGGBB */
   shadingFill?: string
+  /**
+   * the heading bar the shading stands for (pt, page coords, y up): the
+   * rebuild pads the paragraph out to it with same-coloured borders
+   */
+  barBox?: Rect
 }
 
 /**
@@ -253,6 +258,8 @@ export interface ImageBlock {
   z?: number
   /** rasterized pattern fill (P35) — authored as a path, not a placed picture */
   synthetic?: true
+  /** every pixel is this one opaque colour (hex RRGGBB): a bar drawn as a picture */
+  flatColor?: string
   /**
    * this panel is a card plate (P20): index into IrPage.cards. The flow
    * rebuild skips its behindDoc pin (the anchored text box paints the plate);

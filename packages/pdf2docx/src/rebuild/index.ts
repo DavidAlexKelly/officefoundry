@@ -701,6 +701,76 @@ class ListNumbering {
   }
 }
 
+/** a heading bar's edge, in eighths of a point: the thinnest line Word draws, in the bar's colour */
+const BAR_EDGE_EIGHTHS = 2
+/** w:space tops out at 31pt */
+const MAX_BORDER_SPACE_PT = 31
+
+/** how a paragraph reaches out to the heading bar its shading stands for */
+interface BarFrame {
+  top: number
+  bottom: number
+  left: number
+  right: number
+  /** right indent (pt) that ends the text where the bar's padding starts */
+  indentRightPt: number
+}
+
+/**
+ * Paragraph shading covers the text area and the space of the paragraph's
+ * borders: borders in the bar's own colour, spaced out to the bar's edges,
+ * make the shading the bar. `textLeftPt` and `colRightPt` are where the
+ * rebuilt paragraph's text starts and its column ends (page pt).
+ */
+function barFrameOf(
+  block: TextBlock,
+  textLeftPt: number,
+  colRightPt: number,
+  lineHeightPt: number,
+): BarFrame | null {
+  const bar = block.barBox
+  if (!bar || !block.shadingFill) return null
+  const edge = BAR_EDGE_EIGHTHS / 8
+  const space = (v: number) => Math.min(MAX_BORDER_SPACE_PT, Math.max(0, v))
+  // the line boxes stand taller than the ink: that overhang is padding already
+  const overhang = Math.max(0, block.lines.length * lineHeightPt - rectHeight(block.box)) / 2
+  const right = space(bar.x1 - block.box.x1 - edge)
+  return {
+    top: space(bar.y1 - block.box.y1 - overhang - edge),
+    bottom: space(block.box.y0 - bar.y0 - overhang - edge),
+    left: space(textLeftPt - bar.x0 - edge),
+    right,
+    indentRightPt: Math.max(0, colRightPt - (bar.x1 - right - edge)),
+  }
+}
+
+/** the bar's borders and shading on a docx-engine paragraph format */
+function applyBarFrame(format: ParaFormat, frame: BarFrame, color: string): void {
+  format.borders = 'tlbr'
+  format.borderStyle = { color, szEighths: BAR_EDGE_EIGHTHS, spacePt: 0 }
+  const line = (spacePt: number) => ({ szPt: BAR_EDGE_EIGHTHS / 8, color, spacePt })
+  format.borderLines = {
+    t: line(frame.top),
+    l: line(frame.left),
+    b: line(frame.bottom),
+    r: line(frame.right),
+  }
+  format.shadingFill = color
+  if (frame.indentRightPt > 0) format.indentRight = Math.round(frame.indentRightPt * PT_TO_TWIPS)
+}
+
+/** the same, as raw pPr XML (w:pBdr then w:shd, in schema order) */
+function barFrameXml(frame: BarFrame, color: string): string {
+  const c = escXml(color)
+  const side = (name: string, spacePt: number) =>
+    `<w:${name} w:val="single" w:sz="${BAR_EDGE_EIGHTHS}" w:space="${Math.round(spacePt)}" w:color="${c}"/>`
+  return (
+    `<w:pBdr>${side('top', frame.top)}${side('left', frame.left)}` +
+    `${side('bottom', frame.bottom)}${side('right', frame.right)}</w:pBdr>` +
+    `<w:shd w:val="clear" w:color="auto" w:fill="${c}"/>`
+  )
+}
+
 function textBlockToSave(
   block: TextBlock,
   pageBreakBefore: boolean,
@@ -710,10 +780,22 @@ function textBlockToSave(
   heightScale = 1,
   indentLeftPt = 0,
   listIndent?: { leftPt: number; hangingPt: number },
+  column?: { basePt: number; widthPt: number },
 ): SaveBlock {
   const format = blockFormat(block, heightScale)
   if (pageBreakBefore) format.pageBreakBefore = true
   if (indentLeftPt > 0) format.indentLeft = Math.round(indentLeftPt * PT_TO_TWIPS)
+  // a heading bar: the paragraph's own shading and borders paint it
+  const frame =
+    column && block.barBox
+      ? barFrameOf(
+          block,
+          column.basePt + indentLeftPt,
+          column.basePt + column.widthPt,
+          (format.lineRawTwips ?? 0) / PT_TO_TWIPS,
+        )
+      : null
+  if (frame && block.shadingFill) applyBarFrame(format, frame, block.shadingFill)
   // before_space chain (P3): analyze-computed inter-block spacing plus the
   // page-top leading, already clamped to the page's vertical budget (P8) by
   // the assembly loop
@@ -770,7 +852,7 @@ function textBlockToSave(
   }
   if (spacingPt > 0) format.spaceBefore = Math.round(spacingPt * PT_TO_TWIPS)
   // a code listing's plate shades the whole paragraph, blank lines included
-  if (block.shadingFill) format.shadingFill = block.shadingFill
+  if (block.shadingFill && !frame) format.shadingFill = block.shadingFill
   const generated: GeneratedBlock = { type: 'paragraph', runs: paragraphRuns(block) }
   if (block.list) {
     // real docx list item: the marker regenerates from the numbering part,
@@ -881,6 +963,14 @@ function leaderToSave(
  * column x as indent, and LO wrapped each entry word-by-word (childAttachments
  * src4 checklist).
  */
+/** w:ind for a hand-built paragraph; empty when it has no indent */
+function indXml(leftPt: number, rightPt: number): string {
+  const attrs =
+    (leftPt >= 1 ? ` w:left="${Math.round(leftPt * PT_TO_TWIPS)}"` : '') +
+    (rightPt >= 1 ? ` w:right="${Math.round(rightPt * PT_TO_TWIPS)}"` : '')
+  return attrs ? `<w:ind${attrs}/>` : ''
+}
+
 function tocToSave(
   block: TextBlock,
   colBasePt: number,
@@ -892,20 +982,31 @@ function tocToSave(
   const toc = block.tocEntry!
   const format = blockFormat(block, heightScale)
   const indentPt = Math.max(0, block.box.x0 - colBasePt)
+  // a contents heading on a bar: the paragraph paints the bar itself
+  const frame = barFrameOf(
+    block,
+    colBasePt + indentPt,
+    colBasePt + colWidthPt,
+    (format.lineRawTwips ?? 0) / PT_TO_TWIPS,
+  )
+  const textEndPt = colWidthPt - (frame?.indentRightPt ?? 0)
   const tabPos = Math.min(
-    Math.round(colWidthPt * PT_TO_TWIPS),
+    Math.round(textEndPt * PT_TO_TWIPS),
     Math.max(
       Math.round(indentPt * PT_TO_TWIPS) + 36,
       Math.round((block.box.x1 - colBasePt) * PT_TO_TWIPS),
     ),
   )
+  // a heading on a bar is an ordinary paragraph: a TOC-styled one is part of
+  // the contents field, which editors draw as a protected line (no shading)
   const pPr =
-    `<w:pPr><w:pStyle w:val="TOC${Math.min(toc.level, 9)}"/>` +
+    (frame ? '<w:pPr>' : `<w:pPr><w:pStyle w:val="TOC${Math.min(toc.level, 9)}"/>`) +
     (pageBreakBefore ? '<w:pageBreakBefore/>' : '') +
+    (frame && block.shadingFill ? barFrameXml(frame, block.shadingFill) : '') +
     `<w:tabs><w:tab w:val="right" w:leader="${toc.leader ?? 'dot'}" w:pos="${tabPos}"/></w:tabs>` +
     `<w:spacing w:before="${Math.round(spacingPt * PT_TO_TWIPS)}" w:after="0"` +
     ` w:line="${format.lineRawTwips}" w:lineRule="exact"/>` +
-    (indentPt >= 1 ? `<w:ind w:left="${Math.round(indentPt * PT_TO_TWIPS)}"/>` : '') +
+    indXml(indentPt, frame?.indentRightPt ?? 0) +
     '</w:pPr>'
   const runs = paragraphRuns(block)
   const titleXml = runs.map(rawRunXml).join('')
@@ -2945,6 +3046,7 @@ export function pagesToSaveBlocks(
                       heightScale,
                       listIndent ? 0 : indentPt,
                       listIndent,
+                      { basePt: colBasePt, widthPt: colWidthPt },
                     ),
             )
             lastWasTable = false
