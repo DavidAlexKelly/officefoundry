@@ -2241,10 +2241,26 @@ export default function App() {
   const savableDirty = dirtyBesidesFormFields || savableFormFields.length > 0
   const dirty = redactions.length > 0 || ordinaryDirty
 
+  // Changes the page's copy holds but the document does not (written before it
+  // was ever saved): they count as unsaved. Asked again after each save and
+  // each change written at once.
+  const [hostUnsaved, setHostUnsaved] = useState(false)
+  useEffect(() => {
+    if (!filePath || saveState === 'saving') return
+    let live = true
+    void window.pdfApi
+      .hostUnsaved(filePath)
+      .then((pending) => live && setHostUnsaved(pending))
+      .catch(() => undefined)
+    return () => {
+      live = false
+    }
+  }, [filePath, saveState, written])
+
   // Mirror dirty state to the main process (close-tab/close-window guard)
   useEffect(() => {
-    window.pdfApi.setDirty(dirty)
-  }, [dirty])
+    window.pdfApi.setDirty(dirty || hostUnsaved)
+  }, [dirty, hostUnsaved])
 
   // Existing images are listed while edit-image mode is on; `doc` in the deps refreshes
   // the list after a post-save reload (object rects may have changed on disk)
@@ -4542,13 +4558,34 @@ export default function App() {
       promise would reuse the pre-reload render's closure — dirty still true, the saved
       edits still listed — and write them onto the file a second time. */
   const queuedSavesRef = useRef<
-    { autosave: boolean; flushAll: boolean; resolve: (ok: boolean) => void }[]
+    { autosave: boolean; flushAll: boolean; quiet: boolean; resolve: (ok: boolean) => void }[]
   >([])
 
   // flushAll also writes the field whose card is open: callers that treat success as
   // "everything is in the file" (close-tab Save, flushThen) must not leave it behind
-  const save = (autosave = false, flushAll = false): Promise<boolean> => {
+  /** Save on a document whose only changes are in the page's copy: hand it to the host */
+  const saveHeldCopy = async (path: string): Promise<boolean> => {
+    if (!(await window.pdfApi.hostUnsaved(path))) return true
+    setSaveState('saving')
+    const result = await window.pdfApi.saveToHost(path)
+    if (!result.ok) {
+      setSaveState('idle')
+      if (!result.canceled) opFailed(result.error ?? t('saveFailed'))
+      return false
+    }
+    savedOnceRef.current = true
+    setHostUnsaved(false)
+    setSaveState('saved')
+    setTimeout(() => setSaveState((s) => (s === 'saved' ? 'idle' : s)), 2000)
+    return true
+  }
+
+  // quiet: a save the user did not ask for (the flush before a page operation or
+  // Edit in Word, a form field's Done). Like autosave it never asks where the
+  // document goes, and it does not opt the file into autosave.
+  const save = (autosave = false, flushAll = false, quiet = false): Promise<boolean> => {
     if (redactionRequestInFlightRef.current) return Promise.resolve(false)
+    const requested = !autosave && !quiet
     // A save is already writing: queue behind it instead of reporting failure — the
     // close prompt's "Save" and ⌘S regularly collide with the blur-triggered autosave
     // (the prompt itself blurs the window). The ref is set synchronously, so this also
@@ -4556,7 +4593,7 @@ export default function App() {
     // still reads 'idle' for both.
     if (saveInFlightRef.current !== null) {
       return new Promise<boolean>((resolve) =>
-        queuedSavesRef.current.push({ autosave, flushAll, resolve }),
+        queuedSavesRef.current.push({ autosave, flushAll, quiet, resolve }),
       )
     }
     // Fold an open floating-editor draft in first: keyboard save and autosave can land
@@ -4576,7 +4613,10 @@ export default function App() {
       noteFlush.drawings !== drawings ||
       noteFlush.noteEdits !== noteEdits ||
       ocrBakeInserts.length > 0
-    if (!anythingToSave || !filePath) return Promise.resolve(!anythingToSave)
+    if (!filePath) return Promise.resolve(!anythingToSave)
+    // nothing pending, but changes written before the document was ever saved
+    // (page operations) wait in the page's copy: Save hands that copy over
+    if (!anythingToSave) return requested ? saveHeldCopy(filePath) : Promise.resolve(true)
     // Writing a protection with no owner password would hand ownership to
     // anyone, so a protection change with both passwords empty is refused. An
     // unchanged owner-only file is not affected: its own /Encrypt entries are
@@ -4590,8 +4630,8 @@ export default function App() {
       showNotice(t('pwOwnerNeeded'))
       return Promise.resolve(false)
     }
-    // An explicit save opts this file into autosave
-    if (!autosave) savedOnceRef.current = true
+    // A save the user asked for opts this file into autosave
+    if (requested) savedOnceRef.current = true
     // What this save writes — the post-save reload subtracts exactly this, keeping
     // any edits the user makes while the write is in flight
     const snapshot: SavedSnapshot = {
@@ -4619,6 +4659,7 @@ export default function App() {
       setSaveState('saving')
       const result = await window.pdfApi.save({
         path: filePath,
+        requested,
         ...editsPayload(edits, noteFlush, fields),
       })
       if (!result.ok) {
@@ -4675,8 +4716,11 @@ export default function App() {
           /* naming is best-effort; the save itself already succeeded */
         }
       }
-      setSaveState('saved')
-      setTimeout(() => setSaveState((s) => (s === 'saved' ? 'idle' : s)), 2000)
+      // a quiet save only put the edits in the page's copy: nothing to announce
+      if (requested) {
+        setSaveState('saved')
+        setTimeout(() => setSaveState((s) => (s === 'saved' ? 'idle' : s)), 2000)
+      } else setSaveState('idle')
       return true
     })()
     const tracked = run.finally(() => {
@@ -4704,7 +4748,8 @@ export default function App() {
     // One explicit request makes the whole drained batch explicit (autosave opt-in)
     const autosaveOnly = queued.every((q) => q.autosave)
     const flushAll = queued.some((q) => q.flushAll)
-    void save(autosaveOnly, flushAll).then((ok) => {
+    const quietOnly = !autosaveOnly && queued.every((q) => q.autosave || q.quiet)
+    void save(autosaveOnly, flushAll, quietOnly).then((ok) => {
       for (const q of queued) q.resolve(ok)
     })
   })
@@ -4957,7 +5002,7 @@ export default function App() {
   // the Enter-key name commit so the save sees the patched field
   const [formDesignDoneSave, setFormDesignDoneSave] = useState(0)
   useEffect(() => {
-    if (formDesignDoneSave > 0) void save()
+    if (formDesignDoneSave > 0) void save(false, false, true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [formDesignDoneSave])
 
@@ -6365,7 +6410,7 @@ export default function App() {
       opFailed(t('redactStructureBlocked'))
       return undefined
     }
-    if (dirty && !(await save(false, true))) return undefined
+    if (dirty && !(await save(false, true, true))) return undefined
     return fn()
   }
 
@@ -6976,13 +7021,13 @@ export default function App() {
 
   // Main process asked for a save (close prompt, menu Save, export) → save and report the result
   useEffect(() => {
-    return window.pdfApi.onCloseSaveRequest(({ flushAll }) => {
+    return window.pdfApi.onCloseSaveRequest(({ flushAll, quiet }) => {
       if (redactions.length > 0) {
         showNotice(t('redactSaveAsHint'))
         window.pdfApi.sendCloseSaveResult(false)
         return
       }
-      void save(false, flushAll).then((ok) => window.pdfApi.sendCloseSaveResult(ok))
+      void save(false, flushAll, quiet).then((ok) => window.pdfApi.sendCloseSaveResult(ok))
     })
   })
 
@@ -7269,7 +7314,7 @@ export default function App() {
 
   /** Close (Word's PDF frame): pending edits are saved first, then Word shows its document again */
   const closeEmbedded = async (): Promise<void> => {
-    if (dirty && !(await save())) return
+    if ((dirty || hostUnsaved) && !(await save())) return
     postToEmbedder({ type: PDF_CLOSE_MESSAGE })
   }
 
@@ -7722,7 +7767,7 @@ export default function App() {
             className="qa-btn"
             data-tip={`${t('save')} (${platformShortcuts('⌘S')})`}
             aria-label={t('save')}
-            disabled={!dirty || saveState === 'saving'}
+            disabled={(!dirty && !hostUnsaved) || saveState === 'saving'}
             onClick={() => void save()}
           >
             <IconSave />

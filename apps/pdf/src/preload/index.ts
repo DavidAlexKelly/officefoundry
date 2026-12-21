@@ -12,6 +12,8 @@ const api: PdfApi = {
     ipcRenderer.invoke(PDF_CHANNELS.readFileChunk, path, start, end),
   decryptPdf: (bytes, password) => ipcRenderer.invoke(PDF_CHANNELS.decryptPdf, bytes, password),
   save: (request) => ipcRenderer.invoke(PDF_CHANNELS.save, request),
+  hostUnsaved: (path) => ipcRenderer.invoke(PDF_CHANNELS.hostUnsaved, path),
+  saveToHost: (path) => ipcRenderer.invoke(PDF_CHANNELS.saveToHost, path),
   pickAttachmentFile: () => ipcRenderer.invoke(PDF_CHANNELS.pickAttachmentFile),
   exportAttachment: (path, name, bytesBase64) =>
     ipcRenderer.invoke(PDF_CHANNELS.exportAttachment, path, name, bytesBase64),
@@ -68,8 +70,8 @@ const api: PdfApi = {
   },
   setDirty: (dirty) => ipcRenderer.send(PDF_CHANNELS.dirtyChanged, dirty),
   onCloseSaveRequest: (handler) => {
-    const listener = (_e: unknown, opts?: { flushAll?: boolean }) =>
-      handler({ flushAll: opts?.flushAll === true })
+    const listener = (_e: unknown, opts?: { flushAll?: boolean; quiet?: boolean }) =>
+      handler({ flushAll: opts?.flushAll === true, quiet: opts?.quiet === true })
     ipcRenderer.on(PDF_CHANNELS.closeSaveRequest, listener)
     return () => ipcRenderer.removeListener(PDF_CHANNELS.closeSaveRequest, listener)
   },

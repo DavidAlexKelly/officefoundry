@@ -127,7 +127,8 @@ function registerConvert(): void {
       })
       return
     }
-    if (!(await flushPdfSave(event.sender, true))) return
+    // the conversion needs the edits in the file, not saved: nothing asks where it goes
+    if (!(await flushPdfSave(event.sender, true, true))) return
     const path = currentPdfPath()
     if (!path) return
     const bytes = new Uint8Array(await readFile(path))
