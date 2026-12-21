@@ -144,6 +144,79 @@ test('a PDF from the OS opens in the PDF editor inside Word', async () => {
   await app.close()
 })
 
+/** count the save dialogs the main process opens; each is cancelled */
+async function countSaveDialogs(app: ElectronApplication): Promise<() => Promise<number>> {
+  await app.evaluate(({ dialog }) => {
+    const g = globalThis as { saveDialogs?: number }
+    g.saveDialogs = 0
+    dialog.showSaveDialog = (async () => {
+      g.saveDialogs!++
+      return { canceled: true, filePath: '' }
+    }) as never
+  })
+  return () => app.evaluate(() => (globalThis as { saveDialogs?: number }).saveDialogs ?? 0)
+}
+
+/** quit without the unsaved-work question an edited, never-saved document asks */
+async function discardAndClose(app: ElectronApplication): Promise<void> {
+  await app.evaluate(({ BrowserWindow }) => {
+    for (const w of BrowserWindow.getAllWindows()) w.destroy()
+  })
+  await app.close()
+}
+
+/** edit, leave the window and wait out the timed saves: none may ask where the document goes */
+async function editAndWait(word: Page): Promise<void> {
+  const editor = word.locator('.ProseMirror').first()
+  await editor.click()
+  await word.keyboard.press('Control+End')
+  await word.keyboard.type(' edited')
+  await word.evaluate(() => window.dispatchEvent(new Event('blur')))
+  // the recovery copy and AutoSave run every 30 s
+  await word.waitForTimeout(35_000)
+}
+
+test('a PDF converted to Word is not saved, and nothing asks where, until Save', async () => {
+  test.setTimeout(150_000)
+  const path = join(dir, 'Rules.pdf')
+  await writeFile(path, textPdf(['A rule book opened from the desktop']))
+  const app = await launch([path])
+  const dialogs = await countSaveDialogs(app)
+  const word = await windowFor(app, 'docs')
+  const frame = word.locator('[data-pdf-editor]')
+  await expect(frame.locator('.textLayer').first()).toContainText('A rule book', {
+    timeout: 60_000,
+  })
+  await frame.getByRole('button', { name: 'Edit in Word' }).click()
+  await expect(word.locator('.ProseMirror').first()).toContainText('A rule book', {
+    timeout: 60_000,
+  })
+  await editAndWait(word)
+  expect(await dialogs()).toBe(0)
+  // a Save the user asks for does ask
+  await word.keyboard.press('Control+s')
+  await expect.poll(dialogs, { timeout: 20_000 }).toBe(1)
+  await discardAndClose(app)
+})
+
+test('a web page opened in Word is not saved, and nothing asks where, until Save', async () => {
+  test.setTimeout(150_000)
+  const path = join(dir, 'page.html')
+  await writeFile(
+    path,
+    '<html><body><h1>Title</h1><p>A page opened from the desktop</p></body></html>',
+  )
+  const app = await launch([path])
+  const dialogs = await countSaveDialogs(app)
+  const word = await windowFor(app, 'docs')
+  await expect(word.locator('.ProseMirror').first()).toContainText('A page opened', {
+    timeout: 60_000,
+  })
+  await editAndWait(word)
+  expect(await dialogs()).toBe(0)
+  await discardAndClose(app)
+})
+
 test('Save As writes where the save dialog says, and later saves go there', async () => {
   const target = join(dir, 'New Document.docx')
   const app = await launch()

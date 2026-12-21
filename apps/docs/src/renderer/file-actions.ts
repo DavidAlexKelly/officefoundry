@@ -1371,14 +1371,9 @@ export async function writeRecoveryCopy(ctx: FileActionContext): Promise<void> {
   // still streaming: a snapshot now would persist a truncated document. The
   // next tick covers it.
   if (isPhasedContentPending()) return
-  if (!doc.filePath) {
-    if (isBlankDocument(editor)) return
-    if (editor.view.composing) return
-    const active = document.activeElement as HTMLElement | null
-    if (active?.closest('td[contenteditable], .doc-textbox')) return
-    await save(ctx, false, true)
-    return
-  }
+  // a document no file holds yet (new, or converted from a PDF or a web page)
+  // keeps its recovery copy like any other: saving it would ask where it goes
+  if (!doc.filePath && isBlankDocument(editor)) return
   try {
     const bytes = await buildDocBytes(ctx)
     if (!bytes) return
@@ -1386,7 +1381,7 @@ export async function writeRecoveryCopy(ctx: FileActionContext): Promise<void> {
       bytes.byteOffset,
       bytes.byteOffset + bytes.byteLength,
     ) as ArrayBuffer
-    await window.desktop.writeRecoveryCopy(doc.filePath, buffer)
+    await window.desktop.writeRecoveryCopy(doc.filePath ?? '', buffer)
   } catch {
     /* best-effort */
   }
@@ -1656,6 +1651,9 @@ async function saveOnce(
 ): Promise<boolean> {
   const { doc, editor } = ctx
   if (!doc || !editor) return false
+  // an autosave never asks where the document goes: one no file holds yet
+  // (new, or converted from a PDF or a web page) waits for a Save the user asks for
+  if (auto && !saveAs && !(doc.filePath ?? pathlessDocSavedPath)) return false
   ctx.saveInFlightRef.current = true
   const leftIncomplete = ctx.saveIncompleteRef.current
   ctx.saveIncompleteRef.current = false
