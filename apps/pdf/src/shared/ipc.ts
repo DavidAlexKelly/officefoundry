@@ -14,6 +14,8 @@ export const PDF_CHANNELS = {
   readFileChunk: 'pdf:read-file-chunk',
   decryptPdf: 'pdf:decrypt',
   save: 'pdf:save',
+  hostUnsaved: 'pdf:host-unsaved',
+  saveToHost: 'pdf:save-to-host',
   pickAttachmentFile: 'pdf:pick-attachment-file',
   exportAttachment: 'pdf:export-attachment',
   requestRedactionCopy: 'pdf:request-redaction-copy',
@@ -757,6 +759,12 @@ export interface PdfAttachmentOps {
 export interface SavePdfRequest {
   path: string
   /**
+   * A save the user asked for (Save, Ctrl+S, Save on close): it may ask where the
+   * document goes. Without it the write lands in the page's copy, and reaches the
+   * document only once the user has saved it so once (src/browser/files.ts).
+   */
+  requested?: boolean
+  /**
    * Save As destination. When set, `path` is only read (source bytes) and the edited PDF
    * is written to this path instead — the original file must never be mutated.
    * Must match the target granted to the view by the main process (save dialog pick).
@@ -1083,6 +1091,12 @@ export interface PdfApi {
   >
   /** Write markups/form values/page ops back to the original file (pdf-lib, content streams untouched); path grants same as readFile. With targetPath set (Save As), the original is only read and the result goes to targetPath */
   save(request: SavePdfRequest): Promise<SavePdfResult>
+  /** whether the document at `path` has changes only the page's copy holds (written before it was ever saved) */
+  hostUnsaved(path: string): Promise<boolean>
+  /** Save the page's copy of `path` as it is, at the user's request: for changes nothing else is pending for */
+  saveToHost(
+    path: string,
+  ): Promise<{ ok: true } | { ok: false; canceled?: boolean; error?: string }>
   /** Creates a redacted working copy on first apply; subsequent applies save that copy in place. */
   requestRedactionCopy(path: string): Promise<boolean>
   /** Content-derived naming (docs/sheets analog): propose a file base name after a save.
@@ -1165,8 +1179,9 @@ export interface PdfApi {
   /** Mirror unsaved-changes state to the main process; drives the save prompt before closing a tab/window */
   setDirty(dirty: boolean): void
   /** Main process asks for a save (close prompt, menu Save, export flows) and waits for sendCloseSaveResult.
-   *  flushAll: success must mean everything on screen is in the file, including the form field whose card is open */
-  onCloseSaveRequest(handler: (opts: { flushAll: boolean }) => void): () => void
+   *  flushAll: success must mean everything on screen is in the file, including the form field whose card is open
+   *  quiet: the caller needs the edits in the file, not saved (Edit in Word): no question about where it goes */
+  onCloseSaveRequest(handler: (opts: { flushAll: boolean; quiet: boolean }) => void): () => void
   sendCloseSaveResult(ok: boolean): void
   /** Shell menu Save As → renderer writes pending edits to targetPath only (original untouched) and replies via sendSaveAsResult */
   onSaveAsRequest(handler: (targetPath: string) => void): () => void

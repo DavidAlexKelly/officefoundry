@@ -8,7 +8,11 @@
  * - a Save As path (a redacted or signed copy, merged or extracted pages) is
  *   made up under /docs/<n>/<name>;
  * - when the back end finishes writing one of those paths, the bytes go to
- *   host.saveDocument (an id it already has: save over it; none: save as new);
+ *   host.saveDocument (an id it already has: save over it; none: save as new).
+ *   Only a save the user asked for may ask where the document goes: until a
+ *   document has been saved that way once, the writes made on their own (a
+ *   page operation, the flush before Edit in Word, autosave) stay in memory
+ *   and the document counts as unsaved; after it, they go to the host quietly;
  * - anything written under /exports/ (attachments, page pictures, split
  *   parts) goes to host.exportFile and is dropped from memory;
  * - the back end's per-user files (saved signatures, under /userdata/) are
@@ -41,6 +45,10 @@ interface Tracked {
   /** host id; null until the first save of a new document lands */
   id: string | null
   name: string
+  /** saved once at the user's request: later writes made on their own go to the host too */
+  saved: boolean
+  /** a Save As path: every write to it is a save the user asked for */
+  saveAs: boolean
 }
 const tracked = new Map<string, Tracked>()
 let seq = 0
@@ -71,7 +79,7 @@ export function adoptHostDocument(doc: { id: string; name: string; bytes: Uint8A
   const name = safeFileName(doc.name)
   const path = `/open/${encodeURIComponent(doc.id || `local-${++seq}`)}/${name}`
   putFile(path, doc.bytes.slice())
-  tracked.set(path, { id: doc.id || null, name })
+  tracked.set(path, { id: doc.id || null, name, saved: false, saveAs: false })
   return path
 }
 
@@ -88,7 +96,7 @@ export function newDocumentPath(name: string): string {
   mkdirSync(dir, { recursive: true })
   const file = safeFileName(name)
   const path = `${dir}/${file}`
-  tracked.set(path, { id: null, name: file })
+  tracked.set(path, { id: null, name: file, saved: false, saveAs: true })
   return path
 }
 
@@ -128,9 +136,49 @@ const awaited = new Set<string>()
 /** the host save of each path, while it runs */
 const hostJobs = new Map<string, Promise<HostOutcome>>()
 
+/** paths whose next write is a save the user asked for (pdf-main's save handler marks them) */
+const askedFor = new Set<string>()
+/** paths whose latest bytes the host does not hold: written while nothing was to reach it */
+const unsynced = new Set<string>()
+
+/** The next write to `path` is a save the user asked for: it may ask where the document goes. */
+export function markRequestedSave(path: string): void {
+  askedFor.add(path)
+}
+
+/** a requested save that wrote nothing: the next write is not that save */
+export function unmarkRequestedSave(path: string): void {
+  askedFor.delete(path)
+}
+
+/** whether `path` holds changes its host document does not have yet */
+export function hostUnsynced(path: string): boolean {
+  return unsynced.has(path)
+}
+
+/** Save `path` as it is now, at the user's request: for changes that only the memory holds. */
+export async function saveToHost(path: string): Promise<HostOutcome> {
+  if (!tracked.has(path)) return { ok: true }
+  askedFor.add(path)
+  const job = persist(path)
+  hostJobs.set(path, job)
+  try {
+    return await job
+  } finally {
+    if (hostJobs.get(path) === job) hostJobs.delete(path)
+  }
+}
+
 async function persist(path: string): Promise<HostOutcome> {
   const entry = tracked.get(path)
   if (!entry) return { ok: true }
+  const requested = askedFor.delete(path) || entry.saveAs
+  // a write the user did not ask for never asks where the document goes: until
+  // a save they asked for lands, it waits in memory
+  if (!requested && !entry.saved) {
+    unsynced.add(path)
+    return { ok: true }
+  }
   // the back end reads the file again (the next save starts from it), so the
   // bytes stay in memory: copy them out instead of taking them
   const bytes = new Uint8Array(readFileSync(path) as Uint8Array)
@@ -139,10 +187,17 @@ async function persist(path: string): Promise<HostOutcome> {
     name: entry.name,
     bytes,
     mime: mimeOf(entry.name),
-    mode: entry.id ? 'save' : 'saveAs',
+    mode: !requested ? 'auto' : entry.id ? 'save' : 'saveAs',
   })
   if (result.ok) {
     entry.id = result.id
+    if (requested) entry.saved = true
+    unsynced.delete(path)
+    return { ok: true }
+  }
+  // a quiet write with nowhere to go (the file cannot be written back into)
+  if (!requested && result.error === 'no-target') {
+    unsynced.add(path)
     return { ok: true }
   }
   const error = result.error ?? 'The document could not be saved.'

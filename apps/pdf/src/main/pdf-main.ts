@@ -9,7 +9,15 @@ import {
   safeExternalUrl,
   showOpenDialogWithMemory,
 } from '../browser/desktop-utils'
-import { USER_DATA_DIR, newDocumentPath, settleHostSave } from '../browser/files'
+import {
+  USER_DATA_DIR,
+  hostUnsynced,
+  markRequestedSave,
+  newDocumentPath,
+  saveToHost,
+  settleHostSave,
+  unmarkRequestedSave,
+} from '../browser/files'
 import { createI18n, getUiLang } from '@genoffice/i18n'
 import { PDF_CHANNELS, PDF_READ_CHUNK_BYTES } from '../shared/ipc'
 
@@ -366,7 +374,11 @@ export async function requestPdfClose(
   return await requestRendererSave(contents, true)
 }
 
-function requestRendererSave(contents: WebContents, flushAll: boolean): Promise<boolean> {
+function requestRendererSave(
+  contents: WebContents,
+  flushAll: boolean,
+  quiet = false,
+): Promise<boolean> {
   return new Promise<boolean>((resolve) => {
     const timer = setTimeout(() => {
       closeSaveWaiters.delete(contents.id)
@@ -376,16 +388,20 @@ function requestRendererSave(contents: WebContents, flushAll: boolean): Promise<
       clearTimeout(timer)
       resolve(ok)
     })
-    contents.send(PDF_CHANNELS.closeSaveRequest, { flushAll })
+    contents.send(PDF_CHANNELS.closeSaveRequest, { flushAll, quiet })
   })
 }
 
 /** Ask the renderer to write pending edits to disk; clean views resolve true immediately.
  *  flushAll (export flows): the file must then hold everything on screen, so the form field
  *  whose card is open is written too; menu Save leaves it to Done */
-export function flushPdfSave(contents: WebContents, flushAll = false): Promise<boolean> {
+export function flushPdfSave(
+  contents: WebContents,
+  flushAll = false,
+  quiet = false,
+): Promise<boolean> {
   if (contents.isDestroyed() || !dirtyByWc.has(contents.id)) return Promise.resolve(true)
-  return requestRendererSave(contents, flushAll)
+  return requestRendererSave(contents, flushAll, quiet)
 }
 
 /** Menu Print: ask the renderer to run its print flow (save, rasterize, system dialog) */
@@ -574,6 +590,18 @@ export function registerPdfIpc(): void {
     }
   })
 
+  ipcMain.handle(
+    PDF_CHANNELS.hostUnsaved,
+    (e, path: unknown) =>
+      typeof path === 'string' && !!allowedByWc.get(e.sender.id)?.has(path) && hostUnsynced(path),
+  )
+  ipcMain.handle(PDF_CHANNELS.saveToHost, async (e, path: unknown) => {
+    if (typeof path !== 'string' || !allowedByWc.get(e.sender.id)?.has(path)) {
+      return { ok: false, error: 'pdf: path not granted to this view' }
+    }
+    return saveToHost(path)
+  })
+
   ipcMain.handle(PDF_CHANNELS.save, async (e, request: SavePdfRequest): Promise<SavePdfResult> => {
     const path = request?.path
     if (typeof path !== 'string' || !allowedByWc.get(e.sender.id)?.has(path)) {
@@ -623,13 +651,16 @@ export function registerPdfIpc(): void {
       }
       request = { ...request, redactions: regions }
     }
+    // a save the user asked for may ask where the document goes; any other one
+    // stays quiet (src/browser/files.ts)
+    if (request.requested === true) markRequestedSave(target)
     try {
       await fontsReady
       const { skippedTextEdits, skippedTextInserts, skippedImageEdits } = await savePdfToPath(
         path,
         target,
         request,
-      )
+      ).finally(() => unmarkRequestedSave(target))
       // the save is done when the host holds the bytes, not the page's memory
       const hostSaved = await settleHostSave(target)
       if (!hostSaved.ok) {

@@ -91,6 +91,37 @@ test('a PDF edited in Word saves as a PDF, back where it came from', async () =>
   }
 })
 
+test('Edit in Word after an edit converts it without saving the PDF or asking', async () => {
+  test.setTimeout(180_000)
+  const dir = mkdtempSync(join(tmpdir(), 'genoffice-pdf-e2e-'))
+  const pdf = join(dir, 'draft.pdf')
+  writeFileSync(pdf, textPdf(['Mark this line and convert']))
+  const before = readFileSync(pdf)
+
+  const launched = await launchShell({ openFile: pdf })
+  try {
+    const { page } = launched
+    const frame = page.locator('[data-pdf-editor]')
+    const line = frame.locator('.textLayer span', { hasText: 'Mark this line' }).first()
+    await expect(line).toBeVisible({ timeout: 120_000 })
+    const box = (await line.boundingBox())!
+    await page.mouse.move(box.x + 2, box.y + box.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width - 2, box.y + box.height / 2, { steps: 8 })
+    await page.mouse.up()
+    await frame.locator('button.rb-highlight-main').click()
+
+    // the conversion needs the edit in the page's copy, not a save: no prompt, no write
+    await frame.getByRole('button', { name: 'Edit in Word' }).click()
+    const editor = page.locator('.ProseMirror').first()
+    await expect(editor).toContainText('Mark this line and convert', { timeout: 120_000 })
+    await page.waitForTimeout(1500)
+    expect(readFileSync(pdf).equals(before)).toBe(true)
+  } finally {
+    await closeAndSaveVideo(launched, 'docs-open-pdf-convert-unsaved')
+  }
+})
+
 test('closing the PDF gives Word back its styles and its keys', async () => {
   test.setTimeout(180_000)
   const dir = mkdtempSync(join(tmpdir(), 'genoffice-pdf-e2e-'))
