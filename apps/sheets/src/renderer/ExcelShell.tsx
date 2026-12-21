@@ -1,4 +1,5 @@
 import type { IFunctionInfo } from '@univerjs/engine-formula'
+import { openAiAssistant } from '@genoffice/ui/ai-assistant'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { platformShortcuts } from '@genoffice/i18n'
 import {
@@ -3940,6 +3941,13 @@ function Ribbon({
               <ToolSymbol symbol="⌖" /> {t('appGoTo')}
             </button>
           </div>
+        </div>
+      </RibbonGroup>
+      <RibbonGroup label={t('appGroupAi')}>
+        <div className="inline-tools">
+          <button className="labeled" data-tip={t('appAskAiTip')} onClick={() => openAiAssistant()}>
+            <ToolSymbol symbol="✦" /> {t('appAskAi')}
+          </button>
         </div>
       </RibbonGroup>
     </div>

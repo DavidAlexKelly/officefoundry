@@ -58,6 +58,7 @@ import {
   mapScriptOps,
 } from '@genoffice/pptx-ops'
 import { insertOutlineSlides } from './outline-slides'
+import { deckAiContext } from './ai-context'
 import {
   hasSlideSections,
   insertPlannedSlides,
@@ -362,6 +363,8 @@ import type {
   MoveSectionOp,
   MoveSlideOp,
   ApplyEditScriptOp,
+  AiContextOp,
+  AiInsertHtmlOp,
   ApplyTxnOp,
   ApplyTxnResult,
   AnimationItem,
@@ -2035,6 +2038,63 @@ export function registerSlidesIpc(): void {
     if (!session) return null
     return applySessionTxn(session, req)
   })
+
+  // the AI bridge (@genoffice/host/ai): the deck as its function reads it
+  ipcMain.handle('slides:ai-context', (e, req: AiContextOp): string | null => {
+    const session = sessions.get(e.sender.id)
+    if (!session) return null
+    return deckAiContext(session.opened, req?.current ?? 0, req?.selection ?? [])
+  })
+
+  // the AI bridge's insertSlidesFromHtml: a page written as slides (docs/ai-html.md),
+  // made into slides after `after`, as one undo step
+  ipcMain.handle(
+    'slides:ai-insert-html',
+    async (e, req: AiInsertHtmlOp): Promise<ApplyTxnResult | null> => {
+      const session = sessions.get(e.sender.id)
+      if (!session) return null
+      const fail = (error: string): ApplyTxnResult => ({
+        applied: false,
+        failures: [{ index: 0, error }],
+      })
+      if (session.readOnly) return fail(READ_ONLY_ERROR)
+      const html = typeof req?.html === 'string' ? req.html : ''
+      const count = session.opened.deck.slides.length
+      const after = Number.isInteger(req?.after) ? (req.after as number) : count - 1
+      if (after < -1 || after >= count)
+        return fail(`insertSlidesFromHtml: "after" must be -1 (at the start) to ${count - 1}.`)
+      const plans = await slidesOfPage(html, session.opened.deck.size)
+      if (!plans || plans.length === 0)
+        return fail(
+          'insertSlidesFromHtml: "html" must hold one <section data-slide> per slide (see the HTML conventions).',
+        )
+      if (req.dryRun)
+        return {
+          applied: false,
+          dryRun: true,
+          plan: [`insert ${plans.length} slide(s) after slide ${after}`],
+        }
+      if (sessions.get(e.sender.id) !== session) return null
+      pushHistory(session)
+      const ok = insertPlannedSlides(
+        plans,
+        after + 1,
+        session.opened.deck.size.cx / SLIDE_WIDTH_PX,
+        runReporting((ops) => journaledTxn(session, 'batch', { ops })),
+      )
+      if (!ok) {
+        const snap = session.undoStack.pop()
+        if (snap) restoreSnapshot(session, snap)
+        return fail('insertSlidesFromHtml: the slides could not be added.')
+      }
+      markMetaDirty(session)
+      return {
+        applied: true,
+        plan: [`inserted ${plans.length} slide(s)`],
+        slides: buildAllRenderSlides(session.opened, session.fitWidthPx),
+      }
+    },
+  )
 
   // The whole edit script as ONE transaction: the collected primitives arrive in a
   // single IPC, compile to ops (script-map), and apply atomically — the executor

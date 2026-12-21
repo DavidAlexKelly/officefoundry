@@ -49,7 +49,8 @@ import {
   IconSubscript,
   IconSuperscript,
 } from './icons'
-import { IconAlignText, IconConvertSmartArt, IconTextDirection } from './icons'
+import { IconAlignText, IconConvertSmartArt, IconSparkle, IconTextDirection } from './icons'
+import { openAiAssistant } from '@genoffice/ui/ai-assistant'
 import { SmartArtPreview } from './gallery-previews'
 import { CONVERT_SMARTART } from '../insert-presets'
 import { InsertShapeGallery } from './RibbonInsertTab'
@@ -1745,6 +1746,20 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
           </Group>
         </>
       )}
+      <div className="ribbon-sep" />
+      <Group label={t('ribbonGroupAi')} groupId="homeAi">
+        <button
+          className="rb-big"
+          disabled={!hasDoc}
+          onClick={() => openAiAssistant()}
+          data-tip={t('ribbonAskAiTip')}
+        >
+          <span className="rb-big-icon">
+            <IconSparkle size={BIG} />
+          </span>
+          <span>{t('ribbonAskAi')}</span>
+        </button>
+      </Group>
     </>
   )
 }

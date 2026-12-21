@@ -297,6 +297,20 @@ export interface ApplyTxnOp {
   dryRun?: boolean
 }
 
+/** the AI bridge: the deck as its function reads it (main/ai-context.ts) */
+export interface AiContextOp {
+  current: number
+  selection?: string[]
+}
+
+/** the AI bridge's insertSlidesFromHtml op */
+export interface AiInsertHtmlOp {
+  html: string
+  /** the slide the new ones follow; -1 puts them first; absent puts them last */
+  after?: number
+  dryRun?: boolean
+}
+
 export interface ApplyTxnResult {
   applied: boolean
   dryRun?: boolean
@@ -2698,6 +2712,10 @@ export interface SlidesApi {
   ) => Promise<{ slide: RenderSlide; notes?: string[] } | { error: string } | null>
   /** AI batch surface: apply raw ops as one transaction (atomic/per_op, dry-run supported) */
   applyTxn: (op: ApplyTxnOp) => Promise<ApplyTxnResult | null>
+  /** the AI bridge: the deck as JSON for its function */
+  aiContext: (op: AiContextOp) => Promise<string | null>
+  /** the AI bridge: slides from a page written as slides */
+  aiInsertHtml: (op: AiInsertHtmlOp) => Promise<ApplyTxnResult | null>
   /** Roll the deck back to an AI rollback point; returns the restored full RenderSlide array, null when the id is unknown */
   aiSnapshotRestore: (id: number) => Promise<RenderSlide[] | null>
   /** Undo/redo (main-process snapshot history): returns the restored full RenderSlide array, null when nothing to undo */

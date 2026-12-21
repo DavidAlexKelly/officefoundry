@@ -1,6 +1,7 @@
 import { createIndexedDbDraftStore, createLocalPrefStore } from './stores'
 import { downloadSettledForTests } from './e2e'
 import { showDocumentPicker, type PickerItem, type PickerPage } from './document-picker'
+import type { AiFunctionInput, AiTransport } from './ai'
 import type {
   ExportRequest,
   HostDocument,
@@ -25,6 +26,7 @@ import type {
  *   GET  /api/v2/ontologies/{ontology}/objects/{type}/{pk}/attachments/{prop}/content
  *   POST /api/v2/ontologies/attachments/upload?filename=…
  *   POST /api/v2/ontologies/{ontology}/actions/{action}/apply
+ *   POST /api/v2/ontologies/{ontology}/queries/{function}/execute   (the AI bridge, ai.ts)
  *   GET  /api/v2/admin/users/getCurrent
  *
  * Nothing else is contacted. The object type, property and action names are
@@ -58,6 +60,10 @@ export interface FoundryConfig {
   getToken(): Promise<string | null>
   /** the object this page opened, when the URL does not say (Workshop widget parameter) */
   documentId?: () => Promise<string | null>
+  /** API name of the AIP Logic function the AI bridge calls (ai.ts); absent turns the bridge off */
+  aiFunction?: string
+  /** a published version of that function; absent runs the latest */
+  aiFunctionVersion?: string
 }
 
 /** a Foundry host can also list its documents and load one by primary key */
@@ -66,6 +72,10 @@ export interface FoundryHost extends OfficeHost {
   listDocuments(query: string, pageToken: string | null): Promise<PickerPage>
   /** the document with this primary key, as initialDocument loads it */
   loadDocument(pk: string): Promise<HostDocument>
+}
+
+interface QueryResponse {
+  value?: unknown
 }
 
 interface ObjectPage {
@@ -220,6 +230,26 @@ export function createFoundryHost(config: FoundryConfig): FoundryHost {
     return (await response.json()) as ApplyActionResponse
   }
 
+  /** the AIP Logic function, run as an ontology query with the bridge's input as its parameters */
+  const ai: AiTransport | undefined = config.aiFunction
+    ? {
+        async run(input: AiFunctionInput): Promise<unknown> {
+          const version = config.aiFunctionVersion
+            ? `?version=${enc(config.aiFunctionVersion)}`
+            : ''
+          const response = await call(
+            `${ontologyPath}/queries/${enc(config.aiFunction!)}/execute${version}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ parameters: input }),
+            },
+          )
+          return ((await response.json()) as QueryResponse).value
+        },
+      }
+    : undefined
+
   let app: OfficeApp = 'docs'
 
   async function create(name: string, bytes: Uint8Array | Blob, mime: string): Promise<SaveResult> {
@@ -303,5 +333,6 @@ export function createFoundryHost(config: FoundryConfig): FoundryHost {
     drafts: createIndexedDbDraftStore(),
     listDocuments,
     loadDocument,
+    ...(ai ? { ai } : {}),
   }
 }

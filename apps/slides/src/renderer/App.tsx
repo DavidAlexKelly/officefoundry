@@ -9,6 +9,9 @@ import type {
   TableRenderNode,
 } from '@genoffice/pptx-render'
 import { animGalleryKind } from './animation-play'
+import { setAiEditor } from '@genoffice/host/ai'
+import { AiAssistant } from '@genoffice/ui/ai-assistant'
+import { createSlidesAiEditor } from './ai-editor'
 import { handleSlidesControl, type ControlRequest } from './control'
 import type {
   AnimEffectKind,
@@ -1613,6 +1616,26 @@ export function App() {
       setAnnotationsNonce((n) => n + 1)
     })
   }, [])
+
+  // the AI bridge (@genoffice/host/ai): the deck as its function reads and edits it
+  const aiRevisionRef = useRef(0)
+  const aiViewRef = useRef({ current, selectedIds, hasDoc })
+  aiViewRef.current = { current, selectedIds, hasDoc }
+  useEffect(() => {
+    aiRevisionRef.current++
+  }, [slides])
+  useEffect(() => {
+    if (!hasDoc) return
+    setAiEditor(
+      createSlidesAiEditor({
+        revision: () => aiRevisionRef.current,
+        current: () => aiViewRef.current.current,
+        selection: () => aiViewRef.current.selectedIds,
+        applyDeck,
+      }),
+    )
+    return () => setAiEditor(null)
+  }, [hasDoc, applyDeck])
 
   const addSlide = useCallback(() => slideActions.addSlide(ctxRef.current), [])
   const addSlideWithLayout = useCallback(
@@ -6146,6 +6169,8 @@ export function App() {
           setStatus={setStatus}
         />
       )}
+
+      <AiAssistant />
 
       {findOpen && (
         <FindReplaceDialog

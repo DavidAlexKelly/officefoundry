@@ -1,3 +1,6 @@
+import { setAiEditor } from '@genoffice/host/ai'
+import { AiAssistant } from '@genoffice/ui/ai-assistant'
+import { createSheetsAiEditor, type SheetsAiHost } from './ai-editor'
 import {
   activateFormulaClosure,
   applyDefinedNames,
@@ -81,6 +84,7 @@ import {
   IUniverInstanceService,
   LocaleType,
   mergeLocales,
+  CommandType,
   RANGE_TYPE,
   ThemeService,
   UniverInstanceType,
@@ -3434,6 +3438,60 @@ export function App({
     })
   }
 
+  // the AI bridge (@genoffice/host/ai): the workbook as its function reads and
+  // edits it, through the ribbon's validation and apply path
+  const aiHostRef = useRef<SheetsAiHost | null>(null)
+  const aiRevisionRef = useRef(0)
+  aiHostRef.current = {
+    readContext,
+    revision: () => aiRevisionRef.current,
+    planContext: (apply) => ({
+      adapterRef,
+      univerRef,
+      lazyWorkbookRef,
+      lazyPreviewRef: { current: null },
+      setPreview: () => undefined,
+      autoApplySafePlan: apply,
+    }),
+    applyPlan: (plan) => {
+      const runtime = univerRef.current
+      const state = lazyWorkbookRef.current
+      const workbook = runtime?.univerAPI.getActiveWorkbook()
+      if (!runtime || !state || !workbook)
+        return Promise.resolve({ ok: false, reason: t('appNoWorkbookOpen') })
+      return applyChangePlan(plan, opExecutorContext(runtime, workbook, state), {
+        userFacing: true,
+        verifyBeforeApply: () =>
+          lazyWorkbookRef.current !== state ||
+          univerRef.current !== runtime ||
+          runtime.univerAPI.getActiveWorkbook()?.getId() !== workbook.getId()
+            ? { ok: false, reason: t('appApplyTxFailed') }
+            : null,
+      })
+    },
+  }
+  const aiReady = workbookFile !== null
+  useEffect(() => {
+    if (!aiReady) return
+    // any change to the workbook (a mutation) moves the revision on
+    const watch = univerRef.current?.univerAPI.onCommandExecuted((command: { type?: number }) => {
+      if (command?.type === CommandType.MUTATION) aiRevisionRef.current++
+    })
+    const host = (): SheetsAiHost => aiHostRef.current!
+    setAiEditor(
+      createSheetsAiEditor({
+        readContext: () => host().readContext(),
+        revision: () => host().revision(),
+        planContext: (apply) => host().planContext(apply),
+        applyPlan: (plan) => host().applyPlan(plan),
+      }),
+    )
+    return () => {
+      watch?.dispose()
+      setAiEditor(null)
+    }
+  }, [aiReady])
+
   /** App-scope refs/state bundle for the extracted op executors (op-executor.ts). */
   function opExecutorContext(
     runtime: UniverRuntime,
@@ -4870,6 +4928,7 @@ export function App({
   return (
     <>
       <ToastHost />
+      <AiAssistant />
       {recoveryPrompt && (
         <RecoveryDialog
           prompt={recoveryPrompt}

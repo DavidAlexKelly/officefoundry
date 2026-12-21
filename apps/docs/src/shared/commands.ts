@@ -321,6 +321,8 @@ export const COMMANDS = {
   'picture-size-position': {},
   'arrange-order': {},
   find: { menuKey: 'menuFind', accelerator: 'CmdOrCtrl+F' },
+  // the AI bridge's panel (@genoffice/ui/ai-assistant)
+  'ai-assist': {},
   replace: { menuKey: 'menuReplace', accelerator: { mac: 'Shift+Cmd+H' } },
   // keys only: the caret and selection moves, word deletion and the clipboard keys Word has beside the usual ones
   'caret-move': {},

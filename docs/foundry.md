@@ -73,6 +73,7 @@ block (it is data, not script) or a same-origin `<script src>` file.
 | `saveVersionAction`, `createDocumentAction` | the two actions above                                                                                                                                                                             |
 | `auth`                                      | `"session"` (default): no `Authorization` header, the Foundry session cookie of the serving origin authenticates. `"parent"`: the bearer token is requested from the embedding window, see below. |
 | `parentOrigin`                              | with `"parent"` auth: the exact origin of the embedding page; messages from any other origin are ignored                                                                                          |
+| `aiFunction`, `aiFunctionVersion`           | optional: the AIP Logic function behind Ask AI, and a published version of it (see [ai-bridge.md](ai-bridge.md))                                                                                  |
 
 ### Token from the embedding page (`auth: "parent"`)
 
@@ -166,7 +167,9 @@ saves when it changes. It reports `fileName`, `dirty`, `lastSavedAt`,
 `lastError` and `selectedText`, plus each editor's own (page and word counts,
 the Excel selection and its values, the current slide), and fires `documentLoaded`, `documentSaved`, `documentCreated`,
 `saveFailed`, `dirtyChanged`, `selectionChanged` and `statsChanged`. The
-widget list and variables live in `packages/host/src/widgets.json`.
+widget list and variables live in `packages/host/src/widgets.json`. The
+`ai*` variables connect an AIP Logic function to the editor; see
+[ai-bridge.md](ai-bridge.md).
 
 Opening is linked both ways. In a Foundry deployment, File has two Open
 items: Open from Foundry… (Ctrl+O) lists the object type's documents (an

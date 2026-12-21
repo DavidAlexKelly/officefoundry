@@ -49,6 +49,7 @@ import {
 } from '@genoffice/docx-engine'
 import { WORDART_PRESETS } from '@genoffice/ui'
 import { runUiOps } from '../doc-ops/ops'
+import { openAiAssistant } from '@genoffice/ui/ai-assistant'
 import {
   TEXTBOX_HEIGHT_EMU,
   TEXTBOX_WIDTH_EMU,
@@ -2492,6 +2493,9 @@ export const MENU_COMMAND_HANDLERS: Record<ActionCommandId, Handler> = {
   }),
   find: (host) => {
     if (host.hasDoc) host.openFind('find')
+  },
+  'ai-assist': (host) => {
+    if (host.hasDoc) openAiAssistant()
   },
   'edit-find-next': (host) => {
     if (host.hasDoc) host.findStep(1)
