@@ -18,6 +18,8 @@
  *
  *   .palantir/widgets.config.json   the manifest Foundry reads (it must sit here)
  *   README.md                       what is inside and how to set it up in Workshop
+ *   docs/                           the repo's docs/ folder as it stands (Foundry setup,
+ *                                   the AI bridge, and the rest)
  *   word/  excel/  powerpoint/
  *     index.html                    the editor as a plain page (handy for a local look)
  *     ui/                           screens, ribbon, dialogs and styles
@@ -34,6 +36,7 @@
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -343,6 +346,7 @@ Widget set: \`${rid}\`${rid === PLACEHOLDER_RID ? ' (placeholder: rebuild with `
 | \`<widget>/libs/\` | Third-party libraries |
 | \`<widget>/assets/\` | Fonts and images only this widget uses |
 | \`shared/\` | Files used by more than one widget, kept once |
+| \`docs/\` | The project's documentation: ${docList()} |
 
 Widgets: ${keys.map((k) => `\`${k}/\``).join(', ')}.
 
@@ -366,6 +370,12 @@ Widgets: ${keys.map((k) => `\`${k}/\``).join(', ')}.
    - under **Permissions**, allow downloads, modals (print and confirmations) and popups;
    - turn on *keep mounted* in the widget's display settings, so unsaved work survives
      switching tabs.
+
+For **Ask AI** (optional), set **Setup: AI function** to the API name of an AIP Logic
+function that takes the editor's request and document state and returns the edits as JSON.
+The function's inputs, its answer and a system prompt to start from are in
+[docs/ai-bridge.md](docs/ai-bridge.md). The full Foundry setup is in
+[docs/foundry.md](docs/foundry.md).
 
 To save from a Workshop button, bind **Save trigger** to a numeric variable and have the
 button increment it.
@@ -391,6 +401,24 @@ button increment it.
 
 ${sections.join('\n\n')}
 `
+}
+
+// ---------------------------------------------------------------- docs
+
+const DOCS = join(ROOT, 'docs')
+
+/** the docs/ folder's files, as the README lists them */
+function docList() {
+  return walk(DOCS)
+    .map((f) => `\`docs/${f}\``)
+    .join(', ')
+}
+
+/** the repo's docs/ go into the zip as they stand, rebuilt on every run */
+function copyDocs(staging) {
+  const to = join(staging, 'docs')
+  rmSync(to, { recursive: true, force: true })
+  cpSync(DOCS, to, { recursive: true })
 }
 
 // ---------------------------------------------------------------- main
@@ -419,6 +447,7 @@ function main() {
     join(staging, '.palantir/widgets.config.json'),
     JSON.stringify(manifest(keys, staging, rid, version), null, 2) + '\n',
   )
+  copyDocs(staging)
   writeFileSync(join(staging, 'README.md'), readme(keys, version, rid))
 
   // the zip holds the widget set's files at its top level (no enclosing folder)

@@ -158,6 +158,7 @@ word/          each editor: index.html, and
 excel/         the same layout
 powerpoint/
 shared/        files byte-identical in two or more editors
+docs/          this docs/ folder (Foundry setup, the AI bridge, …)
 ```
 
 Each widget takes the same Setup variables as the page configuration above
