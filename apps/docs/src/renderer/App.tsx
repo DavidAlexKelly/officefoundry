@@ -3155,6 +3155,7 @@ export function App() {
     pageColorDirty,
     setPageColor,
     setPageColorDirty,
+    runCommand,
     propertyChanges,
     setPropertyChanges,
     header,

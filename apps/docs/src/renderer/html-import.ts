@@ -11,6 +11,8 @@
  * which is how File ▸ Export as HTML writes them) come through.
  */
 
+import { applyDocHints, type HtmlDocExtras } from './html-doc-hints'
+
 /** larger pages are not opened (the same cap as HTML carried inside a .docx) */
 export const HTML_IMPORT_MAX_CHARS = 64 * 1024 * 1024
 
@@ -109,7 +111,17 @@ export function decodeHtml(bytes: Uint8Array): string {
  * only from the file itself. Returns '' when nothing is left to show.
  */
 export function sanitizeHtmlForImport(html: string): string {
+  return prepareHtmlForImport(html).html
+}
+
+/**
+ * The page made inert (sanitizeHtmlForImport), with the document features it
+ * asks for (html-doc-hints: page breaks, named styles, paragraph formatting,
+ * header, footer, table of contents) read out of it first.
+ */
+export function prepareHtmlForImport(html: string): { html: string; extras: HtmlDocExtras } {
   const doc = new DOMParser().parseFromString(html, 'text/html')
+  const extras = applyDocHints(doc.body)
   const walk = (el: Element) => {
     for (const child of [...el.children]) {
       if (DROP.has(child.tagName)) {
@@ -150,5 +162,6 @@ export function sanitizeHtmlForImport(html: string): string {
   }
   walk(doc.body)
   const body = doc.body.innerHTML.trim()
-  return doc.body.textContent?.trim() || doc.body.querySelector('img, table, hr') ? body : ''
+  const shown = doc.body.textContent?.trim() || doc.body.querySelector('img, table, hr')
+  return { html: shown ? body : '', extras }
 }

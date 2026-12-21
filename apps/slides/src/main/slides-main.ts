@@ -58,6 +58,14 @@ import {
   mapScriptOps,
 } from '@genoffice/pptx-ops'
 import { insertOutlineSlides } from './outline-slides'
+import {
+  hasSlideSections,
+  insertPlannedSlides,
+  planHtmlSlides,
+  SLIDE_WIDTH_PX,
+  type RunOps,
+  type SlidePlan,
+} from './html-slides'
 import { newSlideLayoutPath } from './new-slide-layout'
 import { elementDurableId, matchesElementRef } from '@genoffice/pptx-engine/identity'
 import { animSchemeColors, parProgram, presetProgram } from '@genoffice/pptx-engine/anim-behaviors'
@@ -999,6 +1007,28 @@ async function pageWithVisuals(html: string): Promise<string> {
 
 const HTML_PAGE = /\.html?$/i
 
+/** a page written as slides (`<section data-slide>`), planned at the deck's shape; null otherwise */
+async function slidesOfPage(
+  html: string,
+  size: { cx: number; cy: number },
+): Promise<SlidePlan[] | null> {
+  if (!hasSlideSections(html)) return null
+  try {
+    const heightPx = Math.round((SLIDE_WIDTH_PX * size.cy) / size.cx)
+    return await planHtmlSlides(html, SLIDE_WIDTH_PX, heightPx)
+  } catch {
+    return null
+  }
+}
+
+/** a txn runner that reports what each op made */
+function runReporting(txn: (ops: TxnRequest['ops']) => ReturnType<typeof runTxn>): RunOps {
+  return (ops) => {
+    const r = txn(ops)
+    return { applied: r.applied, created: ops.map((_, i) => r.records?.[i]?.created?.[0]) }
+  }
+}
+
 /**
  * A web page opens as a new deck, unsaved, named after the page. A page this
  * app exported carries its deck: that deck opens exactly as it was. Any other
@@ -1020,15 +1050,25 @@ async function openHtmlDeck(
   } else {
     opened = await openPptx(await createBlankPptx())
     const name = basename(path).replace(HTML_PAGE, '')
-    let outline = parseOutline(await pageWithVisuals(html), 'html')
-    if (outline.length === 0) {
-      const title = /<title[^>]*>([^<]*)<\/title>/i.exec(html)?.[1]?.trim()
-      outline = [{ title: title || name, bullets: [] }]
-    }
     const target = opened
     const run = (ops: TxnRequest['ops']) => runTxn(target, { ops }).applied
-    if (insertOutlineSlides(opened, 1, outline, run) !== 'ok') {
-      throw new Error(tm('htmlImportFailed', { name: basename(path) }))
+    // a page written as slides keeps its layout; any other page goes by its outline
+    const plans = await slidesOfPage(html, opened.deck.size)
+    if (plans) {
+      const emuPerPx = opened.deck.size.cx / SLIDE_WIDTH_PX
+      const reporting = runReporting((ops) => runTxn(target, { ops }))
+      if (!insertPlannedSlides(plans, 1, emuPerPx, reporting)) {
+        throw new Error(tm('htmlImportFailed', { name: basename(path) }))
+      }
+    } else {
+      let outline = parseOutline(await pageWithVisuals(html), 'html')
+      if (outline.length === 0) {
+        const title = /<title[^>]*>([^<]*)<\/title>/i.exec(html)?.[1]?.trim()
+        outline = [{ title: title || name, bullets: [] }]
+      }
+      if (insertOutlineSlides(opened, 1, outline, run) !== 'ok') {
+        throw new Error(tm('htmlImportFailed', { name: basename(path) }))
+      }
     }
     // the blank deck's own empty slide goes: the page's slides are the deck
     run([{ op: 'deleteSlide', target: { slide: 0 } }])
@@ -2736,28 +2776,42 @@ export function registerSlidesIpc(): void {
       const ext = extname(path).slice(1).toLowerCase()
       // the picker's "all files" lets anything through: only what has a reader is read
       if (!(OUTLINE_EXTENSIONS as readonly string[]).includes(ext)) return { error: 'unreadable' }
-      let outline: OutlineSlide[]
+      let outline: OutlineSlide[] = []
+      let plans: SlidePlan[] | null = null
       try {
         if ((await stat(path)).size > MAX_OUTLINE_BYTES) return { error: 'unreadable' }
         const raw = await readFile(path)
         const text = raw.toString(ext === 'rtf' ? 'latin1' : 'utf8')
         const kind = outlineKindFor(ext)
-        outline = parseOutline(kind === 'html' ? await pageWithVisuals(text) : text, kind)
+        // a page written as slides keeps its layout; any other file goes by its outline
+        if (kind === 'html') plans = await slidesOfPage(text, session.opened.deck.size)
+        if (!plans)
+          outline = parseOutline(kind === 'html' ? await pageWithVisuals(text) : text, kind)
       } catch {
         return { error: 'unreadable' }
       }
       // the window may have closed, or opened another deck, while the file was picked and read
       if (e.sender.isDestroyed() || sessions.get(e.sender.id) !== session) return null
-      if (outline.length === 0) return { error: 'empty' }
+      const count = plans ? plans.length : outline.length
+      if (count === 0) return { error: 'empty' }
       const before = session.opened.deck.slides.map((s) => s.path)
       const first = Math.min(Math.max(op.afterIndex, 0), before.length - 1) + 1
       pushHistory(session)
-      const done = insertOutlineSlides(
-        session.opened,
-        first,
-        outline,
-        (ops) => journaledTxn(session, 'edit', { ops }).applied,
-      )
+      const done = plans
+        ? insertPlannedSlides(
+            plans,
+            first,
+            session.opened.deck.size.cx / SLIDE_WIDTH_PX,
+            runReporting((ops) => journaledTxn(session, 'edit', { ops })),
+          )
+          ? 'ok'
+          : 'failed'
+        : insertOutlineSlides(
+            session.opened,
+            first,
+            outline,
+            (ops) => journaledTxn(session, 'edit', { ops }).applied,
+          )
       if (done !== 'ok') {
         const snap = session.undoStack.pop()
         if (snap) restoreSnapshot(session, snap)
@@ -2769,10 +2823,10 @@ export function registerSlidesIpc(): void {
         ...buildSlideUpdate(
           session,
           before,
-          outline.map((_, j) => first + j),
+          Array.from({ length: count }, (_, j) => first + j),
         ),
         index: first,
-        count: outline.length,
+        count,
       }
     },
   )
