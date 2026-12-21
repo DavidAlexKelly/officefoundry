@@ -798,9 +798,10 @@ import {
 } from './editor/table-ops'
 import { PromptModal } from './components/PromptModal'
 import { ShortcutsDialog } from './components/ShortcutsDialog'
+import { TellMeDialog } from './components/TellMeDialog'
 import { CustomizeKeyboardDialog } from './components/CustomizeKeyboardDialog'
 import { currentKeyOverrides, setDocumentKeysEditedListener, setKeyLayerRunner } from './key-layer'
-import { chordFromEvent, windowKeyCommand } from './keybindings'
+import { bindingCommand, chordFromEvent, windowKeyCommand } from './keybindings'
 import { SpellingDialog } from './components/SpellingDialog'
 import { WordCountDialog, type DocStats } from './components/WordCountDialog'
 import { AutoCorrectDialog } from './components/AutoCorrectDialog'
@@ -1667,6 +1668,7 @@ export function App() {
   /** the page layout as it stands, only while it is the document's own: no pass is run for the asking */
   const pageSourceRef = useRef<() => PageSource | null>(() => null)
   const [showShortcuts, setShowShortcuts] = useState(false)
+  const [showTellMe, setShowTellMe] = useState(false)
   const [showCustomizeKeyboard, setShowCustomizeKeyboard] = useState(false)
   const [showAutoCorrect, setShowAutoCorrect] = useState(false)
   const [autoTextList, setAutoTextList] = useState(autoTextEntries)
@@ -8706,6 +8708,7 @@ export function App() {
         font: setShowFontDialog,
         paragraph: setShowParaDialog,
         shortcuts: setShowShortcuts,
+        tellMe: setShowTellMe,
         customizeKeyboard: setShowCustomizeKeyboard,
         autocorrect: (open: boolean) => {
           if (open) setAutoTextList(autoTextEntries())
@@ -12295,6 +12298,17 @@ export function App() {
       </div>
 
       {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)} />}
+      {showTellMe && (
+        <TellMeDialog
+          disabled={menuDisabledRef.current}
+          onClose={() => setShowTellMe(false)}
+          onRun={(id) => {
+            const command = bindingCommand(id)
+            // after the dialog has handed the keys back to the document
+            if (command) setTimeout(() => runCommand(command.cmd, command.payload), 0)
+          }}
+        />
+      )}
       {showCustomizeKeyboard && (
         <CustomizeKeyboardDialog
           styles={ribbonStyles ?? FALLBACK_STYLES}

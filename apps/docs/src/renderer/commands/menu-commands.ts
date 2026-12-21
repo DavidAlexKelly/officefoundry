@@ -322,6 +322,7 @@ export interface CommandHost {
       | 'font'
       | 'paragraph'
       | 'shortcuts'
+      | 'tellMe'
       | 'customizeKeyboard'
       | 'autocorrect'
       | 'preferences',
@@ -2601,6 +2602,7 @@ export const MENU_COMMAND_HANDLERS: Record<ActionCommandId, Handler> = {
   'table-gridlines': (host) => host.toggleTableGridlines(),
   'table-properties': tableDialog('properties'),
   shortcuts: (host) => host.openDialog('shortcuts'),
+  'tell-me': (host) => host.openDialog('tellMe'),
 }
 
 const repeatEditors = (host: Pick<CommandHost, 'editor'>): (Editor | null)[] => [

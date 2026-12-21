@@ -89,6 +89,7 @@ const WITHOUT_DOC: ReadonlySet<CommandId> = new Set([
   'autocorrect-options',
   'preferences',
   'shortcuts',
+  'tell-me',
   'tools-customize-keyboard',
   'view-ribbon',
   'table-gridlines',
