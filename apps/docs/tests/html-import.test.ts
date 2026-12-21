@@ -58,6 +58,24 @@ describe('opening a web page', () => {
     expect(html).toContain('color:red')
   })
 
+  it('passes the size a page shows a picture at, never wider than the text column', () => {
+    const meta = (html: string) =>
+      JSON.parse(
+        new DOMParser()
+          .parseFromString(sanitizeHtmlForImport(html), 'text/html')
+          .querySelector('img')!
+          .getAttribute('data-image-meta')!,
+      ) as { imageWidthPx: number; imageHeightPx: number }
+    expect(meta(`<img src="${PNG}" width="240" height="160">`)).toEqual({
+      imageWidthPx: 240,
+      imageHeightPx: 160,
+    })
+    expect(meta(`<img src="${PNG}" style="width: 1248px; height: 480px">`)).toEqual({
+      imageWidthPx: 624,
+      imageHeightPx: 240,
+    })
+  })
+
   it('leaves nothing for a page with nothing to show', () => {
     expect(sanitizeHtmlForImport('<script>x()</script>')).toBe('')
   })

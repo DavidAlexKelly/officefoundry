@@ -1,7 +1,8 @@
 /**
  * Web pages in Word: an .html file opens as a new, unsaved document filled the
  * way pasting the page fills one (headings, lists, tables, runs, pictures
- * carried in the file); a picture on the web is not fetched. A document
+ * carried in the file); a picture on the web is not fetched. What a page's
+ * style sheet draws comes as pictures, its text and page keep their colours. A document
  * exported with File ▸ Export as HTML opens back with its content.
  */
 import { test, expect, type Page } from '@playwright/test'
@@ -18,6 +19,51 @@ async function menu(page: Page, top: string, item: string) {
   await page.locator('.mb-top', { hasText: top }).click()
   await page.getByRole('menuitem', { name: item, exact: true }).click()
 }
+
+/** a page that is mostly styling: what the style sheet draws comes as pictures */
+export const STYLED_PAGE = `<!DOCTYPE html><html><head><title>Styles</title><style>
+  :root { --base: #7a0fc0; --deep: #14051f }
+  body { margin: 0; background: #0d0b10; color: #ece8f0; font: 14px system-ui, sans-serif }
+  main { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; padding: 24px }
+  figure { margin: 0 }
+  .tile { position: relative; height: 200px; border-radius: 14px; overflow: hidden; background: var(--deep) }
+  .linear { background: linear-gradient(135deg, #3f2fd0, var(--base), #c03fd0) }
+  .blobs i { position: absolute; width: 60%; aspect-ratio: 1; border-radius: 50%; filter: blur(30px); background: var(--base) }
+  figcaption strong { display: block }
+</style></head><body>
+  <h1>Gradient styles</h1>
+  <main>
+    <figure><div class="tile linear"></div>
+      <figcaption><strong>1. Linear</strong><span>Colours blending in one direction.</span></figcaption></figure>
+    <figure><div class="tile blobs"><i></i></div>
+      <figcaption><strong>2. Blobs</strong><span>Blurred shapes on a dark panel.</span></figcaption></figure>
+  </main>
+  <script>document.title = 'script ran'</script>
+</body></html>`
+
+test('a styled page keeps its look: drawn blocks as pictures, its colours, its page colour', async () => {
+  test.setTimeout(120_000)
+  const dir = mkdtempSync(join(tmpdir(), 'genoffice-html-e2e-'))
+  const file = join(dir, 'styles.html')
+  writeFileSync(file, STYLED_PAGE)
+  const launched = await launchShell({ openFile: file })
+  try {
+    const { page } = launched
+    const editor = page.locator('.ProseMirror').first()
+    await expect(editor).toContainText('Gradient styles', { timeout: 60_000 })
+    await expect(page).toHaveTitle(/styles\.docx/)
+    const pictures = editor.locator('img[src^="data:"], img[src^="blob:"]')
+    await expect(pictures).toHaveCount(2)
+    // shown at the size the page drew them, not as a few pixels
+    expect((await pictures.first().boundingBox())!.width).toBeGreaterThan(200)
+    // the captions stay text; the dark page and its light text come along
+    await expect(editor).toContainText('1. Linear')
+    await expect(editor).toContainText('Blurred shapes on a dark panel.')
+    await expect(page.locator('[style*="--page-bg: #0D0B10"]').first()).toBeAttached()
+  } finally {
+    await closeAndSaveVideo(launched, 'docs-open-styled-html')
+  }
+})
 
 test('a web page opens as a new document, and an exported page opens back', async () => {
   test.setTimeout(150_000)

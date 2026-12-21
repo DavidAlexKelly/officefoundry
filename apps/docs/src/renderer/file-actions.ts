@@ -846,6 +846,12 @@ async function loadFileNow(
       // a web page: the blank document takes the page as a paste of it, and
       // that is where the document starts (Undo does not empty it again)
       pastePayload(ctx.editor, { html: result.html, text: '', image: null }, 'source')
+      // a page drawn on a coloured background keeps it, as the page colour
+      if (result.htmlPageColor) {
+        // stored as the document keeps it: RRGGBB, no '#'
+        ctx.setPageColor(result.htmlPageColor.replace(/^#/, '').toUpperCase())
+        ctx.setPageColorDirty(true)
+      }
       resetEditorHistory(ctx.editor)
       focusDocumentStart(ctx.editor)
     }

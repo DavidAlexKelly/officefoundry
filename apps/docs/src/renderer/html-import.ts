@@ -51,6 +51,35 @@ const SAFE_HREF = /^(https?:|mailto:|tel:|#)/i
 /** the picture sources that come with the file */
 const INLINE_IMAGE = /^data:image\/(png|jpeg|jpg|gif|webp|bmp|svg\+xml);/i
 
+/** Word's text column on a Letter page with 1in margins (6.5in at 96 px/in) */
+const TEXT_COLUMN_PX = 624
+
+/**
+ * The size the page shows a picture at (its width and height attributes, or
+ * pixel widths in its style), passed to the editor, which otherwise takes the
+ * picture's own pixel size; never wider than the text column.
+ */
+function sizePicture(img: Element): void {
+  const style = img.getAttribute('style') ?? ''
+  const px = (attr: string, prop: string) => {
+    const fromStyle = new RegExp(`(?:^|;)\\s*${prop}\\s*:\\s*([\\d.]+)px`, 'i').exec(style)?.[1]
+    const value = Number.parseFloat(fromStyle ?? img.getAttribute(attr) ?? '')
+    return Number.isFinite(value) && value > 0 ? value : null
+  }
+  let width = px('width', 'width')
+  let height = px('height', 'height')
+  if (width === null || height === null) return
+  if (width > TEXT_COLUMN_PX) {
+    height = (height * TEXT_COLUMN_PX) / width
+    width = TEXT_COLUMN_PX
+  }
+  if (img.hasAttribute('data-image-meta')) return
+  img.setAttribute(
+    'data-image-meta',
+    JSON.stringify({ imageWidthPx: Math.round(width), imageHeightPx: Math.round(height) }),
+  )
+}
+
 export function isHtmlPath(name: string): boolean {
   return /\.html?$/i.test(name.trim())
 }
@@ -105,6 +134,7 @@ export function sanitizeHtmlForImport(html: string): string {
           else child.remove()
           continue
         }
+        sizePicture(child)
       }
       // a background picture from the web would be fetched by the page
       const style = child.getAttribute('style')

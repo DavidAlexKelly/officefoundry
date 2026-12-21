@@ -1,3 +1,9 @@
+import {
+  CAPTION_OF_VISUAL_ATTR,
+  VISUAL_ATTR,
+  VISUAL_DETAIL_ATTR,
+  VISUAL_TITLE_ATTR,
+} from '@genoffice/ui/html-visuals'
 import { parseRtfParagraphs } from './outline-rtf'
 
 /** One slide of an imported outline: its title and the body lines under it. */
@@ -6,6 +12,8 @@ export interface OutlineSlide {
   bullets: { level: number; text: string }[]
   /** pictures carried in the source (data: URLs, from a web page), placed on the slide */
   pictures?: string[]
+  /** a slide made for one picture of the page (its caption the body): the picture fills it */
+  feature?: boolean
 }
 
 export type OutlineKind = 'tabs' | 'markdown' | 'rtf' | 'html'
@@ -87,7 +95,9 @@ const textOf = (el: Element) => (el.textContent ?? '').replace(/\s+/g, ' ').trim
  * Uses the page's DOMParser, which runs no script and loads nothing.
  */
 function fromHtml(html: string): OutlineSlide[] {
-  const body = new DOMParser().parseFromString(html, 'text/html').body
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  const body = doc.body
+  const pageTitle = doc.title.trim() || 'Picture'
   const levels = [1, 2, 3, 4, 5, 6].filter((n) => body.querySelector(`h${n}`))
   const top = levels[0] ?? 0
   const out = new Builder()
@@ -98,6 +108,13 @@ function fromHtml(html: string): OutlineSlide[] {
     for (const child of el.children) {
       const tag = child.tagName
       if (SKIP_TAGS.has(tag)) continue
+      // a caption already carried by the picture it names
+      if (child.hasAttribute(CAPTION_OF_VISUAL_ATTR)) continue
+      if (tag === 'IMG' && child.hasAttribute(VISUAL_ATTR)) {
+        visualSlide(child)
+        under = 0
+        continue
+      }
       const heading = HEADING_TAG.exec(tag)
       if (heading) {
         const level = Number(heading[1])
@@ -148,6 +165,21 @@ function fromHtml(html: string): OutlineSlide[] {
       }
       walk(child, listDepth)
     }
+  }
+  // a block of the page drawn as a picture (renderPageVisuals) is a slide of
+  // its own, titled by its caption; an unnamed one continues the slide before
+  const visualSlide = (img: Element) => {
+    const src = img.getAttribute('src')?.trim() ?? ''
+    if (!INLINE_PICTURE.test(src)) return
+    const title =
+      img.getAttribute(VISUAL_TITLE_ATTR)?.trim() || out.slides.at(-1)?.title || pageTitle
+    const before = out.slides.length
+    out.title(title)
+    if (out.slides.length === before) return
+    out.slides.at(-1)!.feature = true
+    const detail = img.getAttribute(VISUAL_DETAIL_ATTR)?.trim()
+    if (detail) out.bullet(0, detail)
+    out.picture(src)
   }
   const addPicture = (img: Element) => {
     const src = img.getAttribute('src')?.trim() ?? ''
