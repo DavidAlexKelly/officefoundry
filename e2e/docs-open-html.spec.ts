@@ -65,6 +65,106 @@ test('a styled page keeps its look: drawn blocks as pictures, its colours, its p
   }
 })
 
+/** a page written for Word (see docs/ai-html.md) */
+const REPORT_PAGE = `<!DOCTYPE html><html><head><title>Annual Report</title><style>
+  @page { size: A4; margin: 2cm 2.5cm }
+  h1 { break-before: page; color: #1d2b64 }
+  h1.first { break-before: auto }
+  .callout { background: #eef3ff; margin-left: 0.5in }
+</style></head><body>
+<header data-doc-header>Acme Corp — Annual Report</header>
+<footer data-doc-footer>Page {PAGE} of {NUMPAGES}</footer>
+<p data-style="Title">Annual Report 2026</p>
+<nav data-toc></nav>
+<h1 class="first">Summary</h1>
+<p style="text-align: justify">This year we grew revenue and held costs flat.</p>
+<p class="callout">Margin expanded for the third year running.</p>
+<blockquote data-style="Quote">Best year yet.</blockquote>
+<h1>Outlook</h1>
+<p>Next year we launch the self-serve plan.</p>
+<div data-page-break></div>
+<h2>Appendix</h2>
+<p>Figures are unaudited.</p>
+</body></html>`
+
+test('a page written for Word: page setup, header and footer, contents, breaks and styles', async () => {
+  test.setTimeout(120_000)
+  const dir = mkdtempSync(join(tmpdir(), 'genoffice-docs-html-'))
+  const file = join(dir, 'report.html')
+  writeFileSync(file, REPORT_PAGE)
+  const launched = await launchShell({ openFile: file })
+  try {
+    const { page } = launched
+    await expect(page.locator('.ProseMirror').first()).toContainText('Best year yet', {
+      timeout: 60_000,
+    })
+    // the header, and three pages: the outlook and the appendix each start one
+    await expect(page.getByText('Acme Corp — Annual Report').first()).toBeVisible()
+    await expect(page.getByText(/Page 1 of 3/).first()).toBeVisible({ timeout: 15_000 })
+    // the contents, filled in from the headings once the document is laid out
+    const read = () =>
+      page.evaluate(() => {
+        const editor = (
+          window as unknown as {
+            __aidocs: {
+              editor: {
+                state: {
+                  doc: {
+                    forEach(
+                      f: (n: {
+                        type: { name: string }
+                        attrs: Record<string, unknown>
+                        textContent: string
+                      }) => void,
+                    ): void
+                  }
+                }
+              }
+            }
+          }
+        ).__aidocs.editor
+        const out: {
+          type: string
+          text: string
+          style?: unknown
+          pageBreak?: unknown
+          indent?: unknown
+          align?: unknown
+        }[] = []
+        editor.state.doc.forEach((n) => {
+          out.push({
+            type: n.type.name,
+            text: n.textContent,
+            style: n.attrs.styleId,
+            pageBreak: n.attrs.pageBreakBefore,
+            indent: n.attrs.indentLeft,
+            align: n.attrs.align,
+          })
+        })
+        return out
+      })
+    await expect
+      .poll(
+        async () => (await read()).filter((p) => String(p.style ?? '').startsWith('TOC')).length,
+        {
+          timeout: 15_000,
+        },
+      )
+      .toBe(3)
+    const paragraphs = await read()
+    const at = (text: string) => paragraphs.find((p) => p.text.startsWith(text))!
+    expect(at('Annual Report 2026').style).toBe('Title')
+    expect(at('Summary').pageBreak).toBeFalsy()
+    expect(at('Outlook').pageBreak).toBe(true)
+    expect(at('Appendix').pageBreak).toBe(true)
+    expect(at('This year').align).toBe('justify')
+    expect(at('Margin expanded').indent).toBe(720)
+    expect(at('Best year yet').style).toBe('Quote')
+  } finally {
+    await closeAndSaveVideo(launched, 'docs-open-report-html')
+  }
+})
+
 test('a web page opens as a new document, and an exported page opens back', async () => {
   test.setTimeout(150_000)
   const dir = mkdtempSync(join(tmpdir(), 'genoffice-html-e2e-'))

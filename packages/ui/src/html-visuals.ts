@@ -163,7 +163,7 @@ function makeInert(body: HTMLElement): void {
   }
 }
 
-function alphaOf(color: string): number {
+export function alphaOf(color: string): number {
   if (!color || color === 'transparent') return 0
   const m = /rgba?\(([^)]+)\)/.exec(color)
   if (!m) return 1
@@ -276,15 +276,53 @@ function captionOf(el: Element): { caption: Element | null; title: string; detai
   return { caption: null, title: clean(named), detail: '' }
 }
 
-/** the block alone, inside stand-ins for its ancestors, drawn to a PNG */
-async function drawBlock(
-  el: HTMLElement,
+export interface DrawOptions {
+  /** canvas pixels per CSS pixel */
+  scale?: number
+  /** draw only the element's own paint: its children and text hidden */
+  hideChildren?: boolean
+  /** extra room around the box, for paint past its edges (a blur's glow) */
+  outsetPx?: number
+}
+
+export interface Drawing {
+  dataUrl: string
+  /** the drawing's size in CSS px, and where it sits in the page's viewport */
+  widthPx: number
+  heightPx: number
+  left: number
+  top: number
+}
+
+const HIDE_ATTR = 'data-pv-hide'
+const HIDE_CSS =
+  `[${HIDE_ATTR}]>*{visibility:hidden!important}` +
+  `[${HIDE_ATTR}]{-webkit-text-fill-color:transparent!important;text-shadow:none!important}`
+
+/**
+ * The element alone, inside stand-ins for its ancestors, drawn to a PNG over
+ * its box as laid out (a transformed element's box is the area it covers).
+ * Null when nothing is drawn or the browser will not draw it.
+ */
+export async function drawElement(
+  el: Element,
   css: string,
-  scale: number,
-): Promise<{ dataUrl: string; widthPx: number; heightPx: number } | null> {
+  options: DrawOptions = {},
+): Promise<Drawing | null> {
   const box = el.getBoundingClientRect()
-  const width = Math.max(1, Math.ceil(box.width))
-  const height = Math.max(1, Math.ceil(box.height))
+  const outset = Math.max(0, Math.ceil(options.outsetPx ?? 0))
+  const width = Math.max(1, Math.ceil(box.width)) + 2 * outset
+  const height = Math.max(1, Math.ceil(box.height)) + 2 * outset
+  // the element's own size before any transform, centred where it covers
+  const own =
+    el instanceof HTMLElement
+      ? { w: el.offsetWidth, h: el.offsetHeight }
+      : { w: Math.ceil(box.width), h: Math.ceil(box.height) }
+  const transformed = getComputedStyle(el).transform !== 'none'
+  const ownW = transformed && own.w > 0 ? own.w : Math.max(1, Math.ceil(box.width))
+  const ownH = transformed && own.h > 0 ? own.h : Math.max(1, Math.ceil(box.height))
+  const dx = outset + (Math.ceil(box.width) - ownW) / 2
+  const dy = outset + (Math.ceil(box.height) - ownH) / 2
   // the ancestors keep their tags, classes and custom properties (selectors
   // and var() still resolve) but none of their own boxes or paint
   const neutral =
@@ -312,16 +350,23 @@ async function drawBlock(
   copy.setAttribute(
     'style',
     (copy.getAttribute('style') ?? '') +
-      `;width:${width}px!important;height:${height}px!important;margin:0!important;` +
+      `;width:${ownW}px!important;height:${ownH}px!important;margin:0!important;` +
+      `margin-left:${dx}px!important;margin-top:${dy}px!important;` +
       `box-sizing:border-box!important;flex:none!important;` +
       (position === 'static' || position === 'relative'
         ? ''
         : 'position:relative!important;inset:auto!important;'),
   )
+  if (options.hideChildren) copy.setAttribute(HIDE_ATTR, '')
   if (!top || !parent) return null
+  // a margin-top would collapse through the stand-ins: the last one holds it
+  parent.setAttribute(
+    'style',
+    (parent.getAttribute('style') ?? '') + ';display:flow-root!important',
+  )
   parent.append(copy)
   const style = document.createElementNS(XHTML_NS, 'style')
-  style.textContent = BASE_CSS + '\n' + css + '\n' + FREEZE_CSS
+  style.textContent = BASE_CSS + '\n' + css + '\n' + FREEZE_CSS + HIDE_CSS
   top.prepend(style)
   top.setAttribute('xmlns', XHTML_NS)
   const xhtml = new XMLSerializer().serializeToString(top)
@@ -335,6 +380,7 @@ async function drawBlock(
   } catch {
     return null
   }
+  const scale = options.scale ?? DEFAULT_SCALE
   const s = Math.min(scale, CANVAS_MAX_PX / width, CANVAS_MAX_PX / height)
   const canvas = document.createElement('canvas')
   canvas.width = Math.max(1, Math.round(width * s))
@@ -345,9 +391,15 @@ async function drawBlock(
   ctx.drawImage(image, 0, 0, width, height)
   try {
     if (isBlank(ctx, canvas.width, canvas.height)) return null
-    return { dataUrl: canvas.toDataURL('image/png'), widthPx: width, heightPx: height }
+    return {
+      dataUrl: canvas.toDataURL('image/png'),
+      widthPx: width,
+      heightPx: height,
+      left: box.left - outset,
+      top: box.top - outset,
+    }
   } catch {
-    // a browser that taints foreignObject drawings: no picture, the text stays
+    // a browser that taints foreignObject drawings: no picture
     return null
   }
 }
@@ -366,7 +418,8 @@ const TEXT_PROPS = ['color', 'font-size', 'font-weight', 'font-style', 'font-fam
 const INLINE_TAGS = /^(SPAN|STRONG|B|EM|I|A|SMALL|LABEL|CODE|MARK|U|S)$/
 const BLOCK_DISPLAY = /^(block|flex|grid|list-item|table)$/
 
-function firstFamily(value: string): string {
+/** the first named family of a font-family list; generic and system families give "" */
+export function firstFamily(value: string): string {
   const first =
     value
       .split(',')[0]
@@ -422,6 +475,25 @@ function inlineTextStyles(root: Element, pageColor: string | null): void {
       if (align === 'center' || align === 'right' || align === 'justify')
         parts.push(`text-align:${align}`)
     }
+    // an indent the style sheet gives a block (not a centred box's equal margins)
+    if (/^(P|H[1-6]|BLOCKQUOTE|DIV)$/.test(el.tagName)) {
+      const left = Number.parseFloat(style.marginLeft) || 0
+      const right = Number.parseFloat(style.marginRight) || 0
+      if (
+        left > 0 &&
+        (el.tagName === 'BLOCKQUOTE' || /^(P|H[1-6])$/.test(el.tagName) || left !== right)
+      )
+        parts.push(`margin-left:${left}px`)
+      const indent = Number.parseFloat(style.textIndent) || 0
+      if (indent !== 0) parts.push(`text-indent:${indent}px`)
+    }
+    // a page break the style sheet asks for (Word reads it inline)
+    for (const [prop, value] of [
+      ['break-before', style.breakBefore],
+      ['break-after', style.breakAfter],
+    ] as const) {
+      if (/^(page|always|left|right|recto|verso)$/.test(value)) parts.push(`${prop}:page`)
+    }
     if (parts.length) plans.push([el, parts.join(';')])
     // an inline tag the style sheet makes a block (a caption's <strong>) ends
     // its line: the paste paths read the tag, not the display
@@ -453,24 +525,43 @@ async function settle(root: ParentNode): Promise<void> {
   await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)))
 }
 
+export interface LayoutOptions {
+  /** the window width the page is laid out at (CSS px) */
+  widthPx?: number
+  /** more style, after the page's own (sizes the caller needs) */
+  extraCss?: string
+  /** lay out a page that has no style sheet of its own too */
+  withoutSheet?: boolean
+}
+
+/** a page laid out off screen, inert; dispose() takes it away */
+export interface LaidOutPage {
+  title: string
+  lang: string | null
+  /** stand-ins for <html> and <body> */
+  htmlEl: HTMLElement
+  bodyEl: HTMLElement
+  /** the style the page is drawn with (for drawElement) */
+  css: string
+  dispose(): void
+}
+
 /**
- * The page with its visual blocks drawn as pictures (see the file comment).
- * A page without a style sheet comes back unchanged, as does any page when
- * the browser cannot lay it out.
+ * The page laid out off screen with its own style sheet, inert (see the file
+ * comment). Null when there is no document to lay it out in, or the page has
+ * no style sheet and `withoutSheet` is not set.
  */
-export async function renderPageVisuals(
+export async function layOutPage(
   html: string,
-  options: PageVisualsOptions = {},
-): Promise<PageVisuals> {
-  const unchanged: PageVisuals = { html, visuals: 0, pageColor: null }
-  if (typeof document === 'undefined' || typeof CSSStyleSheet === 'undefined') return unchanged
+  options: LayoutOptions = {},
+): Promise<LaidOutPage | null> {
+  if (typeof document === 'undefined' || typeof CSSStyleSheet === 'undefined') return null
   const doc = new DOMParser().parseFromString(html, 'text/html')
-  const styles = pageSheet(doc)
-  if (!styles) return unchanged
+  const styles = pageSheet(doc) ?? (options.withoutSheet ? { sheet: null, text: '' } : null)
+  if (!styles) return null
   const width = options.widthPx ?? DEFAULT_WIDTH
-  const title = doc.title
-  const lang = doc.documentElement.getAttribute('lang')
   makeInert(doc.body)
+  const extra = options.extraCss ? makeSheet(options.extraCss) : null
 
   const host = document.createElement('div')
   host.setAttribute('aria-hidden', 'true')
@@ -478,7 +569,8 @@ export async function renderPageVisuals(
   const shadow = host.attachShadow({ mode: 'open' })
   shadow.adoptedStyleSheets = [
     makeSheet(':host{all:initial;display:block}' + BASE_CSS),
-    styles.sheet,
+    ...(styles.sheet ? [styles.sheet] : []),
+    ...(extra ? [extra] : []),
     makeSheet(FREEZE_CSS),
   ]
   const htmlEl = document.createElement('div')
@@ -506,15 +598,39 @@ export async function renderPageVisuals(
   document.body.append(host)
   try {
     await settle(shadow)
+  } catch {
+    host.remove()
+    return null
+  }
+  return {
+    title: doc.title,
+    lang: doc.documentElement.getAttribute('lang'),
+    htmlEl,
+    bodyEl,
+    css: styles.text + (options.extraCss ? '\n' + options.extraCss : ''),
+    dispose: () => host.remove(),
+  }
+}
+
+/**
+ * The page with its visual blocks drawn as pictures (see the file comment).
+ * A page without a style sheet comes back unchanged, as does any page when
+ * the browser cannot lay it out.
+ */
+export async function renderPageVisuals(
+  html: string,
+  options: PageVisualsOptions = {},
+): Promise<PageVisuals> {
+  const unchanged: PageVisuals = { html, visuals: 0, pageColor: null }
+  const page = await layOutPage(html, { widthPx: options.widthPx }).catch(() => null)
+  if (!page) return unchanged
+  const { htmlEl, bodyEl, title, lang } = page
+  try {
     const pageColor = pageColorOf(htmlEl, bodyEl)
     const blocks = findVisualBlocks(bodyEl, options.maxVisuals ?? DEFAULT_MAX)
     const drawn: [Element, HTMLImageElement][] = []
     for (const block of blocks) {
-      const picture = await drawBlock(
-        block as HTMLElement,
-        styles.text,
-        options.scale ?? DEFAULT_SCALE,
-      )
+      const picture = await drawElement(block, page.css, { scale: options.scale })
       if (!picture) continue
       const { caption, title: name, detail } = captionOf(block)
       const img = document.createElement('img')
@@ -543,6 +659,6 @@ export async function renderPageVisuals(
   } catch {
     return unchanged
   } finally {
-    host.remove()
+    page.dispose()
   }
 }

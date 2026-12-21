@@ -69,7 +69,10 @@ import {
 } from '@genoffice/docx-engine'
 import type { Dispatch, SetStateAction } from 'react'
 import { labelTableIndex } from './mail-merge/label-sheet'
-import type { OpenDocxResult } from '../shared/ipc'
+import type { HtmlDocExtras, OpenDocxResult } from '../shared/ipc'
+import type { ActionCommandId } from '../shared/commands'
+import { applyHfText } from './editor/hf-text'
+import { TOC_MARK } from './html-doc-hints'
 import { twipsToPx } from './units'
 import {
   hfVariantsFromParsed,
@@ -210,6 +213,8 @@ export interface FileActionContext {
   pageColorDirty: boolean
   setPageColor: (value: string | null) => void
   setPageColorDirty: (dirty: boolean) => void
+  /** runs a command as the menus do (the web-page import builds its table of contents with it) */
+  runCommand?: (id: ActionCommandId, payload?: string) => void
   /** File > Properties edits waiting for the next save; null when there are none */
   propertyChanges: PropertyChanges | null
   setPropertyChanges: (value: PropertyChanges | null) => void
@@ -852,6 +857,7 @@ async function loadFileNow(
         ctx.setPageColor(result.htmlPageColor.replace(/^#/, '').toUpperCase())
         ctx.setPageColorDirty(true)
       }
+      if (result.htmlExtras) applyHtmlExtras(ctx, result.htmlExtras, readSectionSettings(parsed))
       resetEditorHistory(ctx.editor)
       focusDocumentStart(ctx.editor)
     }
@@ -2318,4 +2324,77 @@ export function mailMergeMainTypeToWrite(
 ): 'mailingLabels' | null | undefined {
   if (labelSheet) return inFile === 'mailingLabels' ? undefined : 'mailingLabels'
   return derived && inFile === 'mailingLabels' ? null : undefined
+}
+
+/**
+ * What a web page asks of the document beyond its content (html-doc-hints):
+ * paper and margins, header and footer text, and the table of contents,
+ * built where the page put it once the new document is laid out.
+ */
+function applyHtmlExtras(
+  ctx: FileActionContext,
+  extras: HtmlDocExtras,
+  section: SectionSettings | null,
+): void {
+  const page = extras.page
+  if (page && section) {
+    let width = page.widthTw ?? section.pageWidth
+    let height = page.heightTw ?? section.pageHeight
+    if (page.landscape !== undefined && page.landscape !== width > height)
+      [width, height] = [height, width]
+    const m = page.margins
+    ctx.setSection({
+      ...section,
+      pageWidth: width,
+      pageHeight: height,
+      orientation: width > height ? 'landscape' : 'portrait',
+      ...(m
+        ? {
+            marginTop: m.top,
+            marginRight: m.right,
+            marginBottom: m.bottom,
+            marginLeft: m.left,
+            marginTopFixed: undefined,
+            marginBottomFixed: undefined,
+          }
+        : {}),
+    })
+    ctx.setSectionDirty(true)
+  }
+  if (extras.header) {
+    ctx.setHeader(applyHfText(null, extras.header))
+    ctx.setHeaderDirty(true)
+  }
+  if (extras.footer) {
+    ctx.setFooter(applyHfText(null, extras.footer))
+    ctx.setFooterDirty(true)
+  }
+  const editor = ctx.editor
+  const run = ctx.runCommand
+  if (extras.toc && editor && run) {
+    // the contents are read from the laid-out document: after it renders
+    window.setTimeout(() => {
+      let at = -1
+      editor.state.doc.descendants((node, pos) => {
+        if (at >= 0) return false
+        if (node.isTextblock && node.textContent === TOC_MARK) at = pos
+        return !node.isTextblock
+      })
+      if (at < 0) return
+      const node = editor.state.doc.nodeAt(at)!
+      editor
+        .chain()
+        .setTextSelection({ from: at + 1, to: at + node.nodeSize - 1 })
+        .deleteSelection()
+        .run()
+      run('insert-toc')
+      resetEditorHistory(editor)
+      // page numbers come once the pages with the headings are counted
+      window.setTimeout(() => {
+        run('update-toc')
+        // the caret goes back to the top, not left in the contents
+        if (!editor.isDestroyed) editor.commands.setTextSelection(1)
+      }, 1500)
+    }, 300)
+  }
 }

@@ -4,9 +4,10 @@ import {
   docxNameForHtml,
   HTML_IMPORT_MAX_CHARS,
   isHtmlPath,
-  sanitizeHtmlForImport,
+  prepareHtmlForImport,
 } from '../html-import'
 import { renderPageVisuals } from '@genoffice/ui/html-visuals'
+import { pageSetupOf } from '../html-doc-hints'
 import { exposeSendForTests, printPdfForTests } from '@genoffice/host/e2e'
 import { assertZipInflatesWithinLimits } from '@genoffice/zip-gate'
 import {
@@ -304,7 +305,10 @@ async function htmlOpenResult(
     inlineTextStyles: true,
     widthPx: PAGE_LAYOUT_WIDTH_PX,
   }).catch(() => ({ html: source, visuals: 0, pageColor: null }))
-  const html = sanitizeHtmlForImport(page.html)
+  const { html, extras } = prepareHtmlForImport(page.html)
+  // @page lives in the style sheet, which the drawn page no longer carries
+  const pageSetup = pageSetupOf(source)
+  if (pageSetup) extras.page = pageSetup
   // a 0-byte document opens as the blank document
   const blank = new Uint8Array(0)
   return {
@@ -315,6 +319,7 @@ async function htmlOpenResult(
     unsaved: true,
     html,
     ...(page.pageColor ? { htmlPageColor: page.pageColor } : {}),
+    ...(Object.keys(extras).length > 0 ? { htmlExtras: extras } : {}),
     ...extra,
   }
 }

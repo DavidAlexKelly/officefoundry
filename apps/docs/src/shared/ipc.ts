@@ -1,6 +1,25 @@
 import type { ActionCommandId, CommandMenuState } from './commands'
 import type { KeyOverrides } from './keybindings'
 
+/** the features applied after the paste (they are not paragraph formatting) */
+/** (renderer/html-doc-hints) */
+export interface HtmlDocExtras {
+  /** paper and margins, in twips */
+  page?: PageSetup
+  /** header and footer text, one line per paragraph, with {PAGE} / {NUMPAGES} */
+  header?: string
+  footer?: string
+  /** a table of contents goes where the paragraph holding TOC_MARK is */
+  toc?: boolean
+}
+
+export interface PageSetup {
+  widthTw?: number
+  heightTw?: number
+  landscape?: boolean
+  margins?: { top: number; right: number; bottom: number; left: number }
+}
+
 export interface OpenFileResult {
   path: string
   name: string
@@ -20,6 +39,8 @@ export interface OpenFileResult {
   html?: string
   /** a web page's background colour (#rrggbb), carried as the page colour */
   htmlPageColor?: string
+  /** what a web page asks of the document beyond its content (html-doc-hints) */
+  htmlExtras?: HtmlDocExtras
 }
 
 /** Password-protected (ECMA-376 encrypted) docx: the renderer prompts for the
