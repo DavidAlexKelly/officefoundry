@@ -243,6 +243,7 @@ describe('menu command state', () => {
         'open-path',
         'preferences',
         'shortcuts',
+        'tell-me',
         'table-gridlines',
         'toggle-dark',
         'tools-customize-keyboard',

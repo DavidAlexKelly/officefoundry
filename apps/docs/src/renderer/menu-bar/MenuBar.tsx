@@ -100,7 +100,7 @@ interface ItemModel {
 
 /** commands with an item of their own in the menu bar, which is where their chord shows */
 const OWN_MENU_ITEM: ReadonlySet<string> = (() => {
-  const ids = new Set<string>(['shortcuts'])
+  const ids = new Set<string>(['tell-me', 'shortcuts'])
   const walk = (nodes: readonly MenuNode[]) => {
     for (const node of nodes) {
       if (typeof node === 'string') ids.add(node)
@@ -360,7 +360,7 @@ export function MenuBar(): ReactNode {
   // Help, which the desktop added after the shared layout
   tops.push({
     label: label('menuHelp'),
-    items: modelOf(['shortcuts'], state, overrides, {
+    items: modelOf(['tell-me', 'shortcuts'], state, overrides, {
       'zoom-presets': zoomPresets,
       'settings-off-mac': settings,
     }),

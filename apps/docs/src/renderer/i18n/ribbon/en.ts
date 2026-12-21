@@ -949,6 +949,7 @@ export const en = {
   ribbonAiCommentsPrompt:
     'Address every unresolved comment in the document: for each one, apply the requested change, reply describing what changed, then resolve it; if a comment is a question or ambiguous, reply without modifying the document.',
   ribbonShowCommentsTip: 'Show comments ({count})',
+  ribbonTellMeTip: 'Search for a command and run it (Alt+Q)',
   ribbonShowCommentsContextual: 'Contextual',
   ribbonShowCommentsList: 'List',
   ribbonTrackChanges: 'Track Changes',

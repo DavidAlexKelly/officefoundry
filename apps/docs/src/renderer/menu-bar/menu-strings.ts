@@ -243,6 +243,7 @@ export const MENU_STRINGS = {
   menuAiProofread: 'AI Proofread',
   menuWindow: 'Window',
   menuHelp: 'Help',
+  menuTellMe: 'Tell Me…',
   menuShortcuts: 'Keyboard Shortcuts',
 } as const
 

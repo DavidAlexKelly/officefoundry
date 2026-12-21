@@ -407,6 +407,8 @@ export const COMMANDS = {
   'table-style': {},
   'table-look': {},
   'table-preset': {},
+  // Word's "Tell me what you want to do": search every command by name (Ctrl+K is Insert Link)
+  'tell-me': { menuKey: 'menuTellMe', accelerator: 'Alt+Q' },
   shortcuts: { menuKey: 'menuShortcuts', accelerator: 'CmdOrCtrl+/' },
 } as const satisfies Record<string, CommandDef>
 

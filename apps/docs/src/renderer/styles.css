@@ -597,6 +597,147 @@ html.genoffice-popover-open .ribbon-tabs {
   flex: 1;
 }
 
+/* Tell Me: Word's "Tell me what you want to do" box; opens the command search */
+.ribbon-tellme {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 220px;
+  min-width: 28px;
+  flex-shrink: 1;
+  margin-right: 8px;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text-dim);
+  font-size: 12px;
+  line-height: 18px;
+  cursor: text;
+  overflow: hidden;
+}
+
+.ribbon-tellme:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.ribbon-tellme > svg {
+  flex: none;
+}
+
+.ribbon-tellme-text {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.modal-backdrop.tm-backdrop {
+  align-items: flex-start;
+  padding-top: 12vh;
+}
+
+.modal-tellme {
+  width: 560px;
+  max-width: calc(100vw - 32px);
+  max-height: min(70vh, 560px);
+  display: flex;
+  flex-direction: column;
+  padding: 10px;
+}
+
+.modal-tellme .tm-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  height: 38px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  color: var(--text-dim);
+}
+
+.modal-tellme .tm-field:focus-within {
+  border-color: var(--accent);
+}
+
+.modal-tellme .tm-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+}
+
+.modal-tellme .tm-list {
+  overflow-y: auto;
+  margin-top: 8px;
+}
+
+.modal-tellme .tm-heading {
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.modal-tellme .tm-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.modal-tellme .tm-row.is-active {
+  background: var(--hover);
+}
+
+.modal-tellme .tm-row.is-off {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.modal-tellme .tm-label {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.modal-tellme .tm-path {
+  font-size: 11px;
+  color: var(--text-dim);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.modal-tellme .tm-keys {
+  flex: none;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--text-dim);
+  background: var(--hover);
+  border-radius: 6px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+
+.modal-tellme .tm-empty {
+  margin: 18px 0;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+
 /* Word-style top-right cluster: Comments toggle + Editing/Reviewing/Viewing mode */
 .ribbon-mode-cluster {
   display: flex;

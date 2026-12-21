@@ -564,7 +564,7 @@ function keyCatalog(): { id: string; label: string; menu: string; path: string }
     walk(top.items, name, [name])
   }
   const help = menuLabel('menuHelp', 'Help')
-  walk(['shortcuts'], help, [help])
+  walk(['tell-me', 'shortcuts'], help, [help])
   return out
 }
 

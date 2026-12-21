@@ -2021,6 +2021,16 @@ function RibbonInner({
             </button>
           ))}
         <span className="ribbon-tabs-spacer" />
+        <button
+          type="button"
+          className="ribbon-tellme"
+          data-tip={t('ribbonTellMeTip')}
+          aria-label={t('appTellMePlaceholder')}
+          onClick={() => runCommand('tell-me')}
+        >
+          <IconSearch size={13} />
+          <span className="ribbon-tellme-text">{t('appTellMePlaceholder')}</span>
+        </button>
         <div className="ribbon-mode-cluster">
           <div className="ribbon-mode-split">
             <button
