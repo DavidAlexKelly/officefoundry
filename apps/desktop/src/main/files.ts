@@ -19,6 +19,11 @@ export function appForPath(path: string): OfficeApp | null {
   return null
 }
 
+/** whether `app` reads `path` (it may not be the editor that opens it by default) */
+export function opensIn(app: OfficeApp, path: string): boolean {
+  return OPEN_EXTENSIONS[app].includes(extname(path).slice(1).toLowerCase())
+}
+
 /** the document files among command-line arguments (Windows and Linux "open with") */
 export function documentArgs(argv: readonly string[]): string[] {
   return argv.filter((arg) => !arg.startsWith('-') && appForPath(arg) !== null)

@@ -6,6 +6,7 @@ import {
   Grants,
   addRecent,
   appForPath,
+  opensIn,
   documentArgs,
   filtersFor,
   readDocument,
@@ -21,6 +22,15 @@ describe('appForPath', () => {
     expect(appForPath('/a/Deck.ppt')).toBe('slides')
     expect(appForPath('/a/notes.txt')).toBeNull()
     expect(appForPath('/a/noext')).toBeNull()
+  })
+
+  it('opens a web page in Word by default, and lets PowerPoint keep one it opened', () => {
+    expect(appForPath('/a/page.html')).toBe('docs')
+    expect(appForPath('/a/PAGE.HTM')).toBe('docs')
+    expect(opensIn('slides', '/a/page.html')).toBe(true)
+    expect(opensIn('docs', '/a/page.htm')).toBe(true)
+    expect(opensIn('sheets', '/a/page.html')).toBe(false)
+    expect(opensIn('slides', '/a/Report.docx')).toBe(false)
   })
 
   it('takes only document files from a command line', () => {

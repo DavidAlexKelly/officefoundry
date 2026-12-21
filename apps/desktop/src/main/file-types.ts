@@ -1,7 +1,12 @@
 /** The editors of the suite, and the file types each opens. */
 export type OfficeApp = 'docs' | 'sheets' | 'slides'
 
-/** the extensions each editor opens (its File ▸ Open list), without the dot */
+/**
+ * the extensions each editor opens (its File ▸ Open list), without the dot.
+ * Where two editors read a type (web pages), the first listed opens it from
+ * the OS, the home window or a recent list; the other opens it from its own
+ * File ▸ Open.
+ */
 export const OPEN_EXTENSIONS: Record<OfficeApp, readonly string[]> = {
   docs: [
     'docx',
@@ -19,7 +24,7 @@ export const OPEN_EXTENSIONS: Record<OfficeApp, readonly string[]> = {
     'htm',
   ],
   sheets: ['xlsx', 'xlsm', 'xltx', 'xltm', 'xls', 'csv', 'tsv', 'ods', 'ots'],
-  slides: ['pptx', 'ppt', 'odp', 'otp'],
+  slides: ['pptx', 'ppt', 'odp', 'otp', 'html', 'htm'],
 }
 
 /** each extension's MIME type, for the Linux desktop entry's "open with" list */

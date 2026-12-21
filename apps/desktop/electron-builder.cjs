@@ -19,8 +19,9 @@ const associations = [
   { app: 'sheets', name: 'Spreadsheet', icon: 'xlsx' },
   { app: 'slides', name: 'Presentation', icon: 'pptx' },
 ].map(({ app, name, icon }) => {
-  // PDFs open in Word, but the app does not ask to be their default viewer
-  const ext = OPEN_EXTENSIONS[app].filter((e) => e !== 'pdf')
+  // PDFs and web pages open in the editors, but the app does not ask to be
+  // their default viewer: those stay with the browser
+  const ext = OPEN_EXTENSIONS[app].filter((e) => !['pdf', 'html', 'htm'].includes(e))
   return {
     ext,
     name,
