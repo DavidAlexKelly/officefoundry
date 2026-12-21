@@ -80,6 +80,7 @@ export interface CommandHost {
   save: () => void
   saveAs: () => void
   exportPdf: () => void
+  exportHtml: () => void
   exportImages: (format: 'png' | 'jpg') => void
   openVideoExport: () => void
   openPrint: () => void
@@ -265,6 +266,7 @@ export const MENU_HANDLERS: Record<CommandId, Handler> = {
   'always-read-only': onDeck((_ctx, host) => host.toggleReadOnlyRecommended()),
   properties: whenIdle((_ctx, host) => host.openProperties()),
   'export-pdf': (_ctx, host) => host.exportPdf(),
+  'export-html': (_ctx, host) => host.exportHtml(),
   'export-images': (_ctx, host) => host.exportImages('png'),
   'export-images-jpg': (_ctx, host) => host.exportImages('jpg'),
   'export-video': (_ctx, host) => host.openVideoExport(),

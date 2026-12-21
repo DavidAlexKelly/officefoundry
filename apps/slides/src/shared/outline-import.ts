@@ -4,11 +4,13 @@ import { parseRtfParagraphs } from './outline-rtf'
 export interface OutlineSlide {
   title: string
   bullets: { level: number; text: string }[]
+  /** pictures carried in the source (data: URLs, from a web page), placed on the slide */
+  pictures?: string[]
 }
 
-export type OutlineKind = 'tabs' | 'markdown' | 'rtf'
+export type OutlineKind = 'tabs' | 'markdown' | 'rtf' | 'html'
 
-export const OUTLINE_EXTENSIONS = ['txt', 'rtf', 'md', 'markdown'] as const
+export const OUTLINE_EXTENSIONS = ['txt', 'rtf', 'md', 'markdown', 'html', 'htm'] as const
 
 export const MAX_OUTLINE_SLIDES = 500
 const MAX_LEVEL = 8
@@ -16,6 +18,7 @@ const MAX_LEVEL = 8
 /** the file's outline rule: Word files and Markdown carry headings, plain text carries tabs */
 export function outlineKindFor(ext: string): OutlineKind {
   const kind = ext.toLowerCase()
+  if (kind === 'html' || kind === 'htm') return 'html'
   return kind === 'txt' ? 'tabs' : kind === 'rtf' ? 'rtf' : 'markdown'
 }
 
@@ -33,6 +36,125 @@ class Builder {
     if (this.slides.length === 0) return this.title(text)
     this.slides.at(-1)!.bullets.push({ level: Math.min(Math.max(level, 0), MAX_LEVEL), text })
   }
+  picture(src: string): void {
+    const slide = this.slides.at(-1)
+    if (!slide || this.full) return
+    const pictures = (slide.pictures ??= [])
+    if (pictures.length < MAX_PICTURES && !pictures.includes(src)) pictures.push(src)
+  }
+}
+
+/** pictures placed on one slide; more would only stack up */
+const MAX_PICTURES = 4
+/** a picture the file carries (never one fetched from the web) */
+const INLINE_PICTURE = /^data:image\/(png|jpeg|jpg|gif|webp|bmp);base64,/i
+/** what a web page shows that is not outline text */
+const SKIP_TAGS = new Set([
+  'SCRIPT',
+  'STYLE',
+  'NOSCRIPT',
+  'TEMPLATE',
+  'HEAD',
+  'TITLE',
+  'NAV',
+  'FOOTER',
+  'FORM',
+  'BUTTON',
+  'SELECT',
+  'TEXTAREA',
+  'INPUT',
+  'IFRAME',
+  'OBJECT',
+  'EMBED',
+  'SVG',
+  'CANVAS',
+  'VIDEO',
+  'AUDIO',
+  'ASIDE',
+])
+const HEADING_TAG = /^H([1-6])$/
+/** blocks whose text is one line of the outline */
+const TEXT_BLOCKS = new Set(['P', 'BLOCKQUOTE', 'PRE', 'DT', 'DD', 'FIGCAPTION', 'CAPTION'])
+
+const textOf = (el: Element) => (el.textContent ?? '').replace(/\s+/g, ' ').trim()
+
+/**
+ * A web page: the page's top heading level starts a slide (h1, or h2 on a
+ * page without one), each deeper heading is one level of body text, list
+ * items nest under the heading above them, paragraphs and table rows are body
+ * lines, and pictures the page carries are placed on the slide they follow.
+ * A page without headings is an outline of paragraphs: each starts a slide.
+ * Uses the page's DOMParser, which runs no script and loads nothing.
+ */
+function fromHtml(html: string): OutlineSlide[] {
+  const body = new DOMParser().parseFromString(html, 'text/html').body
+  const levels = [1, 2, 3, 4, 5, 6].filter((n) => body.querySelector(`h${n}`))
+  const top = levels[0] ?? 0
+  const out = new Builder()
+  let under = 0
+  const line = (text: string, level: number) =>
+    top === 0 ? out.title(text) : out.bullet(level, text)
+  const walk = (el: Element, listDepth: number) => {
+    for (const child of el.children) {
+      const tag = child.tagName
+      if (SKIP_TAGS.has(tag)) continue
+      const heading = HEADING_TAG.exec(tag)
+      if (heading) {
+        const level = Number(heading[1])
+        const text = textOf(child)
+        if (!text) continue
+        if (level <= top) {
+          out.title(text)
+          under = 0
+        } else {
+          out.bullet(level - top - 1, text)
+          under = level - top
+        }
+        continue
+      }
+      if (tag === 'UL' || tag === 'OL') {
+        walk(child, listDepth + 1)
+        continue
+      }
+      if (tag === 'LI') {
+        // the item's own text, without the lists nested in it
+        const own = [...child.childNodes]
+          .filter((n) => !(n instanceof Element && (n.tagName === 'UL' || n.tagName === 'OL')))
+          .map((n) => n.textContent ?? '')
+          .join(' ')
+          .replace(/\s+/g, ' ')
+          .trim()
+        if (own) out.bullet(under + Math.max(listDepth - 1, 0), own)
+        for (const nested of child.children) {
+          if (nested.tagName === 'UL' || nested.tagName === 'OL') walk(nested, listDepth + 1)
+        }
+        for (const img of child.querySelectorAll('img')) addPicture(img)
+        continue
+      }
+      if (tag === 'TR') {
+        const cells = [...child.children].map(textOf).filter(Boolean)
+        if (cells.length) line(cells.join(' · '), under)
+        continue
+      }
+      if (tag === 'IMG') {
+        addPicture(child)
+        continue
+      }
+      if (TEXT_BLOCKS.has(tag)) {
+        const text = textOf(child)
+        if (text) line(text, under)
+        for (const img of child.querySelectorAll('img')) addPicture(img)
+        continue
+      }
+      walk(child, listDepth)
+    }
+  }
+  const addPicture = (img: Element) => {
+    const src = img.getAttribute('src')?.trim() ?? ''
+    if (INLINE_PICTURE.test(src)) out.picture(src)
+  }
+  walk(body, 0)
+  return out.slides
 }
 
 /** Plain text: a line with no tab starts a slide, each leading tab is one level deeper. */
@@ -127,6 +249,7 @@ function fromRtf(rtf: string): OutlineSlide[] {
 }
 
 export function parseOutline(text: string, kind: OutlineKind): OutlineSlide[] {
+  if (kind === 'html') return fromHtml(text)
   return kind === 'tabs' ? fromTabs(text) : kind === 'rtf' ? fromRtf(text) : fromMarkdown(text)
 }
 

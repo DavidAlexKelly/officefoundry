@@ -1,6 +1,7 @@
 /**
  * The documents the Docs app opens. `.odt`/`.ott`, legacy Word `.doc`/`.dot`,
- * `.hwp`/`.hwpx` and `.pdf` arrive through the import filter, which converts
+ * `.hwp`/`.hwpx` and `.pdf` arrive through the import filter (`.html`/`.htm`
+ * fill a new document through the editor's paste path), which converts
  * a copy — the same route the shell takes — so the standalone argv route, the
  * external-open guard and the open dialog's picker filter all read this one
  * list instead of drifting apart.
@@ -15,6 +16,8 @@ export const OPENABLE_DOC_EXTENSIONS = [
   'hwpx',
   'hwp',
   'pdf',
+  'html',
+  'htm',
 ] as const
 
 const OPENABLE_DOC_PATTERN = new RegExp(`\\.(${OPENABLE_DOC_EXTENSIONS.join('|')})$`, 'i')

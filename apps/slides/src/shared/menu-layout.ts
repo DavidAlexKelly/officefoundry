@@ -50,7 +50,7 @@ export const MENU_LAYOUT = [
       'save-as-template',
       {
         submenu: 'menuExport',
-        items: ['export-pdf', 'export-images', 'export-images-jpg', 'export-video'],
+        items: ['export-pdf', 'export-html', 'export-images', 'export-images-jpg', 'export-video'],
       },
       // (Move… and Rename… acted on a file on disk: a Foundry document has no folder)
       '---',

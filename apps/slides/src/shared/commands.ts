@@ -23,6 +23,7 @@ export const COMMANDS = {
   'save-as': { menuKey: 'menuSaveAs', accelerator: 'CmdOrCtrl+Shift+S' },
   'save-as-template': { menuKey: 'menuSaveAsTemplate' },
   'export-pdf': { menuKey: 'menuExportPdf' },
+  'export-html': { menuKey: 'menuExportHtml' },
   'export-images': { menuKey: 'menuExportImages' },
   'export-images-jpg': { menuKey: 'menuExportImagesJpg' },
   'export-video': { menuKey: 'menuExportVideo' },

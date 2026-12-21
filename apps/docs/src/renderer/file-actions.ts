@@ -5,6 +5,7 @@
  * fresh per call (wrapped in useCallback with the original dependency lists)
  * so state never goes stale.
  */
+import { pastePayload } from './editor/paste-actions'
 import {
   appRootEl,
   firstPaperOnScreen,
@@ -840,6 +841,13 @@ async function loadFileNow(
       ctx.setStatus(t('appOpenedConverted', { name: result.name }))
     } else {
       ctx.setStatus(t('appOpenedFile', { name: result.name }))
+    }
+    if (result.html) {
+      // a web page: the blank document takes the page as a paste of it, and
+      // that is where the document starts (Undo does not empty it again)
+      pastePayload(ctx.editor, { html: result.html, text: '', image: null }, 'source')
+      resetEditorHistory(ctx.editor)
+      focusDocumentStart(ctx.editor)
     }
     void window.desktop.getRecentFiles().then(ctx.setRecent)
     return 'ok'

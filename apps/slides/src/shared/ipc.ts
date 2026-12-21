@@ -2086,6 +2086,20 @@ export interface ExportPdfOp {
   fontCss?: string
 }
 
+/** Export as HTML: the deck as one self-contained web page (see main/deck-html.ts). */
+export interface ExportHtmlOp {
+  /** suggested file name (with .html) */
+  defaultName: string
+  title: string
+  pages: ExportPdfPage[]
+  widthPx: number
+  heightPx: number
+  links?: ExportPdfLink[][]
+  /** speaker notes, same order as pages */
+  notes?: string[]
+  fontCss?: string
+}
+
 export interface ExportPdfResult {
   ok: boolean
   path?: string
@@ -2741,6 +2755,8 @@ export interface SlidesApi {
   savePicture: (op: SavePictureOp) => Promise<SavePictureResult>
   /** Main process printToPDF via a hidden window, written to disk */
   exportPdf: (op: ExportPdfOp) => Promise<ExportPdfResult>
+  /** picks where the page goes, then writes it; ok false and no error when canceled */
+  exportHtml: (op: ExportHtmlOp) => Promise<ExportPdfResult>
   /** Print: with job = silent (macOS named printers spool through lp); without = system dialog */
   printSlides: (op: PrintSlidesOp) => Promise<{ ok: boolean; error?: string }>
   /** installed printers for the in-app print dialog */

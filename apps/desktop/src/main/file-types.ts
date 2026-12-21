@@ -3,7 +3,21 @@ export type OfficeApp = 'docs' | 'sheets' | 'slides'
 
 /** the extensions each editor opens (its File ▸ Open list), without the dot */
 export const OPEN_EXTENSIONS: Record<OfficeApp, readonly string[]> = {
-  docs: ['docx', 'docm', 'dotx', 'dotm', 'doc', 'dot', 'odt', 'ott', 'hwp', 'hwpx', 'pdf'],
+  docs: [
+    'docx',
+    'docm',
+    'dotx',
+    'dotm',
+    'doc',
+    'dot',
+    'odt',
+    'ott',
+    'hwp',
+    'hwpx',
+    'pdf',
+    'html',
+    'htm',
+  ],
   sheets: ['xlsx', 'xlsm', 'xltx', 'xltm', 'xls', 'csv', 'tsv', 'ods', 'ots'],
   slides: ['pptx', 'ppt', 'odp', 'otp'],
 }
@@ -21,6 +35,8 @@ export const MIME_TYPES: Record<string, string> = {
   hwp: 'application/x-hwp',
   hwpx: 'application/vnd.hancom.hwpx',
   pdf: 'application/pdf',
+  html: 'text/html',
+  htm: 'text/html',
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   xlsm: 'application/vnd.ms-excel.sheet.macroEnabled.12',
   xltx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.template',

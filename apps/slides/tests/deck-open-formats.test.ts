@@ -14,7 +14,7 @@ import {
  */
 describe('OPENABLE_DECK_EXTENSIONS', () => {
   it('covers every extension the guard accepts', () => {
-    expect(OPENABLE_DECK_EXTENSIONS).toEqual(['pptx', 'ppt', 'odp', 'otp'])
+    expect(OPENABLE_DECK_EXTENSIONS).toEqual(['pptx', 'ppt', 'odp', 'otp', 'html', 'htm'])
     for (const extension of OPENABLE_DECK_EXTENSIONS) {
       expect(isOpenableDeckPath(`/tmp/Quarterly Review.${extension.toUpperCase()}`)).toBe(true)
     }

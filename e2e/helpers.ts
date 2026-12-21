@@ -56,7 +56,7 @@ interface LaunchOptions {
   videoDir?: string
   /** a document to open, as the Foundry object the page is shown for */
   openFile?: string
-  /** the editor to start when there is no openFile; with neither, the launch starts on the home screen (e2e/home) */
+  /** the editor to start (for openFile, the one that opens it rather than the file type's own); with neither, the launch starts on the home screen (e2e/home) */
   app?: EditorApp
   /**
    * the desktop build's environment switches; a page reads only
@@ -82,7 +82,8 @@ function executablePath(): string | undefined {
 export async function launchShell(options: LaunchOptions = {}): Promise<LaunchedApp> {
   // no document and no editor named: the desktop build started on its home screen
   const home = !options.openFile && !options.app
-  const which = options.openFile ? appForFile(options.openFile) : (options.app ?? 'docs')
+  // the named editor wins: a web page opens in Word unless PowerPoint is asked for
+  const which = options.app ?? (options.openFile ? appForFile(options.openFile) : 'docs')
   const dist = join(ROOT, 'apps', which, 'dist', 'index.html')
   if (!existsSync(dist))
     throw new Error(`Missing build output at ${dist}: run \`npm run build\` first`)

@@ -1,4 +1,5 @@
 import { listSlideLayouts, type OpenedPptx } from '@genoffice/pptx-engine'
+import { imageSizeFromBytes } from '@genoffice/pptx-render'
 import type { TxnRequest } from '@genoffice/pptx-ops'
 import { outlineLayoutPath, outlinePlaceholders, type OutlineSlide } from '../shared/outline-import'
 
@@ -21,9 +22,16 @@ export function insertOutlineSlides(
     const after = { slide: index - 1 }
     if (!layout) {
       const boxes = textBoxes(opened, index, item)
-      return run([{ op: 'addBlankSlide', target: after }]) && (boxes.length === 0 || run(boxes))
+      if (!run([{ op: 'addBlankSlide', target: after }])) return false
+      if (boxes.length > 0 && !run(boxes)) return false
+      const pictures = pictureOps(opened, index, item)
+      if (pictures.length > 0) run(pictures)
+      return true
     }
     if (!run([{ op: 'addSlideWithLayout', target: after, layout }])) return false
+    const pictures = pictureOps(opened, index, item)
+    // a picture the deck cannot take is left out, not the slide
+    if (pictures.length > 0) run(pictures)
     // a layout that leaves its placeholders' place to the master gives the new slide none
     const { title, body } = outlinePlaceholders(opened.deck.slides[index]?.elements ?? [])
     const boxes = textBoxes(opened, index, item, { title: !title, body: !body })
@@ -34,7 +42,13 @@ export function insertOutlineSlides(
     }
     if (!body || item.bullets.length === 0) return true
     const paragraphs = item.bullets.map((b) => ({ runs: [{ text: b.text }], level: b.level }))
-    return run([{ op: 'setText', target: { slide: index, el: body }, paragraphs }])
+    if (!run([{ op: 'setText', target: { slide: index, el: body }, paragraphs }])) return false
+    // pictures take the right part of the slide: the text keeps to the left
+    if (pictures.length > 0) {
+      const { cx, cy } = opened.deck.size
+      run([{ op: 'setTransform', target: { slide: index, el: body }, box: bodyBox(cx, cy, true) }])
+    }
+    return true
   })
   return done ? 'ok' : 'failed'
 }
@@ -66,7 +80,7 @@ function textBoxes(
       op: 'addElement',
       target,
       kind: 'textbox',
-      offset: { x, y: Math.round(cy * 0.26), cx: width, cy: Math.round(cy * 0.66) },
+      offset: bodyBox(cx, cy, (item.pictures?.length ?? 0) > 0),
       paragraphs: item.bullets.map((b) => ({
         runs: [{ text: b.text, fontSize: Math.max(BODY_PT - 2 * b.level, 14) }],
         level: b.level,
@@ -74,4 +88,68 @@ function textBoxes(
       })),
     })
   return ops
+}
+
+function base64Bytes(dataUrl: string): Uint8Array | null {
+  const comma = dataUrl.indexOf(',')
+  if (comma < 0) return null
+  try {
+    const raw = atob(dataUrl.slice(comma + 1))
+    const bytes = new Uint8Array(raw.length)
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i)
+    return bytes
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The pictures a web page carried, in the slide's free area: beside the body
+ * text when there is some (the right part of the slide), else under the
+ * title. Side by side, each fitted into its share keeping its shape.
+ */
+function pictureOps(opened: OpenedPptx, index: number, item: OutlineSlide): TxnRequest['ops'] {
+  const pictures = item.pictures ?? []
+  if (pictures.length === 0) return []
+  const { cx, cy } = opened.deck.size
+  const area = {
+    x: Math.round(cx * (item.bullets.length > 0 ? 0.58 : 0.1)),
+    y: Math.round(cy * 0.28),
+    cx: Math.round(cx * (item.bullets.length > 0 ? 0.36 : 0.8)),
+    cy: Math.round(cy * 0.62),
+  }
+  const gap = Math.round(cx * 0.02)
+  const share = (area.cx - gap * (pictures.length - 1)) / pictures.length
+  const ops: TxnRequest['ops'] = []
+  pictures.forEach((src, i) => {
+    const bytes = base64Bytes(src)
+    if (!bytes) return
+    const size = imageSizeFromBytes(bytes) ?? { w: 4, h: 3 }
+    const scale = Math.min(share / size.w, area.cy / size.h)
+    const w = Math.max(1, Math.round(size.w * scale))
+    const h = Math.max(1, Math.round(size.h * scale))
+    ops.push({
+      op: 'addPicture',
+      target: { slide: index },
+      bytes: src,
+      offset: {
+        x: Math.round(area.x + i * (share + gap) + (share - w) / 2),
+        y: Math.round(area.y + (area.cy - h) / 2),
+        cx: w,
+        cy: h,
+      },
+    })
+  })
+  return ops
+}
+
+/** the body text's box: the full width, or the left part when pictures sit beside it */
+function bodyBox(cx: number, cy: number, besidePictures: boolean) {
+  const x = Math.round(cx * 0.06)
+  return {
+    x,
+    y: Math.round(cy * 0.26),
+    cx: besidePictures ? Math.round(cx * 0.5) : cx - 2 * x,
+    cy: Math.round(cy * 0.66),
+  }
 }

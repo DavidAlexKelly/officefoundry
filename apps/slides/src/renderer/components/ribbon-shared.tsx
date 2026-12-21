@@ -401,6 +401,7 @@ export interface Props {
   /** Ask the model for a name, then open Save As with it prefilled */
   /** Export as PDF (hidden slides skipped) */
   onExportPdf: () => void
+  onExportHtml: () => void
   onPrint: () => void
   /** Export as images (one PNG per page, hidden slides skipped) */
   onExportImages: () => void

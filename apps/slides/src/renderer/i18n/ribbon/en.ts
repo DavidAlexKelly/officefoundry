@@ -53,6 +53,7 @@ export const en = {
   ribbonFileSaveAs: 'Save As…',
   aiNameFile: 'Name with AI…',
   ribbonFileExportPdf: 'Export as PDF…',
+  ribbonFileExportHtml: 'Export as HTML…',
   ribbonFilePrint: 'Print…',
   ribbonFileExportImages: 'Export as PNG…',
   ribbonFileExportImagesJpg: 'Export as JPG…',
