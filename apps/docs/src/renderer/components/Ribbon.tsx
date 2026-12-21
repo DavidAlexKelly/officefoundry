@@ -222,6 +222,7 @@ import {
   IconTableProperties,
   IconReplace,
   IconSearch,
+  IconSparkle,
   IconStyles,
   IconStylesPane,
   IconSelectAll,
@@ -3934,6 +3935,15 @@ function RibbonInner({
                 </div>
               </>
             )}
+            <div className="ribbon-sep" />
+            <div className="ribbon-group">
+              <div className="ribbon-group-items">
+                <RbCommand cmd="ai-assist" look="big">
+                  <IconSparkle />
+                </RbCommand>
+              </div>
+              <div className="ribbon-group-label">{t('ribbonGroupAi')}</div>
+            </div>
           </>
         ) : tab === 'draw' ? (
           <DrawTab

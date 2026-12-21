@@ -99,6 +99,8 @@ export function createWidgetHost(bridge: WidgetBridge): OfficeHost {
       return null
     const version = text(v.versionProperty)
     const modified = text(v.modifiedProperty)
+    const aiFunction = text(v.aiFunction)
+    const aiFunctionVersion = text(v.aiFunctionVersion)
     return {
       baseUrl: location.origin,
       ontology,
@@ -111,6 +113,8 @@ export function createWidgetHost(bridge: WidgetBridge): OfficeHost {
       },
       saveVersionAction,
       createDocumentAction,
+      ...(aiFunction ? { aiFunction } : {}),
+      ...(aiFunctionVersion ? { aiFunctionVersion } : {}),
       getToken: () => Promise.resolve(WIDGET_TOKEN),
       documentId: () => Promise.resolve(text(bridge.values.documentId) || null),
     }
@@ -194,6 +198,10 @@ export function createWidgetHost(bridge: WidgetBridge): OfficeHost {
 
   return {
     kind: 'foundry',
+    // the AI function follows the setup parameters, so it is read when asked for
+    get ai() {
+      return current()?.ai
+    },
     async initialDocument(app: OfficeApp): Promise<HostDocument | null> {
       await bridge.whenParameters()
       readOnly = bridge.values.readOnly === true

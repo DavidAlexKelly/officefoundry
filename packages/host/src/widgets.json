@@ -34,6 +34,14 @@
       "displayName": "Setup: create document action",
       "type": "string"
     },
+    "aiFunction": {
+      "displayName": "Setup: AI function (AIP Logic API name; optional, turns on Ask AI)",
+      "type": "string"
+    },
+    "aiFunctionVersion": {
+      "displayName": "Setup: AI function version (optional; latest when empty)",
+      "type": "string"
+    },
     "documentId": {
       "displayName": "Document (primary key)",
       "type": "string"
@@ -65,6 +73,26 @@
     "selectedText": {
       "displayName": "Out: selected text",
       "type": "string"
+    },
+    "aiAutoApply": {
+      "displayName": "AI: apply changes without asking",
+      "type": "boolean"
+    },
+    "aiRequest": {
+      "displayName": "AI: response to carry out (JSON from an AIP Logic function run elsewhere)",
+      "type": "string"
+    },
+    "aiContextRequest": {
+      "displayName": "AI: context trigger (change the value to publish the document's state)",
+      "type": "number"
+    },
+    "aiContext": {
+      "displayName": "Out: AI context (the document's state, for an AIP Logic function)",
+      "type": "string"
+    },
+    "aiResult": {
+      "displayName": "Out: AI result (JSON: what was applied, or why not)",
+      "type": "string"
     }
   },
   "events": {
@@ -91,6 +119,14 @@
     "selectionChanged": {
       "displayName": "Selection changed",
       "parameterUpdateIds": ["selectedText"]
+    },
+    "aiContextReady": {
+      "displayName": "AI context published",
+      "parameterUpdateIds": ["aiContext"]
+    },
+    "aiFinished": {
+      "displayName": "AI request finished (applied, discarded or refused)",
+      "parameterUpdateIds": ["aiResult"]
     }
   },
   "widgets": {

@@ -37,6 +37,9 @@ export interface PageHostConfig {
   properties: FoundryConfig['properties']
   saveVersionAction: string
   createDocumentAction: string
+  /** the AIP Logic function the AI bridge calls (docs/ai-bridge.md), and its version */
+  aiFunction?: string
+  aiFunctionVersion?: string
   auth?: 'session' | 'parent'
   /** required with auth "parent": the exact origin of the embedding page */
   parentOrigin?: string
@@ -127,6 +130,8 @@ export function installPageHost(): 'local' | 'foundry' | 'desktop' {
       properties: config.properties,
       saveVersionAction: config.saveVersionAction,
       createDocumentAction: config.createDocumentAction,
+      ...(config.aiFunction ? { aiFunction: config.aiFunction } : {}),
+      ...(config.aiFunctionVersion ? { aiFunctionVersion: config.aiFunctionVersion } : {}),
       getToken:
         config.auth === 'parent'
           ? parentTokenSource(config.parentOrigin!)

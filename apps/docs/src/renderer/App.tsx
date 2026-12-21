@@ -1,4 +1,7 @@
 import { installWheelScrollHitGuard } from './editor/wheel-scroll-hit'
+import { setAiEditor } from '@genoffice/host/ai'
+import { AiAssistant } from '@genoffice/ui/ai-assistant'
+import { createDocsAiEditor } from './ai-editor'
 import { FloatWatch } from './editor/float-watch'
 import { attachCommentUndoSync, resetCommentUndoStore } from './editor/comment-undo-sync'
 import { scriptFontHtml } from './editor/script-fonts'
@@ -4293,6 +4296,22 @@ export function App() {
   useEffect(() => {
     editorRef.current = editor
   }, [editor])
+
+  // the AI bridge (@genoffice/host/ai): the document as its function reads and edits it
+  const aiDocRef = useRef(doc)
+  aiDocRef.current = doc
+  const aiReady = !!editor && !!doc
+  useEffect(() => {
+    if (!aiReady) return
+    setAiEditor(
+      createDocsAiEditor({
+        editor: () => editorRef.current,
+        blocks: () => aiDocRef.current?.parsed.blocks ?? [],
+        styles: () => [...(aiDocRef.current?.parsed.styles.values() ?? [])],
+      }),
+    )
+    return () => setAiEditor(null)
+  }, [aiReady])
 
   /** Pasted list items lacking a numId (schema default null; saving would lose list semantics):
    *  reuse the numId of an existing same-kind instance, otherwise fall back to creating a definition */
@@ -11518,6 +11537,7 @@ export function App() {
       data-comment-popup={commentPopup ?? undefined}
     >
       <ToastHost />
+      <AiAssistant />
       {docCss && <style data-doc-css="">{docCss}</style>}
       {doc && <style data-doc-css="">{mathDefaultsCss(mathPr)}</style>}
       {revisionAuthorStyle && <style data-rev-authors="">{revisionAuthorStyle}</style>}

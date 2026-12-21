@@ -11,10 +11,11 @@
  *   this module's own URL instead (every script of a widget build sits one
  *   folder below the widget's folder: ui/, logic/ or libs/), see asset-base.ts.
  * - A #root element for React, if the runtime's page has none.
- * - The Workshop bridge (widget.ts).
+ * - The Workshop bridge (widget.ts), and the AI bridge's variables (ai-widget.ts).
  */
 import { setAssetBase } from './asset-base'
 import { connectWidget, isWidgetRuntime } from './widget'
+import { connectAiWidget } from './ai-widget'
 
 class MemoryStorage implements Storage {
   private readonly map = new Map<string, string>()
@@ -98,5 +99,6 @@ export function startWidgetRuntime(app: 'docs' | 'sheets' | 'slides'): void {
   document.documentElement.style.height = '100%'
   document.body.style.height = '100%'
   document.body.style.margin = '0'
-  connectWidget(app)
+  const bridge = connectWidget(app)
+  if (bridge) connectAiWidget(bridge)
 }

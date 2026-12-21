@@ -1,3 +1,4 @@
+import type { AiTransport } from './ai'
 /**
  * The host is everything an editor needs from the place it runs in: where
  * documents come from and go to, where preferences and recovery drafts live,
@@ -113,6 +114,8 @@ export interface OfficeHost {
    * open documents; returns an unsubscribe. Optional, as `opened`.
    */
   onOpenRequest?(listener: (doc: HostDocument) => void): () => void
+  /** the AIP Logic function the AI bridge calls, when one is set up (ai.ts) */
+  readonly ai?: AiTransport | undefined
   readonly prefs: PrefStore
   readonly drafts: DraftStore
 }
