@@ -27,14 +27,14 @@ The code: `packages/host/src/ai.ts` (protocol, turn loop, Foundry transport in
 Make one AIP Logic function for all three editors (or one per editor: the
 `app` input says which is calling). Its inputs, all strings:
 
-| Input      | What it holds                                                                                                                                                                                                                         |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `app`      | `word`, `excel` or `powerpoint`                                                                                                                                                                                                       |
-| `request`  | the user's request, in their words                                                                                                                                                                                                    |
-| `context`  | the open document's state: Word's block list (every block with its index), its shapes and text boxes, the colours it uses and the selection; Excel's sheets with ids, a sample of each and the selection; PowerPoint's slides as JSON |
-| `guide`    | the editor's op reference: every op it accepts, with its fields, and the addressing rules                                                                                                                                             |
-| `history`  | earlier turns of the conversation, a JSON array of `{role, text}` (`[]` for none)                                                                                                                                                     |
-| `feedback` | empty, or why the previous reply could not be used (for refused ops, it quotes them)                                                                                                                                                  |
+| Input      | What it holds                                                                                                                                                                                                                                                                                                                                               |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app`      | `word`, `excel` or `powerpoint`                                                                                                                                                                                                                                                                                                                             |
+| `request`  | the user's request, in their words                                                                                                                                                                                                                                                                                                                          |
+| `context`  | the open document's state: Word's block list (every block with its index), page setup, headers and footers, unresolved comments, notes, tracked changes, shapes and text boxes, the colours it uses and the selection; Excel's sheets with ids, a sample of each, the colours in use and the selection; PowerPoint's slides as JSON with the colours in use |
+| `guide`    | the editor's op reference: every op it accepts, with its fields, and the addressing rules                                                                                                                                                                                                                                                                   |
+| `history`  | earlier turns of the conversation, a JSON array of `{role, text}` (`[]` for none)                                                                                                                                                                                                                                                                           |
+| `feedback` | empty, or why the previous reply could not be used (for refused ops, it quotes them)                                                                                                                                                                                                                                                                        |
 
 Its output: a string holding one JSON object (a struct with the same fields
 works too, `ops` then being a JSON string), one of
@@ -43,10 +43,21 @@ works too, `ops` then being a JSON string), one of
 { "type": "edit", "summary": "Made the headings blue", "ops": [ … ] }
 { "type": "clarify", "question": "The table on page 2 or page 4?" }
 { "type": "answer", "text": "The deck has 12 slides; 3 have no title." }
+{ "type": "read", "items": [{ "blocks": [12, 18] }, "comments"] }
 ```
 
 A markdown fence around the JSON is tolerated, and so is a bare array (read
 as `edit` ops).
+
+A `read` reply asks for more of the document than the context holds (Word
+abridges long blocks and leaves some parts out). The editor answers it and
+calls the function again at once, with the answer added to `context` under
+`Read 1 (…)`; up to 4 reads a turn, which do not count as the corrective
+retry. Word reads `{"blocks":[start,end]}` (the full HTML of those blocks, up
+to 60 at a time), `"comments"`, `"notes"`, `"headers"`, `"revisions"` and
+`"styles"`. Excel and PowerPoint send their whole state and answer a read
+with "nothing more to read". A function called from Workshop cannot read: the
+reply is refused there.
 
 ### A system prompt to start from
 
@@ -61,7 +72,9 @@ Reply with exactly one JSON object:
 - {"type":"clarify","question":"..."} only when the request could mean clearly different
   things and guessing wrong would be costly; ask one short question. Never ask for what
   CONTEXT already shows (a colour, a shape, a block): look it up and act;
-- {"type":"answer","text":"..."} when the user asks about the document rather than for a change.
+- {"type":"answer","text":"..."} when the user asks about the document rather than for a change;
+- {"type":"read","items":[...]} when you need more of the document than CONTEXT shows
+  (GUIDE says what can be read); the answer comes back in CONTEXT.
 
 Rules:
 - Address things only by the ids and indexes in CONTEXT. Never invent ids.
@@ -92,19 +105,31 @@ left out (`runAiTurn(…, { sendGuide: false })`).
   new or rewritten text: `insertHtml {after, html}` and
   `replaceBlocks {startIndex, endIndex, html}` (restricted HTML: headings,
   paragraphs, lists, tables, code, quotes, `<formula>` LaTeX). Changed blocks
-  carry the yellow AI mark until the user clears it. Shapes, text boxes and
-  colours have ops of their own (`apps/docs/src/renderer/doc-ops/object-ops.ts`,
-  below).
+  carry the yellow AI mark until the user clears it. Shapes, text boxes,
+  pictures and colours, clean-up, and what lives outside the blocks (page
+  setup, styles, headers and footers, comments, tracked changes, notes) have
+  ops of their own, below.
 - **Excel**: the workbook DSL of `packages/xlsx-gateway/src/domain/workbook-dsl.ts`
   (56 ops: `set_range`, `set_formula`, `format_range`, `sort_range`,
   `add_chart`, `add_pivot`, …), every op naming its sheet by id. The guide is
   written from the DSL's schema, so it cannot fall behind it. Structural ops
-  (rows, columns, sheets) and cell edits go in separate replies.
+  (rows, columns, sheets) and cell edits go in separate replies. The bridge op
+  `recolor {from, to, in?: ["fill","text"], sheetId?, range?, tolerance?}`
+  (`apps/sheets/src/renderer/ai-recolor.ts`) swaps a colour or a family in
+  cell fills and font colours; it becomes `format_range` ops before the check.
 - **PowerPoint**: the ops of `@genoffice/pptx-ops` (text, element, insert,
   table, slide and deck groups), addressed by the durable slide (`s_<n>`) and
   element (`e_…`) ids of the context, plus `insertSlidesFromHtml {after, html}`
   which turns a page of `<section data-slide>` (see [ai-html.md](ai-html.md))
   into native, editable slides — the efficient way to make new designed slides.
+  The deck op `recolor {from, to, in?: ["fill","line","text"], slides?, tolerance?}`
+  swaps a colour or a family across the deck: shape fills, outlines and only
+  the matching text runs, group children and table cells included.
+
+In all three, `from` is a colour, a list of them or a family (red, orange,
+yellow, green, teal, blue, purple, pink, brown, gray, black, white); the
+context lists the colours in use with their families
+(`packages/host/src/ai-colors.ts`).
 
 ### Shapes, text boxes and colours in Word
 
@@ -142,6 +167,48 @@ and put them behind the text" is one reply:
 
 These ops make the same changes as the Shape Format tab, so they save into the
 file the same way.
+
+New drawings and the ops that take them away or put them together
+(`doc-ops/object-insert-ops.ts`):
+
+| Op               | What it does                                                                                                                       |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `insertShape`    | a rectangle, ellipse, arrow, star, callout or line … after a block; then `setShapeStyle` / `setShapeText` on its id                |
+| `insertTextBox`  | a text box with its text, size, position, fill, border and font                                                                    |
+| `insertPicture`  | a PNG, JPEG or GIF `data:` URL, or an SVG the function writes (a diagram, an icon), in line or floating                            |
+| `deleteShape`    | deletes shapes whose paragraph holds nothing else                                                                                  |
+| `duplicateShape` | a copy of a shape (kind, size, colours, text), offset a little                                                                     |
+| `groupShapes`    | groups shapes, or `ungroupShapes` takes a group apart                                                                              |
+| `fitShapeToText` | moves and resizes a shape to sit around a run of blocks, with some padding: the way to line a panel up with the text it belongs to |
+
+Shapes inside headers, footers and table cells are not in the list and these
+ops cannot reach them.
+
+### Clean-up in Word
+
+`tidy` removes empty paragraphs, joins lines a PDF or web conversion broke
+mid-sentence (a hyphen at the break goes) and collapses doubled spaces;
+`makeConsistent {like, blocks?, include?}` gives paragraphs the font, size,
+colour, alignment, spacing and indents of a model block
+(`doc-ops/tidy-ops.ts`).
+
+### Beyond the blocks in Word
+
+These go through the app's own state, as the ribbon and panes do
+(`doc-ops/app-ops.ts`):
+
+| Op                                                                             | What it does                                                                                |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| `setPageSetup`, `insertSectionBreak`                                           | paper, orientation, margins, columns, different first page, page numbering; section breaks  |
+| `defineStyle`                                                                  | changes a style everywhere it is used (or makes one): "make every heading purple" is one op |
+| `setHeaderFooter`                                                              | header or footer text with `{PAGE}` / `{NUMPAGES}`; the first-page and even-page variants   |
+| `setWatermark`                                                                 | a text watermark, or none                                                                   |
+| `addComment`, `replyComment`, `editComment`, `resolveComment`, `deleteComment` | comments, written by "Ask AI"                                                               |
+| `acceptChanges`, `rejectChanges`, `setTrackChanges`                            | tracked changes by id, author, type or range; Track Changes on or off                       |
+| `insertNote`, `editNote`, `deleteNote`                                         | footnotes and endnotes                                                                      |
+
+While Track Changes is on, what Apply changes is recorded as tracked changes
+by "Ask AI", for the user to accept or reject.
 
 ## 2. Calling it from the editor
 

@@ -18,6 +18,12 @@
  *    a dry run checks their fields and shapes only.
  */
 import type { Editor } from '@tiptap/core'
+import {
+  colorFamily,
+  colorMatcher,
+  COLOR_FAMILIES,
+  type ColorMatcher,
+} from '@genoffice/host/ai-colors'
 import type { Mark, Node as PmNode } from '@tiptap/pm/model'
 import type { Transaction } from '@tiptap/pm/state'
 import type { ImageWrap, Run, TextboxDisplay, TextboxParaDisplay } from '@genoffice/docx-engine'
@@ -165,49 +171,7 @@ const norm = (value: unknown): string | null => {
   return m ? m[1].toUpperCase() : null
 }
 
-function rgbOf(h: string): [number, number, number] {
-  const n = parseInt(h, 16)
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
-}
-
-/** a colour's everyday name, for "make the green ones purple" */
-export function colorFamily(h: string): string {
-  const [r, g, b] = rgbOf(h).map((v) => v / 255)
-  const max = Math.max(r, g, b)
-  const min = Math.min(r, g, b)
-  const l = (max + min) / 2
-  const d = max - min
-  const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1))
-  if (l < 0.1) return 'black'
-  if (l > 0.94) return 'white'
-  if (s < 0.15) return 'gray'
-  const sector = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4
-  const hue = (sector * 60 + 360) % 360
-  if (hue >= 15 && hue < 45 && l < 0.4) return 'brown'
-  if (hue < 15 || hue >= 345) return 'red'
-  if (hue < 45) return 'orange'
-  if (hue < 70) return 'yellow'
-  if (hue < 165) return 'green'
-  if (hue < 195) return 'teal'
-  if (hue < 255) return 'blue'
-  if (hue < 290) return 'purple'
-  return 'pink'
-}
-
-export const COLOR_FAMILIES = [
-  'red',
-  'orange',
-  'yellow',
-  'green',
-  'teal',
-  'blue',
-  'purple',
-  'pink',
-  'brown',
-  'gray',
-  'black',
-  'white',
-] as const
+export { colorFamily, COLOR_FAMILIES }
 
 interface ColorSite {
   place: ColorPlace
@@ -368,37 +332,8 @@ function colorField(op: Op, key: string, name: string, nullable: boolean): strin
 
 // ---------------------------------------------------------------- recolor
 
-interface ColorMatcher {
-  test(c: string): boolean
-  describe: string
-}
-
 function matcherOf(op: Op): ColorMatcher | string {
-  const from = op.from
-  const tolerance = op.tolerance ?? 0
-  if (!isNum(tolerance) || tolerance < 0 || tolerance > 100)
-    return 'recolor: "tolerance" must be a number from 0 to 100.'
-  if (
-    typeof from === 'string' &&
-    (COLOR_FAMILIES as readonly string[]).includes(from.toLowerCase())
-  ) {
-    const family = from.toLowerCase()
-    return { test: (c) => colorFamily(c) === family, describe: `every ${family}` }
-  }
-  const list = typeof from === 'string' ? [from] : Array.isArray(from) ? from : null
-  const colors = list?.map(norm)
-  if (!colors || colors.length === 0 || colors.some((c) => !c))
-    return `recolor: "from" must be a colour like "#3A7D44", a list of them, or a colour family (${COLOR_FAMILIES.join(', ')}).`
-  // tolerance 100 reaches the far corner of the RGB cube
-  const reach = (tolerance / 100) * Math.sqrt(3 * 255 * 255)
-  const rgbs = (colors as string[]).map(rgbOf)
-  return {
-    test: (c) => {
-      const [r, g, b] = rgbOf(c)
-      return rgbs.some(([R, G, B]) => Math.hypot(r - R, g - G, b - B) <= reach)
-    },
-    describe: (colors as string[]).map((c) => `#${c}`).join(', '),
-  }
+  return colorMatcher(op.from, op.tolerance ?? 0)
 }
 
 function placesOf(op: Op): Set<ColorPlace> | string {

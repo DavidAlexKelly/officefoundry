@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   acceptProposal,
+  MAX_READS,
   offerAiOutcome,
   onAiOutcomeOffered,
   outcomeOfResponse,
@@ -142,6 +143,57 @@ describe('runAiTurn', () => {
     const editor = fakeEditor()
     const asked = await runAiTurn(editor, { run: async () => ({ question: 'Which?' }) }, 'x')
     expect(asked).toEqual({ type: 'clarify', question: 'Which?' })
+  })
+
+  it('answers a read with what was asked for, then takes the edit', async () => {
+    const editor = { ...fakeEditor(), read: vi.fn(async () => '[12] The full paragraph') }
+    const inputs: AiFunctionInput[] = []
+    const run = vi.fn(async (input: AiFunctionInput) => {
+      inputs.push({ ...input })
+      return inputs.length === 1
+        ? { type: 'read', items: [{ blocks: [12, 12] }] }
+        : { type: 'edit', summary: 's', ops: [{ op: 'ok' }] }
+    })
+    const outcome = await runAiTurn(editor, { run }, 'x')
+    expect(outcome).toMatchObject({ type: 'proposal', ops: [{ op: 'ok' }] })
+    expect(editor.read).toHaveBeenCalledWith([{ blocks: [12, 12] }])
+    expect(inputs[1]!.context).toContain('Read 1 ([{"blocks":[12,12]}]):\n[12] The full paragraph')
+    expect(inputs[1]!.feedback).toBe('')
+  })
+
+  it('reads at most MAX_READS times, and a read does not use up the corrective attempt', async () => {
+    const editor = { ...fakeEditor(), read: vi.fn(async () => 'more') }
+    let calls = 0
+    const run = vi.fn(async () => {
+      calls++
+      if (calls === 1) return { type: 'edit', summary: 's', ops: [{ op: 'nope' }] }
+      return { type: 'read', items: ['headers'] }
+    })
+    const outcome = await runAiTurn(editor, { run }, 'x')
+    expect(editor.read).toHaveBeenCalledTimes(MAX_READS)
+    expect(outcome).toMatchObject({ type: 'error' })
+    expect((outcome as { message: string }).message).toContain(`more than ${MAX_READS} times`)
+  })
+
+  it('tells the function there is nothing more to read when the editor has no read', async () => {
+    const editor = fakeEditor()
+    const inputs: AiFunctionInput[] = []
+    const run = vi.fn(async (input: AiFunctionInput) => {
+      inputs.push({ ...input })
+      return inputs.length === 1
+        ? { type: 'read', items: ['all'] }
+        : { type: 'answer', text: 'done' }
+    })
+    expect(await runAiTurn(editor, { run }, 'x')).toEqual({ type: 'answer', text: 'done' })
+    expect(inputs[1]!.feedback).toContain('nothing more to read')
+  })
+
+  it('parses a read reply and refuses one with nothing to read', () => {
+    expect(parseAiResponse({ type: 'read', items: [{ blocks: [1, 3] }] })).toEqual({
+      ok: true,
+      response: { type: 'read', items: [{ blocks: [1, 3] }] },
+    })
+    expect(parseAiResponse({ type: 'read' })).toMatchObject({ ok: false })
   })
 })
 

@@ -257,3 +257,147 @@ test('PowerPoint: the function rewrites a title and adds a slide written as HTML
     await closeAndSaveVideo(launched, 'ai-bridge-slides')
   }
 })
+
+test('Word: the function reads a block, then comments on it, writes the footer and restyles headings', async () => {
+  test.setTimeout(120_000)
+  const file = scratchCopy('fixtures/generated/simple.docx', 'ai-read.docx')
+  const launched = await launchShell({ onboardingSeen: true, openFile: file })
+  try {
+    const page = await waitForPageWithUrl(launched.app, '://docs/')
+    await expect(page.locator('.doc-page').first()).not.toBeEmpty({ timeout: 30_000 })
+    await installFunction(
+      page,
+      `if (input.request.startsWith('What')) return { type: 'answer', text: 'looked' }
+       if (!input.context.includes('Read 1')) return { type: 'read', items: [{ blocks: [0, 0] }] }
+       return { type: 'edit', summary: 'Commented, footer and headings', ops: [
+         { op: 'addComment', block: 0, text: 'Which version is this?' },
+         { op: 'setHeaderFooter', kind: 'footer', text: 'Page {PAGE} of {NUMPAGES}' },
+         { op: 'defineStyle', styleId: 'Heading1', run: { color: '#7F00FF' } },
+       ] }`,
+    )
+    await ask(page, 'Ask about the version, number the pages and make headings purple')
+    const panel = page.getByRole('dialog', { name: 'Ask AI' })
+    await expect(panel.getByText('Commented, footer and headings')).toBeVisible()
+    const sent = await calls(page)
+    expect(sent).toHaveLength(2)
+    expect(sent[0]!.guide).toContain('"type":"read"')
+    expect(sent[0]!.guide).not.toMatch(/\bread_blocks\b|\bapply_ops\b|\bset_page_setup\b/)
+    expect(sent[1]!.context).toContain('Read 1 ([{"blocks":[0,0]}])')
+    expect(sent[1]!.context).toContain('Blocks 0-0')
+    await panel.getByRole('button', { name: 'Apply' }).click()
+    await expect(panel.getByText('Applied. Undo reverses it.')).toBeVisible()
+    // the next turn's context carries the comment and the footer
+    await ask(page, 'What did you change?')
+    await expect(panel.getByText('looked')).toBeVisible()
+    const after = (await calls(page)).at(-1)!
+    expect(after.context).toContain('Which version is this?')
+    expect(after.context).toContain('Page {PAGE} of {NUMPAGES}')
+  } finally {
+    await closeAndSaveVideo(launched, 'ai-bridge-word-read')
+  }
+})
+
+test('Word: the function fits the box around the paragraph after it', async () => {
+  test.setTimeout(120_000)
+  const launched = await launchShell({ onboardingSeen: true, openFile: await greenBoxDocx() })
+  try {
+    const page = await waitForPageWithUrl(launched.app, '://docs/')
+    const textbox = page.locator('.doc-textbox').first()
+    await expect(textbox).toContainText('Turn order', { timeout: 30_000 })
+    await installFunction(
+      page,
+      `return { type: 'edit', summary: 'Box around the green words', ops: [
+        { op: 'setShapeWrap', shape: 's0.0', wrap: 'behind' },
+        { op: 'fitShapeToText', shape: 's0.0', fromBlock: 1, padding: 6 },
+      ] }`,
+    )
+    await ask(page, 'Put the box behind the green words')
+    const panel = page.getByRole('dialog', { name: 'Ask AI' })
+    await panel.getByRole('button', { name: 'Apply' }).click()
+    await expect(panel.getByText('Applied. Undo reverses it.')).toBeVisible()
+    const box = (await textbox.boundingBox())!
+    const words = (await page.getByText('Green words', { exact: true }).boundingBox())!
+    // the box takes in the words with a little room on every side
+    expect(box.x).toBeLessThanOrEqual(words.x)
+    expect(box.y).toBeLessThanOrEqual(words.y)
+    expect(box.x + box.width).toBeGreaterThanOrEqual(words.x + words.width - 1)
+    expect(box.y + box.height).toBeGreaterThanOrEqual(words.y + words.height - 1)
+    expect(box.width - words.width).toBeLessThan(40)
+  } finally {
+    await closeAndSaveVideo(launched, 'ai-bridge-word-fit')
+  }
+})
+
+test('Excel: the function recolours green cells purple', async () => {
+  test.setTimeout(120_000)
+  const file = scratchCopy(
+    'apps/sheets/fixtures/generated/compatibility-basic.xlsx',
+    'ai-colors.xlsx',
+  )
+  const launched = await launchShell({ onboardingSeen: true, openFile: file })
+  try {
+    const page = await waitForPageWithUrl(launched.app, '://sheets/')
+    await expect(page).toHaveTitle(/ai-colors\.xlsx/, { timeout: 60_000 })
+    await installFunction(
+      page,
+      `const head = JSON.parse(input.context.split('\\n\\n')[0])
+       const sheetId = head.activeSheet.id
+       if (input.request.startsWith('What')) return { type: 'answer', text: 'checked' }
+       if (input.request.startsWith('Paint'))
+         return { type: 'edit', summary: 'Painted', ops: [{ op: 'format_range', sheetId, range: 'J1:K2', format: { fillColor: '#3A7D44' } }] }
+       return { type: 'edit', summary: 'Purple now', ops: [{ op: 'recolor', from: 'green', to: '#7F00FF', in: ['fill'] }] }`,
+    )
+    const panel = page.getByRole('dialog', { name: 'Ask AI' })
+    await ask(page, 'Paint J1:K2 green')
+    await panel.getByRole('button', { name: 'Apply' }).click()
+    await expect(panel.getByText('Applied. Undo reverses it.')).toBeVisible()
+    await ask(page, 'Make the green cells purple')
+    await expect(panel.getByText('Purple now')).toBeVisible()
+    expect((await calls(page)).at(-1)!.context).toContain('#3A7D44 (green): 4 cell fills')
+    await panel.getByRole('button', { name: 'Apply' }).last().click()
+    await expect(panel.getByText('Applied. Undo reverses it.').last()).toBeVisible()
+    await ask(page, 'What colours are there?')
+    await expect(panel.getByText('checked')).toBeVisible()
+    const context = (await calls(page)).at(-1)!.context
+    expect(context).toContain('#7F00FF (purple): 4 cell fills')
+    expect(context).not.toContain('#3A7D44')
+  } finally {
+    await closeAndSaveVideo(launched, 'ai-bridge-excel-recolor')
+  }
+})
+
+test('PowerPoint: the function recolours a colour of the deck', async () => {
+  test.setTimeout(120_000)
+  const file = scratchCopy(
+    'packages/pptx-engine/tests/fixtures/01_standard_business.pptx',
+    'ai-colors.pptx',
+  )
+  const launched = await launchShell({ onboardingSeen: true, openFile: file })
+  try {
+    const page = launched.page
+    await expect(page).toHaveTitle(/ai-colors\.pptx/, { timeout: 60_000 })
+    await installFunction(
+      page,
+      `const deck = JSON.parse(input.context)
+       if (input.request.startsWith('What')) return { type: 'answer', text: 'checked' }
+       const first = deck.colorsInUse[0].slice(0, 7)
+       return { type: 'edit', summary: 'Swapped ' + first, ops: [{ op: 'recolor', from: first, to: '#7F00FF' }] }`,
+    )
+    await ask(page, 'Make the most used colour purple')
+    const panel = page.getByRole('dialog', { name: 'Ask AI' })
+    await expect(panel.getByText(/^Swapped #/)).toBeVisible()
+    const [first] = await calls(page)
+    const colours = JSON.parse(first!.context).colorsInUse as string[]
+    expect(colours.length).toBeGreaterThan(0)
+    expect(first!.guide).toContain('recolor')
+    await panel.getByRole('button', { name: 'Apply' }).click()
+    await expect(panel.getByText('Applied. Undo reverses it.')).toBeVisible()
+    await ask(page, 'What colours are there now?')
+    await expect(panel.getByText('checked')).toBeVisible()
+    const now = JSON.parse((await calls(page)).at(-1)!.context).colorsInUse as string[]
+    expect(now.some((line) => line.startsWith('#7F00FF'))).toBe(true)
+    expect(now.some((line) => line.startsWith(colours[0]!.slice(0, 7)))).toBe(false)
+  } finally {
+    await closeAndSaveVideo(launched, 'ai-bridge-slides-recolor')
+  }
+})

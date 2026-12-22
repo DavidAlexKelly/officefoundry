@@ -2,13 +2,20 @@
  * Excel as the AI bridge drives it (@genoffice/host/ai): the workbook's
  * sheets, ids and a sample of each sheet's cells; the workbook DSL
  * (workbook-dsl.ts) as the op vocabulary; and the same validation and apply
- * path as the ribbon (proposeOperations, applyChangePlan).
+ * path as the ribbon (proposeOperations, applyChangePlan). The bridge op
+ * `recolor` (ai-recolor.ts) is expanded into format_range ops first.
  */
 import type { AiCheck, AiEditor } from '@genoffice/host/ai'
 import { columnLabel, formatAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
 import type { WorkbookOperation } from '@genoffice/xlsx-gateway/domain/workbook-dsl'
 import type { ApplyOutcome, ChangePlan } from '@genoffice/xlsx-gateway/domain/workbook.types'
 import { excelOpSignatures } from './ai-guide'
+import {
+  expandRecolors,
+  RECOLOR_GUIDE,
+  workbookPaletteLines,
+  type SnapshotLike,
+} from './ai-recolor'
 import { proposeOperations, type PlanContext } from './plan-operations'
 import {
   getActiveSheetInfo,
@@ -150,6 +157,15 @@ export function workbookAiContext(ctx: WorkbookReadContext): string {
         ` (tab-separated; formulas as {=…})\n${grid || '(empty)'}`,
     )
   }
+  const palette = (() => {
+    try {
+      const snap = snapshotOf(ctx)
+      return snap ? workbookPaletteLines(snap) : ''
+    } catch {
+      return ''
+    }
+  })()
+  if (palette) parts.push(palette)
   const bounds =
     info.selection && !info.selection.includes('!') ? selectionBounds(info.selection) : null
   if (bounds) {
@@ -168,6 +184,12 @@ export function workbookAiContext(ctx: WorkbookReadContext): string {
     }
   }
   return parts.join('\n\n')
+}
+
+/** the workbook's snapshot: every sheet's cells and the style table */
+function snapshotOf(ctx: WorkbookReadContext): SnapshotLike | null {
+  const workbook = ctx.univerRef.current?.univerAPI.getActiveWorkbook()
+  return (workbook?.getSnapshot() as unknown as SnapshotLike | undefined) ?? null
 }
 
 /** one line per planned change, for the user */
@@ -202,14 +224,19 @@ export interface SheetsAiHost {
 }
 
 export function createSheetsAiEditor(host: SheetsAiHost): AiEditor {
-  const propose = (ops: unknown[], apply: (plan: ChangePlan) => Promise<ApplyOutcome>) =>
-    proposeOperations(host.planContext(apply), ops as WorkbookOperation[], 'AI edit')
+  const propose = (ops: unknown[], apply: (plan: ChangePlan) => Promise<ApplyOutcome>) => {
+    const expanded = expandRecolors(ops as Array<Record<string, unknown>>, () =>
+      snapshotOf(host.readContext()),
+    )
+    if (typeof expanded === 'string') return { ok: false as const, error: expanded }
+    return proposeOperations(host.planContext(apply), expanded as WorkbookOperation[], 'AI edit')
+  }
 
   return {
     app: 'excel',
     revision: () => host.revision(),
     context: async () => workbookAiContext(host.readContext()),
-    guide: () => (guideText ||= GUIDE_PREFACE + excelOpSignatures()),
+    guide: () => (guideText ||= `${GUIDE_PREFACE}${excelOpSignatures()}\n${RECOLOR_GUIDE}`),
     check: async (ops): Promise<AiCheck> => {
       const result = propose(ops, () => Promise.resolve({ ok: true }))
       return result.ok

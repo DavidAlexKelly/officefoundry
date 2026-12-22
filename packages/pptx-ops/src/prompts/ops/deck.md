@@ -18,6 +18,27 @@ Common sizes: 16:9 is 12192000 x 6858000, 4:3 is 9144000 x 6858000.
 { "op": "setSlideSize", "cx": 12192000, "cy": 6858000 }
 ```
 
+### recolor
+
+`{from,to,in?,slides?,tolerance?} — whole deck unless slides`
+
+One colour to another everywhere it is used: shape fills, outlines (shapes and
+picture borders) and text runs, in text boxes, shapes, group children and table
+cells. Only the matching runs of a paragraph change. "Colours in use" in the
+context lists the deck's colours with their families.
+
+| Field     | Type                                     | Notes                                                                          |
+| --------- | ---------------------------------------- | ------------------------------------------------------------------------------ |
+| from      | `"#RRGGBB"`, a list of them, or a family | Families: red orange yellow green teal blue purple pink brown gray black white |
+| to        | `"#RRGGBB"`                              |                                                                                |
+| in        | any of `"fill"`, `"line"`, `"text"`      | Default all three                                                              |
+| slides    | slide ids or 0-based indexes             | Default every slide                                                            |
+| tolerance | number 0..100                            | How far from `from` still counts (default 0, exact)                            |
+
+```json
+{ "op": "recolor", "from": "green", "to": "#7F00FF", "in": ["fill", "line"] }
+```
+
 ### findReplace
 
 `{find,replace,matchCase?,slideIndex?} — whole deck unless slideIndex`

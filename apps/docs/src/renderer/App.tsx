@@ -2,6 +2,7 @@ import { installWheelScrollHitGuard } from './editor/wheel-scroll-hit'
 import { setAiEditor } from '@genoffice/host/ai'
 import { AiAssistant } from '@genoffice/ui/ai-assistant'
 import { createDocsAiEditor } from './ai-editor'
+import type { DocsAppAccess } from './doc-ops/app-ops'
 import { FloatWatch } from './editor/float-watch'
 import { attachCommentUndoSync, resetCommentUndoStore } from './editor/comment-undo-sync'
 import { scriptFontHtml } from './editor/script-fonts'
@@ -198,7 +199,7 @@ import {
   sectionIndexAtBlock,
 } from './doc-ops/pending-sections'
 import { noteBlockSections, renumber } from './doc-ops/note-ops'
-import { hfBlankPara } from './editor/hf-text'
+import { hfBlankPara, hfEditText } from './editor/hf-text'
 import {
   insertHfField,
   liveHfFieldOf,
@@ -4299,6 +4300,8 @@ export function App() {
 
   // the AI bridge (@genoffice/host/ai): the document as its function reads and edits it
   const aiDocRef = useRef(doc)
+  /** the app's own state as the AI bridge reaches it; refreshed every render below */
+  const aiAppRef = useRef<DocsAppAccess | null>(null)
   aiDocRef.current = doc
   const aiReady = !!editor && !!doc
   useEffect(() => {
@@ -4308,6 +4311,7 @@ export function App() {
         editor: () => editorRef.current,
         blocks: () => aiDocRef.current?.parsed.blocks ?? [],
         styles: () => [...(aiDocRef.current?.parsed.styles.values() ?? [])],
+        app: () => aiAppRef.current,
       }),
     )
     return () => setAiEditor(null)
@@ -10392,6 +10396,70 @@ export function App() {
     }),
     [editor, armPageSetupUndo],
   )
+
+  aiAppRef.current = doc
+    ? {
+        pageSetup: pageSetupAccess,
+        styles: () => {
+          const pending = aiStyleUpsertsRef.current
+          const listed = [...doc.parsed.styles.values()].map((s) => ({
+            styleId: s.styleId,
+            name: s.name,
+            type: s.type,
+            ...(s.basedOn ? { basedOn: s.basedOn } : {}),
+            ...(s.headingLevel != null ? { headingLevel: s.headingLevel } : {}),
+            ...(pending[s.styleId] ? { pending: true } : {}),
+          }))
+          for (const up of Object.values(pending))
+            if (!doc.parsed.styles.has(up.styleId))
+              listed.push({
+                styleId: up.styleId,
+                name: up.name ?? up.styleId,
+                type: up.type ?? 'paragraph',
+                ...(up.basedOn ? { basedOn: up.basedOn } : {}),
+                pending: true,
+              })
+          return listed
+        },
+        // a Design step of its own, so undo takes the definition back
+        defineStyle: (up) => (changeDesign(withStyles([up])) ? null : upsertStyleDef(up)),
+        headerFooter: {
+          sections: () => hfSections.length,
+          get: (si, kind, variant) => hfValueAt(si, kind, variant),
+          set: (si, kind, variant, next) => {
+            if (variant === 'even' && !evenOddHf) {
+              setEvenOddHf(true)
+              setEvenOddHfDirty(true)
+            }
+            return commitHfAtRef.current(si, kind, variant, next)
+          },
+          context: () => {
+            const text = (kind: 'header' | 'footer', variant: HfView) => {
+              const value = hfValueAt(0, kind, variant)
+              return value ? hfEditText(value) : null
+            }
+            return {
+              header: text('header', 'default') ?? '',
+              footer: text('footer', 'default') ?? '',
+              headerFirst: text('header', 'first'),
+              footerFirst: text('footer', 'first'),
+              headerEven: text('header', 'even'),
+              footerEven: text('footer', 'even'),
+              titlePg,
+              evenOddHf,
+              multiSection: hfSections.length > 1,
+            }
+          },
+        },
+        watermark: {
+          current: () => watermark ?? (watermarkPicture ? '(a picture)' : null),
+          set: applyWatermark,
+        },
+        review: () => reviewCtxRef.current,
+        trackChanges: () => trackChanges,
+        setTrackChanges: setTrackChangesByUser,
+      }
+    : null
 
   const gutterAtTop = gutterAtTopEdit ?? doc?.parsed.gutterAtTop ?? false
   const activeStartType: SectionInfo['startType'] =

@@ -48,6 +48,8 @@ beforeAll(async () => {
   addElement(slide(), {
     kind: 'roundRect',
     offset: box(0, 1000000),
+    // green, for the recolor example
+    fillColor: '#3A7D44',
     paragraphs: [{ runs: [{ text: 'Card' }] }],
   })
   addElement(slide(), { kind: 'lineArrow', offset: box(0, 2000000) })

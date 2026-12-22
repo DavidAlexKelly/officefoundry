@@ -9,18 +9,40 @@
  *   insertHtml     {after: blockIndex | -1, html}
  *   replaceBlocks  {startIndex, endIndex, html}
  *
- * and the shape and colour ops of doc-ops/object-ops (recolor, setShapeStyle,
- * moveShape, …), which reach the drawings the doc ops leave alone.
+ * the shape and colour ops of doc-ops/object-ops (recolor, setShapeStyle,
+ * moveShape, …) and doc-ops/object-insert-ops (insertShape, insertPicture,
+ * fitShapeToText, …), which reach the drawings the doc ops leave alone; the
+ * clean-up ops of doc-ops/tidy-ops; and the ops of doc-ops/app-ops for what
+ * lives outside the blocks (page setup, styles, headers and footers,
+ * comments, tracked changes, notes), which go through the app's own state.
  *
- * A list runs in order as groups: doc ops batched together, each content or
- * object op on its own. Later groups see what earlier ones did, so their block indexes are
+ * A list runs in order as groups: doc ops batched together, every other op on
+ * its own. Later groups see what earlier ones did, so their block indexes are
  * read against the document as it is by then.
+ *
+ * A `read` reply ({blocks:[a,b]}, "comments", "notes", …) is answered by
+ * doc-ops/app-ops readItems.
  */
 import type { Editor } from '@tiptap/core'
 import { closeHistory } from '@tiptap/pm/history'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { Block, StyleInfo } from '@genoffice/docx-engine'
 import type { AiCheck, AiEditor } from '@genoffice/host/ai'
+import {
+  AI_AUTHOR,
+  APP_OPS,
+  APP_OPS_GUIDE,
+  appContextParts,
+  READ_GUIDE,
+  readItems,
+  runAppOp,
+  type DocsAppAccess,
+} from './doc-ops/app-ops'
+import {
+  INSERT_OBJECT_OPS,
+  INSERT_OBJECT_OPS_GUIDE,
+  runInsertOp,
+} from './doc-ops/object-insert-ops'
 import {
   OBJECT_OPS,
   OBJECT_OPS_GUIDE,
@@ -30,6 +52,7 @@ import {
 } from './doc-ops/object-ops'
 import { executeOps } from './doc-ops/ops'
 import type { AiStyleAccess } from './doc-ops/style-ops'
+import { runTidyOp, TIDY_OPS, TIDY_OPS_GUIDE } from './doc-ops/tidy-ops'
 import {
   buildDocContext,
   findNumId,
@@ -41,21 +64,27 @@ import {
 } from './doc-ops/protocol'
 
 type Op = Record<string, unknown>
-type Group =
-  { content: Op; index: number } | { object: Op; index: number } | { ops: Op[]; start: number }
+type Kind = 'content' | 'object' | 'insert' | 'tidy' | 'app'
+type Group = { kind: Kind; op: Op; index: number } | { ops: Op[]; start: number }
 
 const CONTENT_OPS = new Set(['insertHtml', 'replaceBlocks'])
 
-/** ops in the order they run: doc ops batched, each content or object op alone */
+function kindOf(name: string): Kind | null {
+  if (CONTENT_OPS.has(name)) return 'content'
+  if (OBJECT_OPS.has(name)) return 'object'
+  if (INSERT_OBJECT_OPS.has(name)) return 'insert'
+  if (TIDY_OPS.has(name)) return 'tidy'
+  if (APP_OPS.has(name)) return 'app'
+  return null
+}
+
+/** ops in the order they run: doc ops batched, every other op alone */
 export function groupWordOps(ops: readonly Op[]): Group[] {
   const groups: Group[] = []
   ops.forEach((op, index) => {
-    if (CONTENT_OPS.has(String(op.op))) {
-      groups.push({ content: op, index })
-      return
-    }
-    if (OBJECT_OPS.has(String(op.op))) {
-      groups.push({ object: op, index })
+    const kind = kindOf(String(op.op))
+    if (kind) {
+      groups.push({ kind, op, index })
       return
     }
     const last = groups[groups.length - 1]
@@ -86,12 +115,52 @@ replaceBlocks {startIndex, endIndex, html}
   Replaces blocks startIndex..endIndex (inclusive) with new ones; they keep the formatting
   of the blocks they replace. Use it for rewrites, translations and table changes.
 
-Where the reference below names tools: replace_blocks is the replaceBlocks op and
-apply_ops is this list of ops. read_blocks, replace_selection, insert_picture and
-set_page_setup are not available here: the context holds what you can read, and dryRun is
-not needed (every reply is checked before the user sees it).
+Every reply is checked before the user sees it, so there is no dry run to ask for.
 
 `
+
+/**
+ * The doc-ops reference and its context lines were written for a tool-calling
+ * agent; here the same things are ops of one list, or a read.
+ */
+const BRIDGE_TERMS: Array<[RegExp, string]> = [
+  [/apply_ops runs a list of ops as ONE atomic transaction/g, 'The ops run as ONE atomic change'],
+  [/ Pass dryRun: true to validate and see the plan without changing the document\./g, ''],
+  [/the apply_ops formatting commands/g, 'the formatting ops'],
+  [/use read_blocks to get the <table>/g, 'read the <table> (a read of its block)'],
+  [/\bread_blocks output\b/g, 'the HTML a read of blocks returns'],
+  [/\(and read_blocks for full text if needed\)/g, '(and a read of blocks for full text)'],
+  [/\bread_blocks\b/g, 'a read of blocks'],
+  [/\bread_comments\b/g, 'a read of "comments"'],
+  [/\bread_notes\b/g, 'a read of "notes"'],
+  [/\bread_revisions\b/g, 'a read of "revisions"'],
+  [/\bget_document_context\b/g, 'the context'],
+  [/replace_selection for a selected span/g, 'replaceBlocks on the selected block'],
+  [/\breplace_selection\b/g, 'replaceBlocks'],
+  [/\breplace_blocks\b/g, 'replaceBlocks'],
+  [/\binsert_content\b/g, 'insertHtml'],
+  [/\binsert_picture\b/g, 'insertPicture'],
+  [/\bset_page_setup\b/g, 'setPageSetup'],
+  [/\binsert_section_break\b/g, 'insertSectionBreak'],
+  [/\bset_header_footer\b/g, 'setHeaderFooter'],
+  [/\bdefine_style\b/g, 'defineStyle'],
+  [/\badd_comment\b/g, 'addComment'],
+  [/\breply_comment\b/g, 'replyComment'],
+  [/\bresolve_comment\b/g, 'resolveComment'],
+  [/\bdelete_comment\b/g, 'deleteComment'],
+  [/\binsert_footnote\b/g, 'insertNote'],
+  [/\binsert_endnote\b/g, 'insertNote'],
+  [/\bedit_note\b/g, 'editNote'],
+  [/\bdelete_note\b/g, 'deleteNote'],
+  [/\bapply_ops\b/g, 'the ops'],
+]
+
+/** a text in the bridge's terms */
+export function bridgeTerms(text: string): string {
+  let out = text
+  for (const [from, to] of BRIDGE_TERMS) out = out.replace(from, to)
+  return out
+}
 
 let guideText = ''
 
@@ -102,6 +171,8 @@ export interface DocsAiHost {
   blocks(): readonly Block[]
   /** the document's styles, for applyStyle */
   styles(): readonly StyleInfo[]
+  /** page setup, styles, headers and footers, comments, notes: the app's own state */
+  app?(): DocsAppAccess | null
 }
 
 const isIndex = (value: unknown): value is number => Number.isInteger(value)
@@ -116,8 +187,11 @@ export function createDocsAiEditor(host: DocsAiHost): AiEditor {
     return editor
   }
 
+  const access = () => host.app?.() ?? null
+
   const styles: AiStyleAccess = {
     list: () =>
+      access()?.styles() ??
       host.styles().map((s) => ({
         styleId: s.styleId,
         name: s.name,
@@ -125,7 +199,8 @@ export function createDocsAiEditor(host: DocsAiHost): AiEditor {
         ...(s.basedOn ? { basedOn: s.basedOn } : {}),
         ...(s.headingLevel != null ? { headingLevel: s.headingLevel } : {}),
       })),
-    upsert: () =>
+    upsert: (up) =>
+      access()?.defineStyle(up) ??
       'Defining or changing styles is not available here; use applyStyle with an existing style.',
   }
 
@@ -168,17 +243,29 @@ export function createDocsAiEditor(host: DocsAiHost): AiEditor {
     return { plan: `replace blocks ${start}–${end} with ${nodes.length} block(s)` }
   }
 
-  const run = (raw: unknown[], dryRun: boolean): AiCheck & { changed: boolean } => {
+  const single = (editor: Editor, kind: Kind, op: Op, dryRun: boolean) => {
+    switch (kind) {
+      case 'content':
+        return content(editor, op, dryRun)
+      case 'object':
+        return runObjectOp(editor, op, dryRun)
+      case 'insert':
+        return runInsertOp(editor, op, dryRun)
+      case 'tidy':
+        return runTidyOp(editor, op, dryRun)
+      case 'app':
+        return runAppOp(editor, access(), op, dryRun)
+    }
+  }
+
+  const run = async (raw: unknown[], dryRun: boolean): Promise<AiCheck & { changed: boolean }> => {
     const editor = editorOrThrow()
     const before = editor.state.doc
     const plan: string[] = []
     const errors: string[] = []
     for (const group of groupWordOps(raw as Op[])) {
-      if ('content' in group || 'object' in group) {
-        const done =
-          'content' in group
-            ? content(editor, group.content, dryRun)
-            : runObjectOp(editor, group.object, dryRun)
+      if ('kind' in group) {
+        const done = await single(editor, group.kind, group.op, dryRun)
         if (done.error) errors.push(`op ${group.index + 1}: ${done.error}`)
         if (done.plan) plan.push(done.plan)
       } else {
@@ -209,21 +296,50 @@ export function createDocsAiEditor(host: DocsAiHost): AiEditor {
     context: async () => {
       const editor = editorOrThrow()
       const doc = editor.state.doc
-      return [buildDocContext(editor), shapesContext(doc), paletteContext(doc)]
-        .filter(Boolean)
-        .join('\n\n')
+      const app = appContextParts(editor, access())
+      return bridgeTerms(
+        [
+          buildDocContext(editor, undefined, app.comments, app.hf, app.sections),
+          ...app.extra,
+          shapesContext(doc),
+          paletteContext(doc),
+        ]
+          .filter(Boolean)
+          .join('\n\n'),
+      )
     },
     guide: () =>
-      (guideText ||= `${GUIDE_PREFACE}${OPS_GUIDE}\n\n${OBJECT_OPS_GUIDE}\n\n${HTML_RULES}`),
+      (guideText ||= bridgeTerms(
+        [
+          GUIDE_PREFACE + OPS_GUIDE,
+          OBJECT_OPS_GUIDE,
+          INSERT_OBJECT_OPS_GUIDE,
+          TIDY_OPS_GUIDE,
+          APP_OPS_GUIDE,
+          READ_GUIDE,
+          HTML_RULES,
+        ].join('\n\n'),
+      )),
+    read: async (items) => bridgeTerms(readItems(editorOrThrow(), access(), items)),
     check: async (ops) => {
-      const { changed: _, ...check } = run(ops, true)
+      const { changed: _, ...check } = await run(ops, true)
       return check
     },
     apply: async (ops) => {
       // a step of its own: undo takes back these changes and nothing the user typed before
       const editor = editorOrThrow()
       editor.view.dispatch(closeHistory(editor.state.tr))
-      const { changed, ...result } = run(ops, false)
+      // what Track Changes records of this list is the AI's, for the user to accept or reject
+      const tracking = editor.storage.trackChanges as { author?: string } | undefined
+      const author = tracking?.author
+      if (tracking) tracking.author = AI_AUTHOR
+      let outcome: AiCheck & { changed: boolean }
+      try {
+        outcome = await run(ops, false)
+      } finally {
+        if (tracking) tracking.author = author
+      }
+      const { changed, ...result } = outcome
       // put back what earlier groups changed: the list goes in whole or not at all
       if (!result.ok && changed) editor.commands.undo()
       return result
