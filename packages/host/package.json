@@ -20,6 +20,7 @@
     "./one-shot-worker": "./src/one-shot-worker.ts",
     "./widget": "./src/widget.ts",
     "./ai": "./src/ai.ts",
+    "./ai-colors": "./src/ai-colors.ts",
     "./widget-runtime": "./src/widget-runtime.ts",
     "./asset-base": "./src/asset-base.ts",
     "./widgets.json": "./src/widgets.json"

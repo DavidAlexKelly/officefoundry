@@ -22,6 +22,7 @@ export default defineConfig({
       '@genoffice/host/one-shot-worker': local('../../packages/host/src/one-shot-worker.ts'),
       '@genoffice/host/widget': local('../../packages/host/src/widget.ts'),
       '@genoffice/host/asset-base': local('../../packages/host/src/asset-base.ts'),
+      '@genoffice/host/ai-colors': local('../../packages/host/src/ai-colors.ts'),
       '@genoffice/host/ai': local('../../packages/host/src/ai.ts'),
       '@genoffice/host': local('../../packages/host/src/index.ts'),
       '@genoffice/pdf2docx': local('../../packages/pdf2docx/src/index.ts'),

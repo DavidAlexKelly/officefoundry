@@ -141,6 +141,7 @@ const STRUCTURAL_OR_DECK_OPS = new Set([
   'renameSection',
   'removeSection',
   'moveSection',
+  'recolor',
 ])
 
 interface Checkpoint {

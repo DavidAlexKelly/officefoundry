@@ -17,6 +17,9 @@
  *   one thing. The answer goes back with the conversation so far.
  * - `answer`: a reply in words, when the user asked about the document rather
  *   than for a change to it.
+ * - `read`: more of the document before deciding (the context abridges long
+ *   documents): the editor answers with what was asked for and the function is
+ *   called again with it added to the context, up to MAX_READS times a turn.
  *
  * A document that changed while the function was working is checked again
  * before anything is applied (see acceptProposal).
@@ -54,6 +57,7 @@ export type AiResponse =
   | { type: 'edit'; summary: string; ops: unknown[] }
   | { type: 'clarify'; question: string }
   | { type: 'answer'; text: string }
+  | { type: 'read'; items: unknown[] }
 
 /** how an editor's ops fared when checked or applied */
 export interface AiCheck {
@@ -77,6 +81,11 @@ export interface AiEditor {
   check(ops: unknown[]): Promise<AiCheck>
   /** carry the ops out as one undo step */
   apply(ops: unknown[]): Promise<AiCheck>
+  /**
+   * what a `read` reply asks for, in full (each item in the editor's own
+   * terms, which its guide describes); absent when the context is all there is
+   */
+  read?(items: unknown[]): Promise<string>
 }
 
 /** the way to the AIP Logic function */
@@ -134,6 +143,13 @@ export function parseAiResponse(
       ? { ok: true, response: { type: 'answer', text } }
       : { ok: false, error: 'An "answer" reply needs a "text".' }
   }
+  if (type === 'read') {
+    const items = fromJsonText(o.items ?? o.read)
+    const list = Array.isArray(items) ? items : items != null ? [items] : []
+    return list.length
+      ? { ok: true, response: { type: 'read', items: list } }
+      : { ok: false, error: 'A "read" reply needs "items": what to read.' }
+  }
   if (type === 'edit') {
     const ops = fromJsonText(o.ops)
     if (!Array.isArray(ops) || ops.length === 0)
@@ -144,7 +160,7 @@ export function parseAiResponse(
   }
   return {
     ok: false,
-    error: `Unknown reply type "${type}": use "edit", "clarify" or "answer".`,
+    error: `Unknown reply type "${type}": use "edit", "clarify", "answer" or "read".`,
   }
 }
 
@@ -175,6 +191,9 @@ export interface AiTurnOptions {
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
+/** reads a turn may make before it has to edit, ask or answer */
+export const MAX_READS = 4
+
 /**
  * One turn: the request and the document's state to the function, and its
  * reply checked against the document. A reply that cannot be used goes back
@@ -202,6 +221,7 @@ export async function runAiTurn(
     feedback: '',
   }
   let problem = ''
+  let reads = 0
   for (let attempt = 0; attempt < 2; attempt++) {
     let raw: unknown
     try {
@@ -216,6 +236,30 @@ export async function runAiTurn(
       continue
     }
     const response = parsed.response
+    if (response.type === 'read') {
+      // a read is not a mistake: it does not use up the corrective attempt
+      attempt--
+      if (!editor.read || reads >= MAX_READS) {
+        attempt++
+        problem = editor.read
+          ? `it asked to read more than ${MAX_READS} times`
+          : 'this editor has nothing more to read'
+        input.feedback = editor.read
+          ? `You have read ${MAX_READS} times this turn: reply now with "edit", "clarify" or "answer".`
+          : 'There is nothing more to read: the context is the whole document. Reply with "edit", "clarify" or "answer".'
+        continue
+      }
+      reads++
+      let text: string
+      try {
+        text = await editor.read(response.items)
+      } catch (error) {
+        text = `That could not be read: ${message(error)}`
+      }
+      input.context = `${input.context}\n\nRead ${reads} (${JSON.stringify(response.items)}):\n${text}`
+      input.feedback = ''
+      continue
+    }
     if (response.type !== 'edit') return response
     const check = await editor
       .check(response.ops)
@@ -327,6 +371,12 @@ export async function outcomeOfResponse(editor: AiEditor, raw: unknown): Promise
   const parsed = parseAiResponse(raw)
   if (!parsed.ok) return { type: 'error', message: parsed.error }
   const response = parsed.response
+  if (response.type === 'read')
+    return {
+      type: 'error',
+      message:
+        'The reply asks to read more of the document, which only a call from the editor can answer: run the function from Ask AI.',
+    }
   if (response.type !== 'edit') return response
   const revision = editor.revision()
   const check = await editor

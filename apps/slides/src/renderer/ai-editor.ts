@@ -49,6 +49,10 @@ Font sizes are points; colors "#RRGGBB"; angles degrees unless the field says ot
 "selectedElements" and "currentSlide" say what the user is looking at: "this", "it" and
 "here" usually mean them.
 
+"colorsInUse" lists the deck's colours with their families and where they are. To change a
+colour everywhere ("make the green boxes purple"), use one recolor op, not a setFill per
+element: {"op":"recolor","from":"green","to":"#7F00FF","in":["fill","line"]}.
+
 To restyle or rewrite existing slides, use the ops below on the elements in the context.
 To add whole new slides with designed content, use the bridge op:
 

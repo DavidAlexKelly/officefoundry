@@ -7,13 +7,15 @@ import {
   type SlideElement,
   type TextBody,
 } from '@genoffice/pptx-engine'
+import { deckPaletteLines } from '@genoffice/pptx-ops'
 
 /**
  * The deck as the AI bridge's function reads it (see @genoffice/host/ai):
  * JSON, every slide with its elements — id (what ops target), kind, frame in
  * EMU, text, fill — and its notes. The slide on screen and its neighbours
  * come in full; in a long deck the others carry their titles and element ids
- * only, so the context stays small.
+ * only, so the context stays small. `colorsInUse` lists the deck's colours
+ * with their families, for the recolor op.
  */
 
 /** slides either side of the current one that come in full in a long deck */
@@ -97,6 +99,7 @@ export function deckAiContext(
 ): string {
   const { slides, size } = opened.deck
   const long = slides.length > FULL_DECK
+  const palette = deckPaletteLines(slides)
   return JSON.stringify({
     slideSize: { cx: size.cx, cy: size.cy, unit: 'EMU', emuPerPx: Math.round(size.cx / 1280) },
     slideCount: slides.length,
@@ -117,5 +120,6 @@ export function deckAiContext(
         ...(notes ? { notes: clip(notes, 1000) } : {}),
       }
     }),
+    ...(palette ? { colorsInUse: palette.split('\n').slice(1) } : {}),
   })
 }

@@ -13,6 +13,8 @@ import './merge-ops'
 import './connector-ops'
 import './action-ops'
 import './properties-ops'
+import './recolor-ops'
+export { deckPaletteLines } from './recolor-ops'
 export {
   patchAppContentsXml,
   readDeckContents,
